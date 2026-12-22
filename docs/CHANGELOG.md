@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 (2026-12-22)
+- Wording only: the resolved-order note, the "outstanding" line when a step is uncertain, and the message when Resume is refused.
+
+## 0.4.1 (2026-12-22)
+- The recovery panel follows the order: if another GM pauses or resolves it while the panel is open, the panel moves to what is possible now (with a notice), or closes.
+
 ## 0.4.0 (2026-12-22) — settlement recovery
 - "Stop and close" is gone. A GM can **Pause for review** a live settlement that has started: nothing is undone, it stops continuing by itself, players cannot cancel it, and it stays in the GM queue (across reloads and restarts) until a GM resolves it. Ordinary automatic waits work as before.
 - Three ways out, all in the GM queue: **Resume** (carries on from the first step that is not done; never repeats one), **Refund** (shows the exact changes first; reverses only what each character's own record confirms: the wallet changes of this order and the hours it spent; never takes an item back; never creates debt) and **Resolve manually** (closes the order on purpose and keeps what happened; needs an explanation, which is kept with the order and shown to the players).

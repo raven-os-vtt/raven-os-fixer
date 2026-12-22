@@ -362,6 +362,7 @@ const fresh = (orderId, sig) => {
 /** GM: take a started live settlement out of automatic processing. Nothing is undone and nothing more moves. */
 export async function gmReview(orderId, sig) {
   const v = fresh(orderId, sig), o = v.order;
+  if (o.state === STATE.REVIEW) throw new Stale('Another GM has already paused it. Choose how to resolve it.');
   if (o.state !== STATE.SETTLING || !o.claim?.live) throw new Stale('That order is no longer being settled.');
   const b = breakdown(v);
   const won = await append('review', o.id, { by: game.user.id, kept: b.kept, outstanding: b.outstanding, uncertain: b.uncertain }, o.reviews,
@@ -378,7 +379,7 @@ export async function gmResolve(orderId, choice, { sig, note = '' } = {}) {
   if (choice === 'resume') {
     if (o.compensating) throw new Error('A refund has already begun for this order, so it can no longer be resumed.');
     if (!o.claim?.plan) throw new Error('This order was refused before anything started. There is nothing to resume.');
-    if (v.a.uncertain.length) throw new Error(`Not safe to resume: ${b.uncertain.join(' ')} Refund what is confirmed or resolve it manually.`);
+    if (v.a.uncertain.length) throw new Error(`Not safe to resume: ${b.uncertain.join(' ')} Check it by hand, then resolve it manually.`);
     summary = `Resume chosen by ${game.user.name}. Carries on from: ${v.a.outstanding.map((s) => STEP_NAME[s]).join(', ') || 'the receipt'}.`;
   } else if (choice === 'refund') {
     if (v.refund.blocked.length) throw new Error(v.refund.blocked.join(' '));
@@ -386,7 +387,7 @@ export async function gmResolve(orderId, choice, { sig, note = '' } = {}) {
   } else if (choice === 'manual') {
     note = String(note).trim();
     if (!note) throw new Error('Write a short explanation first. It is kept with the order.');
-    summary = `RESOLVED MANUALLY by ${game.user.name}: "${note}". Kept as they are, on purpose (intentional loss where one remains): ${b.kept.join('; ') || 'nothing'}. Outstanding and not carried out: ${b.outstanding.join('; ') || 'nothing'}.${b.uncertain.length ? ` Uncertain at the time: ${b.uncertain.join('; ')}.` : ''} Nothing further will be done automatically.`;
+    summary = `RESOLVED MANUALLY by ${game.user.name}: "${note}". Kept as they are, on purpose (intentional loss where one remains): ${b.kept.join('; ') || 'nothing'}. Outstanding and not carried out: ${b.outstanding.join(' ') || 'nothing.'}${b.uncertain.length ? ` Uncertain at the time: ${b.uncertain.join(' ')}` : ''} Nothing further will be done automatically.`;
   } else throw new Error('Unknown decision.');
   const won = await append('decide', o.id, { choice, note, by: game.user.id, kept: b.kept, outstanding: b.outstanding, uncertain: b.uncertain, intentional: choice === 'manual' }, o.decisions, summary);
   if (!won) throw new Stale('Another GM has already decided this one.');

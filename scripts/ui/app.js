@@ -149,7 +149,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const lines = (o.refund?.adjust ?? []).filter((x) => isGM || mineActor(x.actorId)).map(line);
       note = `Refunded by the GM. ${lines.length ? `${lines.join('; ')}.` : (isGM ? 'Nothing had to be given back.' : 'Nothing of yours had been taken.')} Nothing was delivered.`; }
     if (o.state === STATE.RESOLVED) { cls = 'resolved';
-      note = `Resolved by the GM: “${o.resolution?.note ?? ''}”${isGM ? ` Kept: ${o.resolution?.kept?.join('; ') || 'nothing'}. Not carried out: ${o.resolution?.outstanding?.join('; ') || 'nothing'}.` : ' Nothing more will happen on this order.'}`; }
+      note = `Resolved by the GM: “${o.resolution?.note ?? ''}”${isGM ? ` Kept: ${o.resolution?.kept?.join('; ') || 'nothing'}. Not carried out: ${o.resolution?.outstanding?.join(' ') || 'nothing.'}${o.resolution?.uncertain?.length ? ` Uncertain at the time: ${o.resolution.uncertain.join(' ')}` : ''}` : ' Nothing more will happen on this order.'}`; }
     if (o.state === STATE.CANCELLED && o.legacyCommitted?.length) { label = 'Cancelled · resources committed'; cls = 'attention'; }
     if (o.state === STATE.SETTLING && o.paused && isGM) note += ' To stop it, use Pause for review.';
     const panel = isGM && this.panel?.id === o.id ? this.#panelView(o) : null;
@@ -164,7 +164,12 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #panelView(o) {
     const v = assessOrder(o.id), p = this.panel;
     if (!v) return null;
-    const changed = p.sig !== undefined && p.sig !== v.sig; // the order moved since the GM last saw this panel: show the new state, ask again
+    // The order moved on under the panel (another GM, or the settlement itself): show what is possible now, or nothing.
+    const can = actionsFor(o, { userId: game.user.id, isGM: true });
+    let moved = false;
+    if (p.mode === 'review' && !can.includes('review')) { if (!can.includes('resolve')) { this.panel = null; return null; } p.mode = 'resolve'; moved = true; }
+    else if (p.mode !== 'review' && !can.includes('resolve')) { this.panel = null; return null; }
+    const changed = moved || (p.sig !== undefined && p.sig !== v.sig); // ask again on the new state
     p.sig = v.sig;
     const who = (id) => game.actors.get(id)?.name ?? 'a character that no longer exists';
     const c = v.a.committed, steps = (list) => list.map((s) => ({ name: STEP_NAME[s], text: v.a.steps[s].text }));
@@ -183,7 +188,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
         : p.mode === 'manual' ? 'Everything above stays exactly as it is, on purpose: money, downtime and merchandise are neither returned nor completed. The order is closed, your explanation is kept with it, and it is never processed again.'
         : p.mode === 'refund' ? (refund.blocked.length ? '' : `${adj.length ? 'Only what each character\'s own record confirms is reversed, from balances as they are now.' : 'Nothing has to be given back.'} After this the order can no longer be resumed.`)
         : 'Nothing has been changed by opening this.',
-      adjust: adj, short, blocked: refund.blocked, canRefund: !refund.blocked.length, noResume,
+      adjust: adj, short, blocked: refund.blocked, canRefund: !refund.blocked.length, noResume, noneLeft: v.a.uncertain.length ? 'Nothing else.' : 'Nothing but the receipt.',
       resumeText: noResume ? null : `Carries on from ${v.a.outstanding.length ? v.a.outstanding.map((s) => STEP_NAME[s].toLowerCase()).join(', then ') : 'the receipt'}. Finished steps are not repeated.` };
   }
   #hoursFor(o) { try { return fixerSourcingHours(categoryOf(o.line.unitPrice)); } catch { return null; } }

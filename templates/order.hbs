@@ -27,7 +27,7 @@
     {{#if panel.changed}}<div class="ros-banner"><span>This order changed while the panel was open. It now shows the new state: check it before you confirm.</span></div>{{/if}}
     <div class="rfx-facts">
       <div><b>Done</b><span>{{#each panel.done}}<i>{{name}}:</i> {{text}} {{else}}Nothing yet.{{/each}}</span></div>
-      <div><b>Outstanding</b><span>{{#each panel.outstanding}}<i>{{name}}:</i> {{text}} {{else}}Nothing but the receipt.{{/each}}</span></div>
+      <div><b>Outstanding</b><span>{{#each panel.outstanding}}<i>{{name}}:</i> {{text}} {{else}}{{panel.noneLeft}}{{/each}}</span></div>
       {{#if panel.uncertain.length}}<div class="bad"><b>Uncertain</b><span>{{#each panel.uncertain}}<i>{{name}}:</i> {{text}} {{/each}}</span></div>{{/if}}
       <div><b>Characters</b><span>{{panel.characters}}</span></div>
       <div><b>Eurobucks committed</b><span>{{panel.eb}}</span></div>
