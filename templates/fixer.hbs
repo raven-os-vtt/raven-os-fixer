@@ -1,0 +1,85 @@
+<div class="ros-root rfx-root">
+  <div class="ros-top">
+    <div class="ros-tabs" role="tablist">
+      {{#each tabs}}<button type="button" class="ros-tab {{#if active}}active{{/if}}" role="tab" aria-selected="{{active}}" data-action="view" data-tab="{{id}}">{{label}}{{#if count}} <span class="rfx-badge">{{count}}</span>{{/if}}</button>{{/each}}
+    </div>
+    {{#if chars}}<select class="rfx-char" aria-label="Shopping as">{{#each chars}}<option value="{{id}}" {{#if sel}}selected{{/if}}>{{name}}</option>{{/each}}</select>{{/if}}
+    {{#if actor}}<span class="rfx-who">{{#unless chars}}{{actor.name}} · {{/unless}}<b>{{actor.wealth}}</b></span>{{/if}}
+    <span class="rfx-auth {{#if online}}on{{/if}}" title="{{#if online}}A GM is connected: approved orders settle by themselves.{{else}}No GM is connected. You can still browse, request, quote, accept and fulfil. Approved orders wait and settle by themselves when a GM connects.{{/if}}">{{#if online}}Authority online{{else}}No authority{{/if}}</span>
+  </div>
+  {{#if simulated}}<div class="rfx-strip">Preview build: orders are real and saved, settlement is simulated. No eurobucks, items or downtime move.</div>{{/if}}
+  {{#if noRecord}}<div class="ros-banner"><span>Your Fixer record isn't set up yet. It's created the next time a GM is connected. You can browse now; requests need it.</span></div>{{/if}}
+
+  {{#if (eq tab "shop")}}
+  <div class="rfx-shop">
+    <div class="rfx-left">
+      <div class="rfx-filters">
+        <input type="search" class="rfx-search" placeholder="Search gear…" value="{{search}}" aria-label="Search">
+        <select class="rfx-type" aria-label="Kind">{{#each types}}<option value="{{id}}" {{#if sel}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        <span class="ros-note rfx-count"></span>
+      </div>
+      <div class="rfx-list ros-scroll">
+        {{#each rows}}
+        <button type="button" class="ros-row rfx-item {{#if sel}}sel{{/if}} {{chip.cls}}" data-action="pick" data-uuid="{{uuid}}" data-key="{{key}}">
+          <span class="top"><span class="nm"><img class="ros-ico" src="{{img}}" alt="" loading="lazy" onerror="this.style.display='none'">{{name}}</span>
+            <span class="rfx-chip {{chip.cls}}">{{chip.text}}</span><span class="rfx-price">{{price}}</span></span>
+          {{#if unit}}<small>{{unit}}</small>{{/if}}
+        </button>
+        {{else}}<p class="ros-empty">Nothing to show. No item compendiums are switched on.</p>{{/each}}
+      </div>
+    </div>
+    <div class="rfx-right">
+      {{#if detail}}
+      <h3 class="ros-hd">{{detail.name}}</h3>
+      <p class="ros-note">{{#if detail.category}}{{detail.category}} · {{/if}}{{detail.unit}}{{#if detail.source}} · {{detail.source}}{{/if}} · <a data-action="openItem" data-uuid="{{detail.uuid}}">details</a></p>
+      {{#if detail.routes.length}}
+        <h3 class="ros-hd cyan">Buy from</h3>
+        <div class="rfx-routes">{{#each detail.routes}}<button type="button" class="ros-pill cyan {{#if on}}on{{/if}}" data-action="route" data-route="{{id}}" aria-pressed="{{on}}">{{label}}</button>{{/each}}</div>
+        <div class="rfx-line"><span>Quantity</span><span class="rfx-qty"><button type="button" class="ros-step" data-action="qty" data-d="-1" aria-label="Less">−</button><b>{{detail.qty}}</b><button type="button" class="ros-step" data-action="qty" data-d="1" aria-label="More">+</button></span></div>
+        <div class="rfx-line"><span>You get</span><b>{{detail.gets}} × {{detail.name}}</b></div>
+        <div class="rfx-line"><span>For</span><b>{{#if actor}}{{actor.name}}{{else}}—{{/if}}</b></div>
+        <div class="rfx-line total"><span>Total, all in</span><b>{{detail.total}}</b></div>
+        {{#if detail.time}}<p class="ros-note">{{detail.time}}.</p>{{/if}}
+        {{#if detail.needsApproval}}<p class="rfx-warn">Restricted: this order waits for the GM's approval before anything moves.</p>{{/if}}
+        {{#if detail.fixerName}}<p class="ros-note">One click approves exactly this item and quantity, up to this total. {{detail.fixerName}} can deliver at this price or less without asking you again. A higher price comes back to you first.</p>{{/if}}
+        {{#unless actor}}<p class="rfx-warn">You need a character of your own to buy.</p>{{/unless}}
+      {{else}}
+        <p class="rfx-warn">{{detail.reason}}</p>
+        <p class="ros-note">{{#if noFixers}}No Fixer is set up for your crew.{{else}}Nobody you can reach sells this yet.{{/if}} This isn't a ban: another route (a market, a contact, the GM) can still supply it.</p>
+      {{/if}}
+      {{else}}
+      <p class="ros-empty">Pick something on the left. Anything up to 100eb you can buy yourself; your crew's Fixer can get more.</p>
+      {{/if}}
+    </div>
+  </div>
+  {{/if}}
+
+  {{#if (eq tab "orders")}}
+  <div class="rfx-orders ros-scroll ros-pad">
+    {{#each mine}}{{> rfxOrder this side="customer"}}{{else}}<p class="ros-empty">No orders yet. Find something in the Shop.</p>{{/each}}
+  </div>
+  {{/if}}
+
+  {{#if (eq tab "desk")}}
+  <div class="rfx-orders ros-scroll ros-pad">
+    <h3 class="ros-hd">To fulfil · {{desk.todo.length}}</h3>
+    {{#each desk.todo}}{{> rfxOrder this side="fixer"}}{{else}}<p class="ros-empty">Nothing waiting for you.</p>{{/each}}
+    {{#if desk.rest.length}}<h3 class="ros-hd cyan">Other jobs</h3>{{#each desk.rest}}{{> rfxOrder this side="fixer"}}{{/each}}{{/if}}
+  </div>
+  {{/if}}
+
+  {{#if (eq tab "gm")}}
+  <div class="rfx-orders ros-scroll ros-pad">
+    <h3 class="ros-hd yellow">Needs a GM decision · {{queue.length}}</h3>
+    {{#each queue}}{{> rfxOrder this side="gm"}}{{else}}<p class="ros-empty">Nothing needs you. Routine orders settle by themselves.</p>{{/each}}
+    <h3 class="ros-hd cyan">All orders · {{all.length}}</h3>
+    {{#each all}}{{> rfxOrder this side="gm"}}{{else}}<p class="ros-empty">No orders in this world yet.</p>{{/each}}
+    <p class="ros-note">Commerce groups: {{groupSource}}.</p>
+  </div>
+  {{/if}}
+
+  <footer class="ros-bottom">
+    {{#if (eq tab "shop")}}{{#if detail.button}}<button type="button" class="ros-btn gear" data-action="request" {{#if noRecord}}disabled{{/if}} {{#if busy}}disabled{{/if}}>{{detail.button}}</button>{{/if}}{{/if}}
+    <span class="ros-status" role="status">{{status}}</span>
+  </footer>
+</div>

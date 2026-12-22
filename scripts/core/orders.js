@@ -1,0 +1,151 @@
+/**
+ * core/orders.js (pure). An order is the result of replaying its events in time order.
+ *
+ * Every event is written by exactly one party into a record only that party can write:
+ *   customer:  request · accept · decline · cancel
+ *   fixer:     revise · fulfil · refuse
+ *   executor:  settling · settled · hold   (GM ledger, written automatically by the executor)
+ *   GM:        approve · reject · close   (GM ledger, written only by an explicit GM click)
+ * "Awaiting authority" is not a stored state: it is a Ready order while no executor is connected, and it
+ * settles by itself when one connects. "Awaiting GM approval" IS a stored state and stays until a GM decides.
+ * The Foundry adapter supplies, for each event: author (server-stamped user id), time (server-stamped),
+ * edited (changed after it was written) and role ('customer' | 'fixer' | 'executor', from which record it sits in).
+ * Nothing here moves money. A click is an authorization; only the executor settles.
+ */
+export const STATE = Object.freeze({
+  REQUESTED: 'requested', REVISED: 'revised', READY: 'ready', SETTLING: 'settling', DELIVERED: 'delivered',
+  APPROVAL: 'approval', DECLINED: 'declined', CANCELLED: 'cancelled', ATTENTION: 'attention',
+});
+export const STATE_LABEL = Object.freeze({
+  requested: 'Requested', revised: 'Revised offer pending', ready: 'Ready', settling: 'Settling', delivered: 'Delivered',
+  approval: 'Awaiting GM approval', declined: 'Declined', cancelled: 'Cancelled', attention: 'Needs attention',
+});
+const OPEN = new Set([STATE.REQUESTED, STATE.REVISED, STATE.READY, STATE.APPROVAL]);
+const CUSTOMER = new Set(['request', 'accept', 'decline', 'cancel']);
+const FIXER = new Set(['revise', 'fulfil', 'refuse']);
+const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close']);
+const whole = (n) => Number.isSafeInteger(n) && n >= 0;
+
+export function validRequest(e) {
+  const l = e?.line;
+  return !!(e?.orderId && e.customerActorId && l?.uuid && whole(l.unitPrice) && Number.isSafeInteger(l.qty) && l.qty >= 1
+    && whole(e.total) && e.total === l.unitPrice * l.qty && (e.fixerActorId ? !!e.fixerUserId : e.routeId === 'retail'));
+}
+
+/** Replay one order's events. Returns null when there is no valid request. */
+export function foldOrder(events) {
+  const sorted = [...events].sort((a, b) => (a.time - b.time) || String(a.type).localeCompare(String(b.type)));
+  const req = sorted.find((e) => e.type === 'request' && e.role === 'customer');
+  if (!req) return null;
+  const notes = [];
+  const o = {
+    id: req.orderId, v: req.v ?? 1, created: req.time,
+    customerUserId: req.author, customerActorId: req.customerActorId,
+    fixerUserId: req.fixerUserId ?? null, fixerActorId: req.fixerActorId ?? null, routeId: req.routeId,
+    line: { ...req.line }, delivery: req.delivery ?? { kind: 'inventory' },
+    originalTotal: req.total, authorizedTotal: req.total, authorizedRev: 0, lastRev: 0,
+    pending: null, charge: null, state: STATE.REQUESTED, reason: null, result: null, notes, updated: req.time,
+    approved: false, held: null,
+  };
+  const attention = (why) => { o.state = STATE.ATTENTION; o.reason = why; };
+  if (req.edited) attention('The request was changed after it was sent.');
+  else if (!validRequest(req)) attention('The request is incomplete or its total does not match its price.');
+  else if (!o.fixerActorId) { o.state = STATE.READY; o.charge = o.authorizedTotal; } // direct retail needs no Fixer step
+
+  for (const e of sorted) {
+    if (e === req) continue;
+    if (o.state === STATE.ATTENTION) { // only an explicit GM decision moves an order out of the exception queue
+      if (e.type === 'close' && e.role === 'executor' && !e.edited) { o.state = STATE.CANCELLED; o.reason = e.reason || 'Closed by the GM.'; o.charge = null; o.updated = e.time; }
+      continue;
+    }
+    if (e.type === 'request') { notes.push('Ignored a second request record.'); continue; }
+    const need = CUSTOMER.has(e.type) ? 'customer' : FIXER.has(e.type) ? 'fixer' : EXECUTOR.has(e.type) ? 'executor' : null;
+    if (!need) { notes.push(`Ignored unknown record "${e.type}".`); continue; }
+    const rightAuthor = need === 'customer' ? e.author === o.customerUserId : need === 'fixer' ? e.author === o.fixerUserId : true;
+    if (e.role !== need || !rightAuthor) { notes.push(`Ignored "${e.type}" from someone not entitled to send it.`); continue; }
+    if (e.edited) { attention(`A "${e.type}" record was changed after it was sent.`); continue; }
+    o.updated = e.time;
+    switch (e.type) {
+      case 'cancel':
+        if (OPEN.has(o.state)) { o.state = STATE.CANCELLED; o.charge = null; } else notes.push('Cancel came too late.');
+        break;
+      case 'refuse':
+        if (OPEN.has(o.state)) { o.state = STATE.DECLINED; o.reason = e.reason || 'The Fixer turned the job down.'; o.charge = null; }
+        break;
+      case 'revise': {
+        const okLine = !e.line || (e.line.uuid && whole(e.line.unitPrice) && Number.isSafeInteger(e.line.qty) && e.line.qty >= 1);
+        if (!OPEN.has(o.state) || !(e.rev > o.lastRev) || !whole(e.total) || !okLine) { notes.push('Ignored an out-of-date or invalid revised offer.'); break; }
+        o.lastRev = e.rev; o.charge = null; o.state = STATE.REVISED;
+        o.pending = { rev: e.rev, total: e.total, original: o.authorizedTotal, delta: e.total - o.authorizedTotal, reason: e.reason || '', line: e.line ? { ...e.line } : null };
+        break;
+      }
+      case 'accept':
+        if (o.state === STATE.REVISED && o.pending.rev === e.rev) {
+          o.authorizedTotal = o.pending.total; o.authorizedRev = e.rev; if (o.pending.line) o.line = o.pending.line;
+          o.pending = null; o.state = STATE.REQUESTED;
+        } else notes.push('Ignored an approval of an offer that is no longer current.');
+        break;
+      case 'decline':
+        if (o.state === STATE.REVISED && o.pending.rev === e.rev) { o.state = STATE.DECLINED; o.reason = 'Revised offer declined.'; o.pending = null; }
+        else notes.push('Ignored a decline of an offer that is no longer current.');
+        break;
+      case 'fulfil':
+        if (o.state === STATE.APPROVAL && o.held?.state === STATE.REQUESTED && e.rev === o.authorizedRev && whole(e.total) && e.total <= o.authorizedTotal) {
+          o.charge = e.total; o.hours = e.hours ?? null; o.held.state = STATE.READY; break; // the Fixer's work waits with the order; nothing moves before approval
+        }
+        if (o.state !== STATE.REQUESTED) { notes.push('Ignored a fulfil that did not match an open, approved order.'); break; }
+        if (e.rev !== o.authorizedRev) { notes.push('Ignored a fulfil for terms that are no longer current.'); break; }
+        if (!whole(e.total) || e.total > o.authorizedTotal) { notes.push('Ignored a fulfil above the approved total.'); break; }
+        o.charge = e.total; o.state = STATE.READY; o.hours = e.hours ?? null; o.supplyRoute = e.supplyRoute ?? 'abstract';
+        break;
+      case 'hold': // executor: this order needs an explicit GM decision before anything else happens
+        if ((o.state === STATE.REQUESTED || o.state === STATE.READY) && !o.approved) { o.held = { state: o.state, reason: e.reason || 'Needs GM approval.' }; o.state = STATE.APPROVAL; o.reason = o.held.reason; }
+        break;
+      case 'approve':
+        if (o.state === STATE.APPROVAL) { o.state = o.held.state; o.approved = true; o.approvedBy = e.author; o.reason = null; o.held = null; }
+        else if (OPEN.has(o.state)) o.approved = true;
+        break;
+      case 'reject':
+        if (OPEN.has(o.state)) { o.state = STATE.DECLINED; o.reason = e.reason || 'Not approved by the GM.'; o.charge = null; o.held = null; }
+        break;
+      case 'close':
+        if (OPEN.has(o.state)) { o.state = STATE.CANCELLED; o.reason = e.reason || 'Closed by the GM.'; o.charge = null; }
+        break;
+      case 'settling':
+        if (o.state === STATE.READY) { o.state = STATE.SETTLING; o.claimedBy = e.author; o.claimedAt = e.time; }
+        break;
+      case 'settled':
+        if (o.state !== STATE.SETTLING) break;
+        o.result = e.result ?? null;
+        if (e.ok) o.state = STATE.DELIVERED; else attention((e.result?.problems ?? []).join(' ') || 'Settlement was refused.');
+        break;
+    }
+  }
+  return o;
+}
+
+/** Group a flat event list by order and fold each. */
+export function foldAll(events) {
+  const by = new Map();
+  for (const e of events) { if (!e?.orderId) continue; if (!by.has(e.orderId)) by.set(e.orderId, []); by.get(e.orderId).push(e); }
+  return [...by.values()].map(foldOrder).filter(Boolean).sort((a, b) => b.created - a.created);
+}
+
+/** What each party may do next. The UI shows one primary action; everything else is an exception. */
+export function actionsFor(order, { userId, isGM = false } = {}) {
+  const mine = order.customerUserId === userId, fixer = order.fixerUserId === userId;
+  const a = [];
+  if (mine && OPEN.has(order.state)) a.push('cancel');
+  if (mine && order.state === STATE.REVISED) a.push('accept', 'decline');
+  if (fixer && order.state === STATE.REQUESTED) a.push('fulfil', 'revise', 'refuse');
+  if (fixer && order.state === STATE.REVISED) a.push('revise', 'refuse');
+  if (fixer && order.state === STATE.APPROVAL && order.held?.state === STATE.REQUESTED) a.push('fulfil', 'refuse');
+  if (isGM && order.state === STATE.APPROVAL) a.push('approve', 'reject');
+  if (isGM && order.state === STATE.ATTENTION) a.push('close');
+  return a;
+}
+/** The GM exception queue: explicit approvals, anything isolated for review, and settlements that never finished. */
+export function gmQueue(orders, { now = Date.now(), stuckMs = 60000 } = {}) {
+  return orders.filter((o) => o.state === STATE.APPROVAL || o.state === STATE.ATTENTION || (o.state === STATE.SETTLING && now - (o.claimedAt ?? 0) > stuckMs));
+}
+export const canSee = (order, userId, isGM) => isGM || order.customerUserId === userId || order.fixerUserId === userId;

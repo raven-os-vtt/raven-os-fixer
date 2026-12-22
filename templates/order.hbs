@@ -1,0 +1,19 @@
+<div class="ros-row rfx-order {{cls}}">
+  <div class="top"><span class="nm"><img class="ros-ico" src="{{img}}" alt="" onerror="this.style.display='none'"><a data-action="openItem" data-uuid="{{uuid}}">{{name}}</a> ×{{qty}}</span>
+    <span class="rfx-chip state {{cls}}">{{label}}</span><span class="rfx-price">{{#if charge}}{{charge}}{{else}}{{total}}{{/if}}</span></div>
+  <small>{{#if (eq side "customer")}}From {{fixer}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}} · approved up to {{total}}{{#if hours}} · about {{hours}}h{{/if}}{{/if}}</small>
+  {{#if pend}}<div class="rfx-rev"><span>Revised offer: <s>{{pend.was}}</s> → <b>{{pend.now}}</b> ({{pend.delta}})</span>{{#if pend.reason}}<span class="why">“{{pend.reason}}”</span>{{/if}}</div>{{/if}}
+  {{#if note}}<div class="over note">{{note}}</div>{{/if}}
+  {{#if gmDetail}}<div class="over note">Log: {{gmDetail}}</div>{{/if}}
+  <div class="rfx-acts">
+    {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" data-action="fulfil" data-id="{{id}}">Fulfil · {{total}}</button>{{/if}}
+    {{#if can.accept}}<button type="button" class="ros-btn small rfx-go" data-action="accept" data-id="{{id}}">Accept {{pend.now}}</button>{{/if}}
+    {{#if can.decline}}<button type="button" class="ros-mini" data-action="decline" data-id="{{id}}">Decline</button>{{/if}}
+    {{#if can.revise}}<button type="button" class="ros-mini cyan" data-action="reprice" data-id="{{id}}">Change price…</button>{{/if}}
+    {{#if can.refuse}}<button type="button" class="ros-mini bad" data-action="refuse" data-id="{{id}}">Turn down</button>{{/if}}
+    {{#if can.cancel}}<button type="button" class="ros-mini bad" data-action="cancel" data-id="{{id}}">Cancel order</button>{{/if}}
+    {{#if can.approve}}<button type="button" class="ros-btn small rfx-go" data-action="approve" data-id="{{id}}">Approve</button>{{/if}}
+    {{#if can.reject}}<button type="button" class="ros-mini bad" data-action="reject" data-id="{{id}}">Don't approve</button>{{/if}}
+    {{#if can.close}}<button type="button" class="ros-mini bad" data-action="close" data-id="{{id}}">Close order</button>{{/if}}
+  </div>
+</div>

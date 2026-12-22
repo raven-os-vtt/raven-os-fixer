@@ -1,0 +1,1 @@
+{ "name": "raven-os-fixer", "private": true, "type": "module", "scripts": { "test": "node --test" } }

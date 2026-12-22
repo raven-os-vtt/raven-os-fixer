@@ -1,0 +1,233 @@
+/**
+ * ui/app.js — the Fixer window (ApplicationV2 on the RAVEN//OS kit). It shows the real state from the
+ * records and re-renders in place. One primary action per view: Request/Buy for a customer, Fulfil for a Fixer.
+ */
+import { MOD, SIMULATED, setting } from '../foundry/config.js';
+import { products, cached, TYPE_LABEL, SELLABLE, priceTiers } from '../foundry/catalogue.js';
+import { fixersFor, charactersOf, myFixers, groups } from '../foundry/crew.js';
+import { append, visibleOrders, hasRecord } from '../foundry/store.js';
+import { executorOnline, gmDecide, scheduleReconcile } from '../foundry/executor.js';
+import { availability } from '../core/routes.js';
+import { categoryOf, purchaseUnit, lineTotal, TIER_LABELS } from '../core/prices.js';
+import { fixerSourcingHours, retailHours } from '../core/hours.js';
+import { STATE, STATE_LABEL, actionsFor, gmQueue } from '../core/orders.js';
+import { registry } from '../foundry/registry.js';
+
+const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
+const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
+const esc = (t) => foundry.utils.escapeHTML(String(t ?? ''));
+let app = null;
+
+export function openFixer(opts = {}) {
+  app ??= new FixerApp();
+  if (opts.actorId) app.actorId = opts.actorId;
+  if (opts.tab) app.tab = opts.tab;
+  app.render({ force: true });
+  return app;
+}
+let pending = null;
+export function refreshFixer() {
+  if (!app?.rendered) return;
+  clearTimeout(pending); pending = setTimeout(() => app?.rendered && app.render(), 80);
+}
+
+class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: 'raven-os-fixer', classes: ['ros', 'rfx'], tag: 'div',
+    window: { title: 'RAVEN//OS — Fixer', icon: 'fas fa-handshake', resizable: true },
+    position: { width: 920, height: 660 },
+    actions: {
+      view: FixerApp.#view, pick: FixerApp.#pick, qty: FixerApp.#qty, route: FixerApp.#route, request: FixerApp.#request,
+      cancel: FixerApp.#customer, accept: FixerApp.#customer, decline: FixerApp.#customer,
+      fulfil: FixerApp.#fulfil, reprice: FixerApp.#reprice, refuse: FixerApp.#refuse,
+      approve: FixerApp.#gm, reject: FixerApp.#gm, close: FixerApp.#gm, openItem: FixerApp.#openItem,
+    },
+  };
+  static PARTS = { body: { template: `modules/${MOD}/templates/fixer.hbs`, scrollable: ['.rfx-list', '.rfx-orders'] } };
+
+  tab = null; type = 'all'; search = ''; picked = null; qty = 1; routeId = null; actorId = null; status = ''; busy = false;
+
+  #say(text) { this.status = text; this.render(); }
+  #order(id) { return visibleOrders().find((o) => o.id === id); }
+
+  async _prepareContext() {
+    const user = game.user, isGM = user.isGM;
+    const chars = charactersOf(user), actor = chars.find((a) => a.id === this.actorId) ?? chars[0] ?? null;
+    this.actorId = actor?.id ?? null;
+    const fixerChars = myFixers(user);
+    const tabs = [];
+    if (!isGM) tabs.push({ id: 'shop', label: 'Shop' }, { id: 'orders', label: 'My orders' });
+    if (fixerChars.length) tabs.push({ id: 'desk', label: 'Fixer desk' });
+    if (isGM) tabs.push({ id: 'gm', label: 'GM queue' });
+    if (!tabs.some((t) => t.id === this.tab)) this.tab = tabs[0]?.id ?? 'shop';
+    const orders = visibleOrders();
+    const online = executorOnline();
+    const view = (o) => this.#orderView(o, { online, isGM });
+    const mine = orders.filter((o) => o.customerUserId === user.id).map(view);
+    const desk = orders.filter((o) => o.fixerUserId === user.id).map(view);
+    const todo = desk.filter((o) => o.can.fulfil), queue = isGM ? gmQueue(orders).map(view) : [];
+    for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => o.can.accept).length, desk: todo.length, gm: queue.length }[t.id] || null; }
+
+    const ctx = { tab: this.tab, tabs, isGM, simulated: SIMULATED, status: this.status, busy: this.busy, online,
+      noRecord: !isGM && !hasRecord(), actor: actor ? { id: actor.id, name: actor.name, wealth: eb(actor.system?.wealth?.value ?? 0) } : null,
+      chars: chars.length > 1 ? chars.map((a) => ({ id: a.id, name: a.name, sel: a.id === actor?.id })) : null,
+      mine, desk: { todo, rest: desk.filter((o) => !o.can.fulfil) }, queue, all: isGM ? orders.map(view) : [],
+      groupSource: { fixer: 'this module\'s commerce groups', 'interface-core': 'the shared crew registry', hq: 'HQ Extension crews', none: 'none set' }[groups().source] };
+    if (this.tab === 'shop') Object.assign(ctx, await this.#shop(user, actor));
+    return ctx;
+  }
+
+  async #shop(user, actor) {
+    const list = await products(), tiers = await priceTiers();
+    const fixers = fixersFor(user.id);
+    const ctx = { fixers, overrides: setting('overrides'), options: { requireSources: setting('requireSources') } };
+    const rows = [];
+    for (const p of list) {
+      if (this.type !== 'all' && p.type !== this.type) continue;
+      const av = availability(p, ctx, registry);
+      if (av.hidden) continue;
+      const retail = av.offers.some((o) => o.kind === 'retail'), via = av.offers.filter((o) => o.kind !== 'retail');
+      const chip = av.offers.length ? (retail ? { text: 'Retail', cls: 'ok' } : { text: `Via ${via[0].label}${via.length > 1 ? ` +${via.length - 1}` : ''}`, cls: 'fixer' })
+        : { text: av.reason, cls: av.review?.length ? 'review' : 'none' };
+      if (av.needsApproval && av.offers.length) chip.text += ' · GM approval';
+      const unit = purchaseUnit(p);
+      rows.push({ uuid: p.uuid, name: p.name, img: p.img, key: p.name.toLowerCase(), type: TYPE_LABEL[p.type] ?? p.type, price: Number.isSafeInteger(p.price) ? eb(p.price) : '?', unit: unit.size > 1 ? unit.label : '', chip, sel: p.uuid === this.picked, av, p });
+    }
+    let detail = null;
+    const row = rows.find((r) => r.sel) ?? null;
+    if (row) {
+      const p = row.p, unit = purchaseUnit(p), offers = row.av.offers;
+      const offer = offers.find((o) => o.routeId === this.routeId) ?? offers[0] ?? null;
+      this.routeId = offer?.routeId ?? null;
+      const total = offer ? lineTotal(offer.unitPrice, this.qty) : null;
+      const cat = Number.isSafeInteger(p.price) ? categoryOf(p.price, tiers) : null;
+      const fixer = offer?.fixerActorId ? fixers.find((f) => f.actorId === offer.fixerActorId) : null;
+      const hours = offer ? (fixer ? fixerSourcingHours(cat) : retailHours()) : null;
+      detail = { name: p.name, img: p.img, uuid: p.uuid, source: p.source, pack: p.packLabel, category: cat ? TIER_LABELS[cat] : null,
+        unit: unit.size > 1 ? `Sold as a ${unit.label}` : 'Sold singly', gets: this.qty * unit.size, qty: this.qty, reason: row.av.reason,
+        routes: offers.map((o) => ({ id: o.routeId, label: o.kind === 'retail' ? 'Retail' : `${o.label} (Operator ${fixers.find((f) => f.actorId === o.fixerActorId)?.rank ?? '?'})`, on: o.routeId === offer?.routeId })),
+        total: total === null ? null : eb(total), needsApproval: !!row.av.needsApproval,
+        time: offer ? (fixer ? `${fixer.name} spends about ${hours}h of downtime` : `About ${hours}h of your downtime (online order)`) : null,
+        button: offer && actor ? (fixer ? `Request from ${fixer.name.split(' ')[0]} · ${eb(total)}` : `Buy · ${eb(total)}`) : null,
+        fixerName: fixer?.name ?? null };
+    }
+    this._rows = rows;
+    return { rows: rows.map(({ av, p, ...r }) => r), count: rows.length, detail, search: this.search,
+      types: [{ id: 'all', label: 'Everything', sel: this.type === 'all' }, ...SELLABLE.map((t) => ({ id: t, label: TYPE_LABEL[t], sel: this.type === t }))],
+      noFixers: !fixers.length };
+  }
+
+  #orderView(o, { online, isGM }) {
+    const acts = actionsFor(o, { userId: game.user.id, isGM });
+    const can = Object.fromEntries(acts.map((a) => [a, true]));
+    let label = STATE_LABEL[o.state], cls = o.state, note = o.reason ?? '';
+    if (o.state === STATE.READY && !online) { label = 'Awaiting authority'; cls = 'waiting'; note = 'Approved by everyone. Settles by itself when a GM is connected.'; }
+    if (o.state === STATE.DELIVERED && o.result?.simulated) { label = 'Delivered (preview)'; note = `Preview only: ${eb(o.result.charge)} would be charged and ${o.result.deliver?.amount} × ${o.result.deliver?.name} ${o.result.deliver?.mode === 'held-for-collection' ? 'held for collection (in combat)' : 'delivered'}. Nothing was moved.`; }
+    if (o.state === STATE.REQUESTED && o.fixerUserId) note ||= `Waiting for ${game.actors.get(o.fixerActorId)?.name ?? 'the Fixer'}.`;
+    const pend = o.pending ? { ...o.pending, was: eb(o.pending.original), now: eb(o.pending.total), delta: `${o.pending.delta >= 0 ? '+' : '−'}${eb(Math.abs(o.pending.delta))}` } : null;
+    return { id: o.id, name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
+      customer: game.actors.get(o.customerActorId)?.name ?? '?', fixer: o.fixerActorId ? (game.actors.get(o.fixerActorId)?.name ?? '?') : 'Retail',
+      label, cls, note, pend, can, hours: o.fixerActorId ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
+      gmDetail: isGM && o.notes.length ? o.notes.join(' ') : null };
+  }
+  #hoursFor(o) { try { return fixerSourcingHours(categoryOf(o.line.unitPrice)); } catch { return null; } }
+
+  _onRender() {
+    const root = this.element;
+    const input = root.querySelector('.rfx-search');
+    if (input) {
+      const apply = () => { const q = input.value.trim().toLowerCase(); this.search = input.value; let n = 0;
+        for (const el of root.querySelectorAll('.rfx-list .ros-row')) { const hit = !q || el.dataset.key.includes(q); el.hidden = !hit; if (hit) n++; }
+        const c = root.querySelector('.rfx-count'); if (c) c.textContent = `${n} item${n === 1 ? '' : 's'}`; };
+      input.addEventListener('input', apply); apply();
+    }
+    root.querySelector('.rfx-type')?.addEventListener('change', (ev) => { this.type = ev.target.value; this.render(); });
+    root.querySelector('.rfx-char')?.addEventListener('change', (ev) => { this.actorId = ev.target.value; this.render(); });
+  }
+
+  /* ---------------- actions ---------------- */
+  static #view(ev, el) { this.tab = el.dataset.tab; this.status = ''; this.render(); }
+  static #pick(ev, el) { this.picked = el.dataset.uuid; this.qty = 1; this.routeId = null; this.render(); }
+  static #qty(ev, el) { this.qty = Math.max(1, Math.min(99, this.qty + Number(el.dataset.d))); this.render(); }
+  static #route(ev, el) { this.routeId = el.dataset.route; this.render(); }
+  static async #openItem(ev, el) { (await fromUuid(el.dataset.uuid))?.sheet?.render(true); }
+
+  /** The one click: authorizes exactly this item and quantity, up to the total shown. Moves nothing. */
+  static async #request() {
+    if (this.busy) return;
+    const row = this._rows?.find((r) => r.uuid === this.picked), actor = game.actors.get(this.actorId);
+    const offer = row?.av.offers.find((o) => o.routeId === this.routeId);
+    if (!row || !offer || !actor) return;
+    const fixer = offer.fixerActorId ? fixersFor(game.user.id).find((f) => f.actorId === offer.fixerActorId) : null;
+    if (offer.fixerActorId && !fixer) return this.#say('That Fixer is no longer available to you.');
+    const unit = purchaseUnit(row.p), total = lineTotal(offer.unitPrice, this.qty), orderId = foundry.utils.randomID(16);
+    const who = fixer ? `from ${fixer.name}` : 'retail';
+    this.busy = true;
+    try {
+      await append('request', orderId, { customerActorId: actor.id, fixerActorId: fixer?.actorId ?? null, fixerUserId: fixer?.fixerUserId ?? null, routeId: offer.routeId,
+        line: { uuid: row.p.uuid, name: row.p.name, img: row.p.img, type: row.p.type, unitPrice: offer.unitPrice, qty: this.qty, unitSize: unit.size }, total, delivery: { kind: 'inventory' } },
+      0, `${actor.name} requests ${row.p.name} ×${this.qty} ${who}, up to ${eb(total)} all in.`);
+      this.tab = 'orders';
+      this.status = fixer ? `Asked ${fixer.name} for ${row.p.name} at up to ${eb(total)}. Nothing is charged until it's delivered.` : `Ordered ${row.p.name} for ${eb(total)}. ${executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.'}`;
+    } catch (e) { this.status = e.message; } finally { this.busy = false; this.render(); }
+  }
+
+  static async #customer(ev, el) {
+    const o = this.#order(el.dataset.id), type = el.dataset.action;
+    if (!o || !actionsFor(o, { userId: game.user.id }).includes(type)) return this.#say('That order has changed. Nothing was sent.');
+    try {
+      if (type === 'cancel') { await append('cancel', o.id, {}, 0, `Cancelled ${o.line.name}.`); return this.#say(`Cancelled ${o.line.name}. Nothing was charged.`); }
+      const rev = o.pending.rev;
+      await append(type, o.id, { rev, total: o.pending.total }, rev, `${type === 'accept' ? 'Accepted' : 'Declined'} the revised offer of ${eb(o.pending.total)} for ${o.line.name}.`);
+      this.#say(type === 'accept' ? `Accepted ${eb(o.pending.total)} for ${o.line.name}.` : `Declined. Nothing was charged.`);
+    } catch (e) { this.#say(e.message); }
+  }
+
+  /** The Fixer's one click: fulfil on the approved terms. */
+  static async #fulfil(ev, el) {
+    const o = this.#order(el.dataset.id);
+    if (!o || !actionsFor(o, { userId: game.user.id }).includes('fulfil')) return this.#say('That order has changed. Nothing was sent.');
+    await this.#sendFulfil(o, o.authorizedTotal);
+  }
+  async #sendFulfil(o, total) {
+    try {
+      await append('fulfil', o.id, { total, rev: o.authorizedRev, hours: this.#hoursFor(o), supplyRoute: 'abstract' }, o.authorizedRev, `Fulfilled ${o.line.name} ×${o.line.qty} at ${eb(total)}.`);
+      this.#say(`Fulfilled ${o.line.name} for ${game.actors.get(o.customerActorId)?.name} at ${eb(total)}. ${executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.'}`);
+    } catch (e) { this.#say(e.message); }
+  }
+
+  /** Exception path: a lower price goes straight through; a higher one becomes a revised offer the customer must accept. */
+  static async #reprice(ev, el) {
+    const o = this.#order(el.dataset.id);
+    if (!o || !actionsFor(o, { userId: game.user.id }).includes('revise')) return this.#say('That order has changed. Nothing was sent.');
+    const data = await DialogV2.prompt({ window: { title: `Change price · ${o.line.name}` }, classes: ['ros', 'rfx'], position: { width: 420 }, rejectClose: false,
+      content: `<div class="ros-root ros-pad rfx-form"><p class="ros-note">Approved: <b>${eb(o.authorizedTotal)}</b> all in. The same or less goes straight through. More becomes a revised offer that ${esc(game.actors.get(o.customerActorId)?.name)} must accept.</p>
+        <label>New total (eb)<input type="number" name="total" min="0" step="1" value="${o.authorizedTotal}" autofocus></label>
+        <label>Reason (shown to the customer when the price goes up)<input type="text" name="reason" maxlength="160" placeholder="e.g. supplier raised the price"></label></div>`,
+      ok: { label: 'Send', callback: (e, button) => ({ total: Number(button.form.elements.total.value), reason: button.form.elements.reason.value.trim() }) } });
+    if (!data) return;
+    if (!Number.isSafeInteger(data.total) || data.total < 0) return this.#say('Enter a whole number of eb.');
+    const fresh = this.#order(o.id);
+    if (!fresh || !actionsFor(fresh, { userId: game.user.id }).includes('revise')) return this.#say('That order changed while you were typing. Nothing was sent.');
+    if (data.total <= fresh.authorizedTotal && fresh.state === STATE.REQUESTED) return this.#sendFulfil(fresh, data.total);
+    if (data.total <= fresh.authorizedTotal) return this.#say(`${eb(data.total)} is not above the approved ${eb(fresh.authorizedTotal)}.`);
+    if (!data.reason) return this.#say('A higher price needs a reason for the customer.');
+    const rev = fresh.lastRev + 1;
+    try {
+      await append('revise', fresh.id, { rev, total: data.total, reason: data.reason }, rev, `Revised offer: ${eb(fresh.authorizedTotal)} → ${eb(data.total)} for ${fresh.line.name}. ${data.reason}`);
+      this.#say(`Sent a revised offer of ${eb(data.total)}. Nothing proceeds until it's accepted.`);
+    } catch (e) { this.#say(e.message); }
+  }
+  static async #refuse(ev, el) {
+    const o = this.#order(el.dataset.id);
+    if (!o || !actionsFor(o, { userId: game.user.id }).includes('refuse')) return;
+    const ok = await DialogV2.confirm({ window: { title: 'Turn this job down?' }, classes: ['ros'], content: `<div class="ros-root ros-pad"><p>${esc(game.actors.get(o.customerActorId)?.name)} will see the request for ${esc(o.line.name)} as declined. Nothing is charged.</p></div>`, rejectClose: false });
+    if (!ok) return;
+    try { await append('refuse', o.id, { reason: 'The Fixer turned the job down.' }, 0, `Turned down ${o.line.name}.`); this.#say(`Turned down ${o.line.name}.`); } catch (e) { this.#say(e.message); }
+  }
+  static async #gm(ev, el) {
+    const o = this.#order(el.dataset.id), type = el.dataset.action;
+    if (!o || !actionsFor(o, { userId: game.user.id, isGM: game.user.isGM }).includes(type)) return this.#say('That order has changed.');
+    try { await gmDecide(o, type); this.#say({ approve: 'Approved. It carries on by itself.', reject: 'Not approved. Nothing was charged.', close: 'Closed. Nothing was moved.' }[type]); } catch (e) { this.#say(e.message); }
+  }
+}

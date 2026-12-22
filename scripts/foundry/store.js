@@ -1,0 +1,76 @@
+/**
+ * foundry/store.js — where orders live.
+ *
+ * Each player has one "outbox": a JournalEntry only they (and GMs) can write. Each thing a player authorizes
+ * is one page in their own outbox. The executor writes to a GM-only ledger journal. An order is the replay of
+ * its pages (core/orders.js). Why this shape (tested on Foundry 13.351, see docs/FIXER_DESIGN.md):
+ *   - a player can add pages to a journal they own with no GM connected, and they persist;
+ *   - a player cannot create journals, write another player's journal, or write world settings;
+ *   - the server stamps who last wrote a page and when, and refuses a second page with the same id,
+ *     so authorship can be checked and a double click or a second GM tab cannot record anything twice.
+ * Privacy: these journals have permission None for everyone else and never appear in their UI, which is the
+ * same protection Foundry gives another player's character sheet. Foundry sends every world document to every
+ * client, so this is not secrecy against someone reading data from the browser console.
+ */
+import { MOD, warn } from './config.js';
+import { eventId, outboxId, LEDGER_ID, FOLDER_ID } from '../core/ids.js';
+import { foldAll, canSee } from '../core/orders.js';
+
+const isDup = (e) => /already exists/i.test(e?.message ?? '');
+export const outboxOf = (userId) => game.journal.get(outboxId(userId));
+export const ledger = () => game.journal.get(LEDGER_ID);
+export const myRecord = () => (game.user.isGM ? ledger() : outboxOf(game.user.id));
+export const isOurs = (journal) => !!journal?.flags?.[MOD]?.record;
+
+/** GM: make sure the folder, the ledger and every player's outbox exist. Safe to run from several GM tabs. */
+export async function provision() {
+  if (!game.user.isGM) return { created: 0 };
+  let created = 0;
+  const make = async (cls, data) => { try { await cls.create(data, { keepId: true }); created++; } catch (e) { if (!isDup(e)) throw e; } };
+  if (!game.folders.get(FOLDER_ID)) await make(Folder, { _id: FOLDER_ID, name: 'RAVEN//OS Fixer records', type: 'JournalEntry', color: '#3f141b', flags: { [MOD]: { record: 'folder' } } });
+  if (!ledger()) await make(JournalEntry, { _id: LEDGER_ID, name: 'Fixer · GM ledger', folder: FOLDER_ID, ownership: { default: 0 }, flags: { [MOD]: { record: 'ledger' } } });
+  for (const user of game.users.filter((u) => !u.isGM)) {
+    const box = outboxOf(user.id);
+    if (!box) await make(JournalEntry, { _id: outboxId(user.id), name: `Fixer · ${user.name}`, folder: FOLDER_ID, ownership: { default: 0, [user.id]: 3 }, flags: { [MOD]: { record: 'outbox', userId: user.id } } });
+    else if (box.ownership?.[user.id] !== 3 || (box.ownership?.default ?? 0) !== 0) await box.update({ ownership: { default: 0, [user.id]: 3 } });
+  }
+  return { created };
+}
+
+/** Write one record. Returns true if written, false if that exact record already existed (double click, second tab). */
+export async function append(type, orderId, payload = {}, rev = 0, summary = '') {
+  const parent = myRecord();
+  if (!parent) throw new Error('Your Fixer record has not been set up yet. It is created the next time a GM is connected.');
+  const evt = { v: 1, type, orderId, rev, ...payload };
+  try {
+    await JournalEntryPage.create({ _id: eventId(orderId, type, rev), name: `${type} · ${orderId}`, type: 'text', text: { content: `<p>${foundry.utils.escapeHTML(summary || type)}</p>` }, flags: { [MOD]: { evt } } }, { parent, keepId: true });
+    return true;
+  } catch (e) { if (isDup(e)) return false; throw e; }
+}
+
+/** Every record in the world, with the server's stamps. Role comes from which journal a page sits in. */
+export function allEvents() {
+  const out = [];
+  for (const journal of game.journal) {
+    const rec = journal.flags?.[MOD];
+    if (rec?.record !== 'outbox' && rec?.record !== 'ledger') continue;
+    const isLedger = rec.record === 'ledger';
+    if (isLedger ? journal.id !== LEDGER_ID : journal.id !== outboxId(rec.userId)) continue; // a look-alike journal is not a record
+    for (const page of journal.pages) {
+      const evt = page.flags?.[MOD]?.evt;
+      if (!evt?.orderId || !evt.type) continue;
+      const st = page._stats ?? {};
+      const author = st.lastModifiedBy ?? null;
+      const authorUser = game.users.get(author);
+      // In an outbox only its owner's own writes count; in the ledger only a GM's. Anything else reads as "edited".
+      const rightful = isLedger ? !!authorUser?.isGM : author === rec.userId;
+      const untouched = st.createdTime === st.modifiedTime && page.id === eventId(evt.orderId, evt.type, evt.rev ?? 0);
+      const role = isLedger ? 'executor' : (['request', 'accept', 'decline', 'cancel'].includes(evt.type) ? 'customer' : 'fixer');
+      out.push({ ...evt, role, author: isLedger ? author : rec.userId, time: st.createdTime ?? 0, edited: !(rightful && untouched), pageId: page.id });
+    }
+  }
+  return out;
+}
+export const allOrders = () => foldAll(allEvents());
+export const visibleOrders = () => allOrders().filter((o) => canSee(o, game.user.id, game.user.isGM));
+export const hasRecord = () => !!myRecord();
