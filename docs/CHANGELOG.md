@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2 (2026-12-22)
+- Fix (found in testing 0.3.0/0.3.1): an interrupted settlement was never taken over, because the takeover delay was measured against Foundry's `game.time.serverTime`, which is not a wall clock. It is now measured against the server's own stamps on our records.
+- "Awaiting downtime" keeps the other side's balance private, like the funds waits. The GM sees who is short and by how much.
+
 ## 0.3.1 (2026-12-22)
 - The shop refreshes when crews change or a membership's meaning changes. The "your GM hasn't chosen your character" note only shows when a membership is really open.
 

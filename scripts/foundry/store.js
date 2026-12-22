@@ -17,6 +17,14 @@ import { eventId, outboxId, stableId, LEDGER_ID, FOLDER_ID } from '../core/ids.j
 import { foldAll, canSee } from '../core/orders.js';
 
 const isDup = (e) => /already exists/i.test(e?.message ?? '');
+/**
+ * The server's clock, as far as this client can tell. Records are dated by the server, so "how long ago" has to be
+ * measured against the server's clock, not this computer's. The difference is learned from the server's own stamp on
+ * each record this client writes. (Foundry's game.time.serverTime is not a wall clock.)
+ */
+let skew = 0;
+const learn = (doc) => { const t = doc?._stats?.createdTime; if (Number.isFinite(t)) skew = t - Date.now(); return doc; };
+export const serverNow = () => Date.now() + skew;
 export const outboxOf = (userId) => game.journal.get(outboxId(userId));
 export const ledger = () => game.journal.get(LEDGER_ID);
 export const myRecord = () => (game.user.isGM ? ledger() : outboxOf(game.user.id));
@@ -57,7 +65,6 @@ export async function setWait(orderId, wait) {
  */
 const TILL_ID = stableId('till', 'live');
 const SESSION = foundry.utils.randomID();
-const serverNow = () => game.time?.serverTime ?? Date.now();
 const tillPage = () => ledger()?.pages.get(TILL_ID);
 export const tillMine = () => tillPage()?.flags?.[MOD]?.till?.session === SESSION;
 export async function acquireTill(orderId, staleMs = 30000) {
@@ -67,7 +74,7 @@ export async function acquireTill(orderId, staleMs = 30000) {
     if (serverNow() - (page._stats?.modifiedTime ?? 0) < staleMs) return false;
     try { await page.delete(); } catch { /* someone else relieved it first */ }
   }
-  try { await JournalEntryPage.create({ _id: TILL_ID, name: 'till', type: 'text', text: { content: `<p>Settling ${foundry.utils.escapeHTML(orderId)}</p>` }, flags: { [MOD]: { till: { session: SESSION, orderId, by: game.user.id } } } }, { parent: ledger(), keepId: true }); return true; }
+  try { learn(await JournalEntryPage.create({ _id: TILL_ID, name: 'till', type: 'text', text: { content: `<p>Settling ${foundry.utils.escapeHTML(orderId)}</p>` }, flags: { [MOD]: { till: { session: SESSION, orderId, by: game.user.id } } } }, { parent: ledger(), keepId: true })); return true; }
   catch (e) { if (isDup(e)) return false; throw e; }
 }
 export async function releaseTill() {
@@ -80,7 +87,7 @@ export async function append(type, orderId, payload = {}, rev = 0, summary = '')
   if (!parent) throw new Error('Your Fixer record has not been set up yet. It is created the next time a GM is connected.');
   const evt = { v: 1, type, orderId, rev, ...payload };
   try {
-    await JournalEntryPage.create({ _id: eventId(orderId, type, rev), name: `${type} · ${orderId}`, type: 'text', text: { content: `<p>${foundry.utils.escapeHTML(summary || type)}</p>` }, flags: { [MOD]: { evt } } }, { parent, keepId: true });
+    learn(await JournalEntryPage.create({ _id: eventId(orderId, type, rev), name: `${type} · ${orderId}`, type: 'text', text: { content: `<p>${foundry.utils.escapeHTML(summary || type)}</p>` }, flags: { [MOD]: { evt } } }, { parent, keepId: true }));
     return true;
   } catch (e) { if (isDup(e)) return false; throw e; }
 }

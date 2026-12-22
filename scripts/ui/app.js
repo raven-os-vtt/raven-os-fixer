@@ -5,7 +5,7 @@
 import { MOD, setting, liveAllowed } from '../foundry/config.js';
 import { products, cached, TYPE_LABEL, SELLABLE, priceTiers } from '../foundry/catalogue.js';
 import { fixersFor, charactersOf, myFixers, groups, needsPairing } from '../foundry/crew.js';
-import { append, visibleOrders, hasRecord } from '../foundry/store.js';
+import { append, visibleOrders, hasRecord, serverNow } from '../foundry/store.js';
 import { executorOnline, gmDecide, scheduleReconcile } from '../foundry/executor.js';
 import { availability } from '../core/routes.js';
 import { categoryOf, purchaseUnit, lineTotal, TIER_LABELS } from '../core/prices.js';
@@ -65,7 +65,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const view = (o) => this.#orderView(o, { online, isGM });
     const mine = orders.filter((o) => o.customerUserId === user.id).map(view);
     const desk = orders.filter((o) => o.fixerUserId === user.id).map(view);
-    const todo = desk.filter((o) => o.can.fulfil), queue = isGM ? gmQueue(orders).map(view) : [];
+    const todo = desk.filter((o) => o.can.fulfil), queue = isGM ? gmQueue(orders, { now: serverNow() }).map(view) : [];
     for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => o.can.accept).length, desk: todo.length, gm: queue.length }[t.id] || null; }
 
     const liveHere = isGM ? setting('liveMode') : liveAllowed([actor?.id]);
@@ -124,7 +124,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     let label = STATE_LABEL[o.state], cls = o.state, note = o.reason ?? '';
     // A shortfall is shown to the player whose wallet it is (and the GM), never to the other side of the deal.
     const userOf = (actorId) => (actorId === o.customerActorId ? o.customerUserId : actorId === o.fixerActorId ? o.fixerUserId : null);
-    const why = (w) => (w.private && (isGM || userOf(w.private.actorId) === game.user.id) ? `${isGM ? `${game.actors.get(w.private.actorId)?.name ?? '?'}: ` : ''}${w.private.text}` : w.reason);
+    const why = (w) => (!w.private ? w.reason : isGM ? `${game.actors.get(w.private.actorId)?.name ?? 'The character'} ${w.private.gm ?? w.private.text}` : userOf(w.private.actorId) === game.user.id ? w.private.text : w.reason);
     if (o.state === STATE.READY && o.waiting && online) { label = WAIT[o.waiting.kind]?.label ?? 'Waiting'; cls = 'waiting'; note = `${why(o.waiting)} The order is kept and settles by itself when this clears. Nothing has moved.`; }
     if (o.state === STATE.READY && !online) { label = 'Awaiting authority'; cls = 'waiting'; note = 'Approved by everyone. Settles by itself when a GM is connected.'; }
     if (o.state === STATE.DELIVERED && o.result?.simulated) { label = 'Delivered (preview)'; note = `Preview only: ${eb(o.result.charge)} would be charged and ${o.result.deliver?.amount} × ${o.result.deliver?.name} delivered. Nothing was moved.`; }

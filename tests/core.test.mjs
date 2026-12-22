@@ -221,6 +221,9 @@ test('ACCEPTANCE awaiting funds: two distinct waits, the shortfall goes to the a
   assert.doesNotMatch(f.problems.join(' '), /\d/);
   assert.equal(buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: true, wealth: 380 }, fixer: { ...facts().fixer, wealth: 0 } })).wait, 'funds-customer'); // the customer first
   assert.equal(fundsShort({ customerActorId: 'A', fixerActorId: null }, { customer: 100 }, { charge: 100, supplierCost: 100 }), null);
+  // Downtime is private in the same way: the customer learns that the Fixer's time is awaited, not how much the Fixer has.
+  const d = buildPlan(o, facts({ fixer: { ...facts().fixer, time: { kind: 'ok', days: 0, bank: 2 } } }));
+  assert.equal(d.wait, 'downtime'); assert.equal(d.private.actorId, 'IVARS'); assert.match(d.private.text, /5h/); assert.doesNotMatch(d.problems.join(' '), /\d/);
   // The wait shows on a Ready order; both sides may still back out; it is not in the GM queue.
   const w = foldOrder([request(), ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 }), ev('wait', 'executor', 'gm', { kind: 'funds-customer', reason: c.problems[0], private: c.private })]);
   assert.equal(w.state, STATE.READY); assert.equal(w.waiting.kind, 'funds-customer'); assert.equal(w.waiting.private.actorId, 'RONIN');

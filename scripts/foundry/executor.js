@@ -30,7 +30,7 @@ import { STATE } from '../core/orders.js';
 import { buildPlan, publicPlan, fundsShort } from '../core/settlement.js';
 import { resolveOverride } from '../core/overrides.js';
 import { eligibleFixers } from '../core/groups.js';
-import { append, setWait, allOrders, allEvents, provision, acquireTill, releaseTill, tillMine } from './store.js';
+import { append, setWait, allOrders, allEvents, provision, acquireTill, releaseTill, tillMine, serverNow } from './store.js';
 import { resolveProduct, packOf, priceTiers } from './catalogue.js';
 import { groups, fixerCandidates, operatorRank } from './crew.js';
 import { downtimeStatus, hoursOf, findSpend, spendDays } from './downtime.js';
@@ -38,7 +38,7 @@ import { downtimeStatus, hoursOf, findSpend, spendDays } from './downtime.js';
 /** Test hooks (GM console only): stop dead after a step, as if the client had died; shorten the takeover delay. */
 export const testing = { failAfter: null, stuckMs: 30000, noBackoff: false, beforeWallet: null, beforeItem: null };
 class Interrupted extends Error { constructor(msg, died = false) { super(msg); this.died = died; } }
-const now = () => game.time?.serverTime ?? Date.now();
+const now = serverNow; // records carry the server's time stamps
 const STEP = { time: 1, wallet: 2, item: 3 };
 let queue = Promise.resolve(), timer = null;
 

@@ -69,7 +69,9 @@ export function buildPlan(order, facts) {
   let time = { actorId: viaFixer ? order.fixerActorId : order.customerActorId, hours, charge: false, known: false, drawDays: 0, daysAfter: null, bankAfter: null };
   if (t.kind === 'ok') {
     const spend = spendHours({ days: t.days, bank: t.bank ?? 0 }, hours);
-    if (!spend.ok) return { ok: false, wait: 'downtime', problems: [`${whoName} needs ${hours}h of downtime and has ${t.days} day(s) and ${t.bank ?? 0}h.`] };
+    // Like a wallet, someone's downtime balance is theirs: the other side only learns that the order is waiting for it.
+    if (!spend.ok) return { ok: false, wait: 'downtime', problems: [`Waiting for ${whoName.toLowerCase()} to have the downtime.`],
+      private: { actorId: time.actorId, text: `You need ${hours}h of downtime for this and have ${t.days} day(s) and ${t.bank ?? 0}h.`, gm: `needs ${hours}h of downtime for this and has ${t.days} day(s) and ${t.bank ?? 0}h.` } };
     time = { ...time, charge: true, known: true, drawDays: spend.drawDays, daysAfter: spend.days, bankAfter: spend.bank };
   } else if (t.kind === 'off') {
     time = { ...time, hours: 0, known: true };
@@ -97,12 +99,14 @@ export function buildPlan(order, facts) {
  */
 export function fundsShort(order, wealth, { charge, supplierCost }) {
   if ((wealth.customer ?? 0) < charge) {
+    const short = charge - (wealth.customer ?? 0);
     return { ok: false, wait: 'funds-customer', problems: ['Waiting for the customer to have the funds.'],
-      private: { actorId: order.customerActorId, text: `You need ${charge}eb for this order and are ${charge - (wealth.customer ?? 0)}eb short.` } };
+      private: { actorId: order.customerActorId, text: `You need ${charge}eb for this order and are ${short}eb short.`, gm: `needs ${charge}eb for this order and is ${short}eb short.` } };
   }
   if (order.fixerActorId && (wealth.fixer ?? 0) < supplierCost) {
+    const short = supplierCost - (wealth.fixer ?? 0);
     return { ok: false, wait: 'funds-fixer', problems: ['Waiting for the Fixer to have the working capital.'],
-      private: { actorId: order.fixerActorId, text: `You need ${supplierCost}eb to pay the supplier up front and are ${supplierCost - (wealth.fixer ?? 0)}eb short.` } };
+      private: { actorId: order.fixerActorId, text: `You need ${supplierCost}eb to pay the supplier up front and are ${short}eb short.`, gm: `needs ${supplierCost}eb to pay the supplier up front and is ${short}eb short.` } };
   }
   return null;
 }
