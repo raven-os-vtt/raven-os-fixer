@@ -6,18 +6,23 @@
  * No dependency on any of them. No financial data ever goes into a crew record.
  */
 import { MOD, setting } from './config.js';
-import { eligibleFixers, normGroup } from '../core/groups.js';
+import { eligibleFixers, settleGroups, unsettled } from '../core/groups.js';
 
-const norm = normGroup;
-/** Each player's assigned character: what a crew member without an explicit character means. */
-export const assigned = () => Object.fromEntries(game.users.filter((u) => u.character).map((u) => [u.id, u.character.id]));
+/** What the membership rules need to know about this world. */
+const ctx = () => ({
+  exists: (actorId) => !!game.actors.get(actorId),
+  owns: (userId, actorId) => { const u = game.users.get(userId), a = game.actors.get(actorId); return !!(u && a?.testUserPermission(u, 'OWNER')); },
+  assigned: (userId) => game.users.get(userId)?.character?.id ?? null,
+  owned: (userId) => game.actors.filter((a) => a.type === 'character' && a.ownership?.[userId] === CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER).map((a) => a.id),
+});
+/** Commerce groups, every membership already settled to one character or none (core/groups.js). */
 export function groups() {
   const own = setting('groups');
-  if (Array.isArray(own) && own.length) return { source: 'fixer', list: own.map(norm) };
+  if (Array.isArray(own) && own.length) return { source: 'fixer', list: settleGroups(own, ctx()) };
   if (setting('useCrews')) {
     for (const [source, id] of [['interface-core', 'raven-os-interface-core'], ['hq', 'raven-crew-hq']]) {
       const m = game.modules.get(id);
-      try { const list = m?.active ? m.api?.crews?.list?.() : null; if (Array.isArray(list) && list.length) return { source, list: list.map(norm) }; } catch { /* next source */ }
+      try { const list = m?.active ? m.api?.crews?.list?.() : null; if (Array.isArray(list) && list.length) return { source, list: settleGroups(list, ctx()) }; } catch { /* next source */ }
     }
   }
   return { source: 'none', list: [] };
@@ -34,7 +39,9 @@ export function fixerCandidates() {
     .map((a) => ({ actorId: a.id, name: a.name, rank: operatorRank(a), ownerUserIds: playerOwners(a) })).filter((c) => c.ownerUserIds.length);
 }
 /** Fixers the buying CHARACTER may ask (not merely the user: one user can play in two campaigns). */
-export const fixersFor = (userId, actorId) => eligibleFixers({ userId, actorId: actorId ?? null }, groups().list, fixerCandidates(), assigned());
+export const fixersFor = (userId, actorId) => eligibleFixers({ userId, actorId: actorId ?? null }, groups().list, fixerCandidates());
+/** This user is listed in a crew, but not as this character: the GM still has to say which character is in it. */
+export const needsPairing = (userId, actorId) => unsettled({ userId, actorId: actorId ?? null }, groups().list);
 
 /** Characters this user can shop as: their own, their assigned one first. */
 export function charactersOf(user = game.user) {

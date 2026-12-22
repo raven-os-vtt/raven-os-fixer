@@ -14,6 +14,6 @@
     {{#if can.cancel}}<button type="button" class="ros-mini bad" data-action="cancel" data-id="{{id}}">Cancel order</button>{{/if}}
     {{#if can.approve}}<button type="button" class="ros-btn small rfx-go" data-action="approve" data-id="{{id}}">Approve</button>{{/if}}
     {{#if can.reject}}<button type="button" class="ros-mini bad" data-action="reject" data-id="{{id}}">Don't approve</button>{{/if}}
-    {{#if can.close}}<button type="button" class="ros-mini bad" data-action="closeOrder" data-id="{{id}}">Close order</button>{{/if}}
+    {{#if can.close}}<button type="button" class="ros-mini bad" data-action="closeOrder" data-id="{{id}}">{{#if parked}}Stop and close{{else}}Close order{{/if}}</button>{{/if}}
   </div>
 </div>

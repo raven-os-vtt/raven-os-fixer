@@ -13,7 +13,7 @@
  * client, so this is not secrecy against someone reading data from the browser console.
  */
 import { MOD, warn } from './config.js';
-import { eventId, outboxId, LEDGER_ID, FOLDER_ID } from '../core/ids.js';
+import { eventId, outboxId, stableId, LEDGER_ID, FOLDER_ID } from '../core/ids.js';
 import { foldAll, canSee } from '../core/orders.js';
 
 const isDup = (e) => /already exists/i.test(e?.message ?? '');
@@ -42,10 +42,37 @@ export async function provision() {
 export async function setWait(orderId, wait) {
   const page = ledger()?.pages.get(eventId(orderId, 'wait', 0));
   if (!wait) { if (page) await page.delete(); return; }
-  const evt = { v: 1, type: 'wait', orderId, rev: 0, kind: wait.kind, reason: wait.reason };
-  if (page) { const cur = page.flags?.[MOD]?.evt; if (cur?.kind !== wait.kind || cur?.reason !== wait.reason) await page.update({ [`flags.${MOD}.evt`]: evt, 'text.content': `<p>${foundry.utils.escapeHTML(wait.reason)}</p>` }); return; }
+  const evt = { v: 1, type: 'wait', orderId, rev: 0, kind: wait.kind, reason: wait.reason, private: wait.private ?? null };
+  const same = (cur) => cur?.kind === evt.kind && cur?.reason === evt.reason && JSON.stringify(cur?.private ?? null) === JSON.stringify(evt.private);
+  if (page) { if (!same(page.flags?.[MOD]?.evt)) await page.update({ [`flags.${MOD}.evt`]: evt, 'text.content': `<p>${foundry.utils.escapeHTML(wait.reason)}</p>` }); return; }
   try { await JournalEntryPage.create({ _id: eventId(orderId, 'wait', 0), name: `wait · ${orderId}`, type: 'text', text: { content: `<p>${foundry.utils.escapeHTML(wait.reason)}</p>` }, flags: { [MOD]: { evt } } }, { parent: ledger(), keepId: true }); }
   catch (e) { if (!isDup(e)) throw e; }
+}
+
+/**
+ * The till: one live settlement at a time in the whole world, whichever GM client runs it. Wallets and downtime
+ * have no atomic "subtract", so two settlements that read the same balance at the same moment could both spend it.
+ * Holding the till from the last check to the last write rules that out. It is a ledger page with a fixed id
+ * (the server accepts one); a client that dies holding it is relieved after `staleMs`.
+ */
+const TILL_ID = stableId('till', 'live');
+const SESSION = foundry.utils.randomID();
+const serverNow = () => game.time?.serverTime ?? Date.now();
+const tillPage = () => ledger()?.pages.get(TILL_ID);
+export const tillMine = () => tillPage()?.flags?.[MOD]?.till?.session === SESSION;
+export async function acquireTill(orderId, staleMs = 30000) {
+  const page = tillPage();
+  if (page) {
+    if (page.flags?.[MOD]?.till?.session === SESSION) return true;
+    if (serverNow() - (page._stats?.modifiedTime ?? 0) < staleMs) return false;
+    try { await page.delete(); } catch { /* someone else relieved it first */ }
+  }
+  try { await JournalEntryPage.create({ _id: TILL_ID, name: 'till', type: 'text', text: { content: `<p>Settling ${foundry.utils.escapeHTML(orderId)}</p>` }, flags: { [MOD]: { till: { session: SESSION, orderId, by: game.user.id } } } }, { parent: ledger(), keepId: true }); return true; }
+  catch (e) { if (isDup(e)) return false; throw e; }
+}
+export async function releaseTill() {
+  const page = tillPage();
+  if (page?.flags?.[MOD]?.till?.session === SESSION) { try { await page.delete(); } catch { /* already gone */ } }
 }
 
 export async function append(type, orderId, payload = {}, rev = 0, summary = '') {

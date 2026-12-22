@@ -4,13 +4,13 @@
  */
 import { MOD, setting, liveAllowed } from '../foundry/config.js';
 import { products, cached, TYPE_LABEL, SELLABLE, priceTiers } from '../foundry/catalogue.js';
-import { fixersFor, charactersOf, myFixers, groups } from '../foundry/crew.js';
+import { fixersFor, charactersOf, myFixers, groups, needsPairing } from '../foundry/crew.js';
 import { append, visibleOrders, hasRecord } from '../foundry/store.js';
 import { executorOnline, gmDecide, scheduleReconcile } from '../foundry/executor.js';
 import { availability } from '../core/routes.js';
 import { categoryOf, purchaseUnit, lineTotal, TIER_LABELS } from '../core/prices.js';
 import { fixerSourcingHours, retailHours } from '../core/hours.js';
-import { STATE, STATE_LABEL, WAIT, actionsFor, gmQueue } from '../core/orders.js';
+import { STATE, STATE_LABEL, WAIT, actionsFor, gmQueue, stepsDone } from '../core/orders.js';
 import { registry } from '../foundry/registry.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
@@ -115,23 +115,28 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this._rows = rows;
     return { rows: rows.map(({ av, p, ...r }) => r), count: rows.length, detail, search: this.search,
       types: [{ id: 'all', label: 'Everything', sel: this.type === 'all' }, ...SELLABLE.map((t) => ({ id: t, label: TYPE_LABEL[t], sel: this.type === t }))],
-      noFixers: !fixers.length };
+      noFixers: !fixers.length, needsPairing: !!actor && !fixers.length && needsPairing(user.id, actor.id) };
   }
 
   #orderView(o, { online, isGM }) {
     const acts = actionsFor(o, { userId: game.user.id, isGM });
     const can = Object.fromEntries(acts.map((a) => [a, true]));
     let label = STATE_LABEL[o.state], cls = o.state, note = o.reason ?? '';
-    if (o.state === STATE.READY && o.waiting && online) { label = WAIT[o.waiting.kind]?.label ?? 'Waiting'; cls = 'waiting'; note = `${o.waiting.reason} The order is kept and settles by itself when this clears. Nothing has moved.`; }
+    // A shortfall is shown to the player whose wallet it is (and the GM), never to the other side of the deal.
+    const userOf = (actorId) => (actorId === o.customerActorId ? o.customerUserId : actorId === o.fixerActorId ? o.fixerUserId : null);
+    const why = (w) => (w.private && (isGM || userOf(w.private.actorId) === game.user.id) ? `${isGM ? `${game.actors.get(w.private.actorId)?.name ?? '?'}: ` : ''}${w.private.text}` : w.reason);
+    if (o.state === STATE.READY && o.waiting && online) { label = WAIT[o.waiting.kind]?.label ?? 'Waiting'; cls = 'waiting'; note = `${why(o.waiting)} The order is kept and settles by itself when this clears. Nothing has moved.`; }
     if (o.state === STATE.READY && !online) { label = 'Awaiting authority'; cls = 'waiting'; note = 'Approved by everyone. Settles by itself when a GM is connected.'; }
     if (o.state === STATE.DELIVERED && o.result?.simulated) { label = 'Delivered (preview)'; note = `Preview only: ${eb(o.result.charge)} would be charged and ${o.result.deliver?.amount} × ${o.result.deliver?.name} delivered. Nothing was moved.`; }
     if (o.state === STATE.DELIVERED && o.result && !o.result.simulated) note = `Paid ${eb(o.result.charge)}. ${o.result.deliver?.amount} × ${o.result.deliver?.name} delivered.`;
     if (o.state === STATE.SETTLING && o.claim?.live) note = 'Being settled now.';
+    if (o.state === STATE.SETTLING && o.paused) { const done = stepsDone(o); label = `Part-settled · ${(WAIT[o.paused.kind]?.label ?? 'waiting').toLowerCase()}`; cls = 'waiting';
+      note = `${why(o.paused)} Already done: ${done.length ? done.join(', ') : 'nothing'}. That is kept, and the rest follows by itself when this clears.`; }
     if (o.state === STATE.REQUESTED && o.fixerUserId && o.fixerUserId !== game.user.id) note ||= `Waiting for ${game.actors.get(o.fixerActorId)?.name ?? 'the Fixer'}.`;
     const pend = o.pending ? { ...o.pending, was: eb(o.pending.original), now: eb(o.pending.total), delta: `${o.pending.delta >= 0 ? '+' : '−'}${eb(Math.abs(o.pending.delta))}` } : null;
     return { id: o.id, name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
       customer: game.actors.get(o.customerActorId)?.name ?? '?', fixer: o.fixerActorId ? (game.actors.get(o.fixerActorId)?.name ?? '?') : 'Retail',
-      label, cls, note, pend, can, live: o.live, hours: o.fixerActorId ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
+      label, cls, note, pend, can, live: o.live, parked: !!o.paused, hours: o.fixerActorId ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
       gmDetail: isGM && o.notes.length ? o.notes.join(' ') : null };
   }
   #hoursFor(o) { try { return fixerSourcingHours(categoryOf(o.line.unitPrice)); } catch { return null; } }
@@ -232,6 +237,6 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #gm(ev, el) {
     const o = this.#order(el.dataset.id), type = el.dataset.action === 'closeOrder' ? 'close' : el.dataset.action; // 'close' is ApplicationV2's own window action
     if (!o || !actionsFor(o, { userId: game.user.id, isGM: game.user.isGM }).includes(type)) return this.#say('That order has changed.');
-    try { await gmDecide(o, type); this.#say({ approve: 'Approved. It carries on by itself.', reject: 'Not approved. Nothing was charged.', close: 'Closed. Nothing was moved.' }[type]); } catch (e) { this.#say(e.message); }
+    try { await gmDecide(o, type); this.#say({ approve: 'Approved. It carries on by itself.', reject: 'Not approved. Nothing was charged.', close: o.paused ? 'Closed. What was already done stays done; nothing more moves.' : 'Closed. Nothing was moved.' }[type]); } catch (e) { this.#say(e.message); }
   }
 }

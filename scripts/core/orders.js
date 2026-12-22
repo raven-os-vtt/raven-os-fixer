@@ -4,7 +4,7 @@
  * Every event is written by exactly one party into a record only that party can write:
  *   customer:  request · accept · decline · cancel
  *   fixer:     revise · fulfil · refuse
- *   executor:  settling · step · resume · released · settled · hold · wait   (GM ledger, written automatically)
+ *   executor:  settling · step · pause · resume · released · settled · hold · wait   (GM ledger, written automatically)
  *   GM:        approve · reject · close   (GM ledger, written only by an explicit GM click)
  * "Awaiting authority" is not a stored state: it is a Ready order while no executor is connected, and it
  * settles by itself when one connects. "Awaiting GM approval" IS a stored state and stays until a GM decides.
@@ -23,12 +23,19 @@ export const STATE_LABEL = Object.freeze({
 const OPEN = new Set([STATE.REQUESTED, STATE.REVISED, STATE.READY, STATE.APPROVAL]);
 const CUSTOMER = new Set(['request', 'accept', 'decline', 'cancel']);
 const FIXER = new Set(['revise', 'fulfil', 'refuse']);
-const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'step', 'resume']);
-/** Why a Ready order is not settling yet. `gm: true` kinds need a GM to change something; the others clear by themselves. */
+const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'step', 'resume', 'pause']);
+/**
+ * Why an order is not settling yet. `gm: true` kinds need a GM to change something; the others clear by themselves.
+ * A wait may carry `private: { actorId, text }`: detail for that character's player only (a shortfall, never shown to the other side).
+ */
 export const WAIT = Object.freeze({
   downtime: { label: 'Awaiting downtime', gm: false }, combat: { label: 'Held: in combat', gm: false },
+  'funds-customer': { label: 'Awaiting customer funds', gm: false }, 'funds-fixer': { label: 'Awaiting Fixer funds', gm: false },
   'downtime-setup': { label: 'Awaiting GM: downtime not set up', gm: true }, 'live-off': { label: 'Awaiting GM: live settlement is off', gm: true },
 });
+const waitOf = (e) => (WAIT[e.kind] ? { kind: e.kind, reason: e.reason || WAIT[e.kind].label, private: e.private ?? null } : null);
+export const STEP_LABEL = Object.freeze({ time: 'downtime spent', wallet: 'payment made', item: 'item delivered' });
+export const stepsDone = (o) => ['time', 'wallet', 'item'].filter((s) => o.steps?.[s]).map((s) => STEP_LABEL[s]);
 const whole = (n) => Number.isSafeInteger(n) && n >= 0;
 
 export function validRequest(e) {
@@ -50,7 +57,7 @@ export function foldOrder(events) {
     line: { ...req.line }, delivery: req.delivery ?? { kind: 'inventory' },
     originalTotal: req.total, authorizedTotal: req.total, authorizedRev: 0, lastRev: 0,
     pending: null, charge: null, state: STATE.REQUESTED, reason: null, result: null, notes, updated: req.time,
-    approved: false, held: null, live: req.live === true, waiting: null, attempt: 0, steps: {}, resumes: 0, claim: null,
+    approved: false, held: null, live: req.live === true, waiting: null, attempt: 0, steps: {}, resumes: 0, claim: null, paused: null, releasedKind: null,
   };
   const attention = (why) => { o.state = STATE.ATTENTION; o.reason = why; };
   if (req.edited) attention('The request was changed after it was sent.');
@@ -115,9 +122,13 @@ export function foldOrder(events) {
         break;
       case 'close':
         if (OPEN.has(o.state)) { o.state = STATE.CANCELLED; o.reason = e.reason || 'Closed by the GM.'; o.charge = null; }
+        else if (o.state === STATE.SETTLING && o.paused) { // a GM ends a settlement that is parked part-way: what was done stays done, and says so
+          const done = stepsDone(o);
+          o.state = STATE.CANCELLED; o.reason = `${e.reason || 'Closed by the GM while it was waiting.'} Already done and not undone: ${done.length ? done.join(', ') : 'nothing'}.`; o.paused = null;
+        }
         break;
       case 'wait': // informational: why a Ready order has not been claimed. Never moves anything.
-        if (o.state === STATE.READY) o.waiting = WAIT[e.kind] ? { kind: e.kind, reason: e.reason || WAIT[e.kind].label } : null;
+        if (o.state === STATE.READY) o.waiting = waitOf(e);
         break;
       case 'settling': // the claim. Its payload is the plan that will be carried out, so a recovery never recomputes it.
         if (o.state === STATE.READY && (e.rev ?? 0) === o.attempt) { o.state = STATE.SETTLING; o.claimedBy = e.author; o.claimedAt = e.time; o.waiting = null; o.steps = {}; o.claim = { live: e.live === true, plan: e.plan ?? null }; }
@@ -125,11 +136,14 @@ export function foldOrder(events) {
       case 'step':
         if (o.state === STATE.SETTLING && e.attempt === o.attempt) o.steps[e.step] = true;
         break;
-      case 'resume': // another executor took over an interrupted settlement
-        if (o.state === STATE.SETTLING) { o.resumes = Math.max(o.resumes, e.rev ?? 0); o.claimedAt = e.time; }
+      case 'pause': // part-way through and something is missing (funds, a fight): parked, progress kept, carries on by itself
+        if (o.state === STATE.SETTLING && e.attempt === o.attempt) o.paused = waitOf(e);
+        break;
+      case 'resume': // an executor carries on a parked settlement, or took over an interrupted one
+        if (o.state === STATE.SETTLING) { o.resumes = Math.max(o.resumes, e.rev ?? 0); o.claimedAt = e.time; o.paused = null; }
         break;
       case 'released': // claimed, nothing moved, cannot proceed yet (e.g. Crew Tools refused the downtime): back to Ready
-        if (o.state === STATE.SETTLING && e.attempt === o.attempt && !Object.keys(o.steps).length) { o.state = STATE.READY; o.attempt += 1; o.claim = null; o.waiting = WAIT[e.kind] ? { kind: e.kind, reason: e.reason || WAIT[e.kind].label } : null; }
+        if (o.state === STATE.SETTLING && e.attempt === o.attempt && !Object.keys(o.steps).length) { o.state = STATE.READY; o.attempt += 1; o.claim = null; o.paused = null; o.waiting = waitOf(e); o.releasedKind = e.kind ?? null; }
         break;
       case 'settled':
         if (o.state !== STATE.SETTLING) break;
@@ -157,12 +171,13 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
   if (fixer && order.state === STATE.REQUESTED) a.push('fulfil', 'revise', 'refuse');
   if (fixer && order.state === STATE.REVISED) a.push('revise', 'refuse');
   if (fixer && order.state === STATE.APPROVAL && order.held?.state === STATE.REQUESTED) a.push('fulfil', 'refuse');
+  if (fixer && order.state === STATE.READY && order.waiting) a.push('refuse'); // nothing is committed while it waits: the Fixer may still withdraw
   if (isGM && order.state === STATE.APPROVAL) a.push('approve', 'reject');
-  if (isGM && (order.state === STATE.ATTENTION || (order.state === STATE.READY && order.waiting && WAIT[order.waiting.kind]?.gm))) a.push('close');
+  if (isGM && (order.state === STATE.ATTENTION || (order.state === STATE.READY && order.waiting && WAIT[order.waiting.kind]?.gm) || (order.state === STATE.SETTLING && order.paused))) a.push('close');
   return a;
 }
 /** The GM exception queue: explicit approvals, anything isolated for review, and settlements that never finished. */
 export function gmQueue(orders, { now = Date.now(), stuckMs = 60000 } = {}) {
-  return orders.filter((o) => o.state === STATE.APPROVAL || o.state === STATE.ATTENTION || (o.state === STATE.READY && o.waiting && WAIT[o.waiting.kind]?.gm) || (o.state === STATE.SETTLING && now - (o.claimedAt ?? 0) > stuckMs));
+  return orders.filter((o) => o.state === STATE.APPROVAL || o.state === STATE.ATTENTION || (o.state === STATE.READY && o.waiting && WAIT[o.waiting.kind]?.gm) || (o.state === STATE.SETTLING && !o.paused && now - (o.claimedAt ?? 0) > stuckMs));
 }
 export const canSee = (order, userId, isGM) => isGM || order.customerUserId === userId || order.fixerUserId === userId;

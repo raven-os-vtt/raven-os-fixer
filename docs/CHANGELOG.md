@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (2026-12-22) — P1b, second round
+- Awaiting funds: an order whose customer cannot pay yet, or whose Fixer cannot front the supplier payment yet, waits ("Awaiting customer funds" / "Awaiting Fixer funds") and settles by itself when the money is there. No GM needed. The shortfall is shown only to the player whose wallet it is (and the GM). Either side can still back out while it waits. This applies to previews too.
+- A settlement that runs out of funds, or whose buyer enters combat, after an irreversible step is parked with its progress ("Part-settled") and carries on by itself; a GM can stop and close it, and the record names what was already done.
+- The till: one live settlement at a time across all GM clients, held from the last check to the last write. Funds, downtime, combat, eligibility and the item are checked again under it, so two orders can never both spend the same eurobucks or hours. Orders are taken oldest first.
+- A cancel or a turn-down that reaches the server a moment before the claim wins: the executor looks again after claiming and moves nothing.
+- Crews: a membership means exactly one character or none, never "any character". A player in several crews without a chosen character, a deleted paired character, or several unassigned characters gets no crew access until the GM chooses (Interface Core's crew editor). The shop says so.
+
 ## 0.2.0 (2026-12-22) — P1b preparation
 - Live settlement engine, off by default and limited to characters on a GM test list. Orders placed as previews stay previews for ever.
 - Live sequence: claim (stores the plan) → downtime → wallets → item → receipt. Every step is marked per order, so an interrupted settlement is taken over and finished without repeating anything; if it no longer adds up it is isolated for the GM with what did and did not happen.

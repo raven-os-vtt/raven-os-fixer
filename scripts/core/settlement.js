@@ -51,8 +51,12 @@ export function buildPlan(order, facts) {
   if (!viaFixer && listTotal > order.authorizedTotal) problems.push(`The price is now ${listTotal}eb, above the approved ${order.authorizedTotal}eb.`);
   const supplierCost = listTotal;                     // P1: abstract sourcing at market. Haggle and stock come later.
   const finalCharge = viaFixer ? charge : listTotal;  // retail never charges more than list, nor more than approved
-  if (customer.wealth < finalCharge) problems.push(`The customer cannot pay ${finalCharge}eb.`);
-  if (viaFixer && fixer.wealth < supplierCost) problems.push(`The Fixer cannot front the ${supplierCost}eb supplier payment.`);
+  if (problems.length) return { ok: false, problems };
+
+  // Money that is not there yet is a wait, not a failure: the order is kept and settles when the funds are.
+  // The shortfall is for the affected player only (`private`); everyone else just sees the kind of wait.
+  const short = fundsShort(order, { customer: customer.wealth, fixer: fixer?.wealth }, { charge: finalCharge, supplierCost });
+  if (short) return short;
 
   // Personal inventory is the only destination so far: never deliver into a fight. The whole settlement waits.
   if (customer.inCombat) return { ok: false, wait: 'combat', problems: ['The buyer is in combat. Nothing moves until it ends.'] };
@@ -85,6 +89,22 @@ export function buildPlan(order, facts) {
   if (viaFixer) plan.wallets.push({ actorId: order.fixerActorId, delta: finalCharge - supplierCost, private: true,
     lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [finalCharge, `Customer payment, order ${order.id}`]] });
   return plan;
+}
+
+/**
+ * Can both wallets cover this order right now? The customer must hold the charge; a Fixer must hold the supplier
+ * payment before the customer's money arrives. Returns null, or a wait result naming who is short.
+ */
+export function fundsShort(order, wealth, { charge, supplierCost }) {
+  if ((wealth.customer ?? 0) < charge) {
+    return { ok: false, wait: 'funds-customer', problems: ['Waiting for the customer to have the funds.'],
+      private: { actorId: order.customerActorId, text: `You need ${charge}eb for this order and are ${charge - (wealth.customer ?? 0)}eb short.` } };
+  }
+  if (order.fixerActorId && (wealth.fixer ?? 0) < supplierCost) {
+    return { ok: false, wait: 'funds-fixer', problems: ['Waiting for the Fixer to have the working capital.'],
+      private: { actorId: order.fixerActorId, text: `You need ${supplierCost}eb to pay the supplier up front and are ${supplierCost - (wealth.fixer ?? 0)}eb short.` } };
+  }
+  return null;
 }
 
 /** Customer-safe view of a plan: no supplier cost, no Fixer wallet. */

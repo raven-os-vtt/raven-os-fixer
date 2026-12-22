@@ -11,6 +11,7 @@
   {{#if noRecord}}<div class="ros-banner"><span>Your Fixer record isn't set up yet. It's created the next time a GM is connected. You can browse now; requests need it.</span></div>{{/if}}
 
   {{#if (eq tab "shop")}}
+  {{#if needsPairing}}<div class="ros-banner"><span>You're in a crew, but your GM hasn't said which of your characters is in it yet. Until then this character can only buy retail.</span></div>{{/if}}
   <div class="rfx-shop">
     <div class="rfx-left">
       <div class="rfx-filters">
@@ -45,7 +46,7 @@
         {{#unless actor}}<p class="rfx-warn">You need a character of your own to buy.</p>{{/unless}}
       {{else}}
         <p class="rfx-warn">{{detail.reason}}</p>
-        <p class="ros-note">{{#if noFixers}}No Fixer is set up for your crew.{{else}}Nobody you can reach sells this yet.{{/if}} This isn't a ban: another route (a market, a contact, the GM) can still supply it.</p>
+        <p class="ros-note">{{#if needsPairing}}You're in a crew, but your GM hasn't said which of your characters is in it, so this character can't reach its Fixer yet.{{else if noFixers}}No Fixer is set up for your crew.{{else}}Nobody you can reach sells this yet.{{/if}} This isn't a ban: another route (a market, a contact, the GM) can still supply it.</p>
       {{/if}}
       {{else}}
       <p class="ros-empty">Pick something on the left. Anything up to 100eb you can buy yourself; your crew's Fixer can get more.</p>

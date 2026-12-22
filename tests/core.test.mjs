@@ -5,9 +5,9 @@ import { operatorCap } from '../scripts/core/reach.js';
 import { resolveOverride } from '../scripts/core/overrides.js';
 import { baselineRegistry, availability, RouteRegistry, retailProvider } from '../scripts/core/routes.js';
 import { fixerSourcingHours, spendHours, stockHours } from '../scripts/core/hours.js';
-import { foldOrder, foldAll, actionsFor, canSee, gmQueue, STATE } from '../scripts/core/orders.js';
-import { buildPlan, publicPlan } from '../scripts/core/settlement.js';
-import { eligibleFixers, normGroup, inGroup } from '../scripts/core/groups.js';
+import { foldOrder, foldAll, actionsFor, canSee, gmQueue, stepsDone, STATE } from '../scripts/core/orders.js';
+import { buildPlan, publicPlan, fundsShort } from '../scripts/core/settlement.js';
+import { eligibleFixers, normGroup, inGroup, settleGroups, resolveMember, unsettled } from '../scripts/core/groups.js';
 import { stableId, eventId } from '../scripts/core/ids.js';
 
 const P = (o) => ({ uuid: 'Compendium.x.Item.' + o.name, pack: 'x', type: 'gear', hasSource: true, isSystemPack: true, ...o });
@@ -158,8 +158,8 @@ test('plan: customer pays once, Fixer nets charge − supplier cost, item issued
 });
 test('plan refuses: cannot pay, cannot front, beyond reach, wrong owner, other group, price rise, combat holds goods', () => {
   const o = foldOrder([request(), fulfil(500)]);
-  assert.match(buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: true, wealth: 499 } })).problems[0], /cannot pay/);
-  assert.match(buildPlan(o, facts({ fixer: { ...facts().fixer, wealth: 499 } })).problems[0], /front/);
+  assert.equal(buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: true, wealth: 499 } })).wait, 'funds-customer'); // a wait, not a failure
+  assert.equal(buildPlan(o, facts({ fixer: { ...facts().fixer, wealth: 499 } })).wait, 'funds-fixer');
   assert.match(buildPlan(o, facts({ fixer: { ...facts().fixer, rank: 2 } })).problems[0], /reach/);
   assert.equal(buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: false, wealth: 800 } })).ok, false);
   assert.equal(buildPlan(o, facts({ fixer: { ...facts().fixer, sameGroup: false } })).ok, false);
@@ -210,13 +210,69 @@ test('live settlement records: claim carries the plan; release returns to Ready;
   assert.equal(foldOrder([...base, claim, ev('cancel', 'customer', 'ronin')]).state, STATE.SETTLING); // too late to cancel
 });
 
+test('ACCEPTANCE awaiting funds: two distinct waits, the shortfall goes to the affected player only, nothing is isolated', () => {
+  const o = foldOrder([request(), ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 })]);
+  const c = buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: true, wealth: 380 } }));
+  assert.equal(c.ok, false); assert.equal(c.wait, 'funds-customer');
+  assert.equal(c.private.actorId, 'RONIN'); assert.match(c.private.text, /120eb short/);
+  assert.doesNotMatch(c.problems.join(' '), /\d/);                    // the public reason carries no numbers
+  const f = buildPlan(o, facts({ fixer: { ...facts().fixer, wealth: 350 } }));
+  assert.equal(f.wait, 'funds-fixer'); assert.equal(f.private.actorId, 'IVARS'); assert.match(f.private.text, /150eb short/);
+  assert.doesNotMatch(f.problems.join(' '), /\d/);
+  assert.equal(buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: true, wealth: 380 }, fixer: { ...facts().fixer, wealth: 0 } })).wait, 'funds-customer'); // the customer first
+  assert.equal(fundsShort({ customerActorId: 'A', fixerActorId: null }, { customer: 100 }, { charge: 100, supplierCost: 100 }), null);
+  // The wait shows on a Ready order; both sides may still back out; it is not in the GM queue.
+  const w = foldOrder([request(), ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 }), ev('wait', 'executor', 'gm', { kind: 'funds-customer', reason: c.problems[0], private: c.private })]);
+  assert.equal(w.state, STATE.READY); assert.equal(w.waiting.kind, 'funds-customer'); assert.equal(w.waiting.private.actorId, 'RONIN');
+  assert.ok(actionsFor(w, { userId: 'ronin' }).includes('cancel')); assert.ok(actionsFor(w, { userId: 'kieran' }).includes('refuse'));
+  assert.deepEqual(gmQueue([w]), []); assert.deepEqual(actionsFor(w, { userId: 'gm', isGM: true }), []);
+  assert.equal(foldOrder([request(), ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 }), ev('wait', 'executor', 'gm', { kind: 'funds-fixer' }), ev('refuse', 'fixer', 'kieran', {})]).state, STATE.DECLINED);
+});
+test('ACCEPTANCE a settlement parked part-way keeps its progress, cannot be cancelled, carries on after a resume', () => {
+  const base = [request({ live: true }), ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 })];
+  const claim = ev('settling', 'executor', 'gm', { rev: 0, live: true, plan: { ok: true } });
+  const time = ev('step', 'executor', 'gm', { attempt: 0, step: 'time' });
+  const pause = ev('pause', 'executor', 'gm', { rev: 0, attempt: 0, kind: 'funds-customer', reason: 'Waiting for the customer to have the funds.', private: { actorId: 'RONIN', text: 'You need 500eb for this order and are 120eb short.' } });
+  const p = foldOrder([...base, claim, time, pause]);
+  assert.equal(p.state, STATE.SETTLING); assert.equal(p.paused.kind, 'funds-customer'); assert.deepEqual(stepsDone(p), ['downtime spent']);
+  assert.deepEqual(actionsFor(p, { userId: 'ronin' }), []); assert.deepEqual(actionsFor(p, { userId: 'kieran' }), []); // committed: no backing out
+  assert.deepEqual(gmQueue([p], { now: clock + 10 ** 9 }), []);            // parked is not "stuck": no GM needed
+  assert.deepEqual(actionsFor(p, { userId: 'gm', isGM: true }), ['close']);
+  assert.equal(foldOrder([...base, claim, time, pause, ev('cancel', 'customer', 'ronin')]).state, STATE.SETTLING);
+  const r = foldOrder([...base, claim, time, pause, ev('resume', 'executor', 'gm', { rev: 1 })]);
+  assert.equal(r.paused, null); assert.equal(r.steps.time, true); assert.equal(r.resumes, 1);
+  const again = foldOrder([...base, claim, time, pause, ev('resume', 'executor', 'gm', { rev: 1 }), ev('pause', 'executor', 'gm', { rev: 1, attempt: 0, kind: 'combat' })]);
+  assert.equal(again.paused.kind, 'combat');
+  const done = foldOrder([...base, claim, time, pause, ev('resume', 'executor', 'gm', { rev: 1 }), ev('step', 'executor', 'gm', { attempt: 0, step: 'wallet' }), ev('step', 'executor', 'gm', { attempt: 0, step: 'item' }), ev('settled', 'executor', 'gm', { ok: true, result: { ok: true } })]);
+  assert.equal(done.state, STATE.DELIVERED);
+  // A GM may end it; what was done is named, not hidden.
+  const closed = foldOrder([...base, claim, time, pause, ev('close', 'executor', 'gm', {})]);
+  assert.equal(closed.state, STATE.CANCELLED); assert.match(closed.reason, /downtime spent/);
+  // Claimed with nothing done and short of funds: handed back to Ready with the reason, where it can be cancelled.
+  const back = foldOrder([...base, claim, ev('released', 'executor', 'gm', { attempt: 0, kind: 'funds-fixer', reason: 'x' })]);
+  assert.equal(back.state, STATE.READY); assert.equal(back.waiting.kind, 'funds-fixer'); assert.ok(actionsFor(back, { userId: 'ronin' }).includes('cancel'));
+});
+test('a cancel or refusal that reaches the server before the claim wins; after it, it is too late', () => {
+  const base = [request({ live: true }), ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 })];
+  const cancelFirst = foldOrder([...base, ev('cancel', 'customer', 'ronin'), ev('settling', 'executor', 'gm', { rev: 0, live: true })]);
+  assert.equal(cancelFirst.state, STATE.CANCELLED);
+  const claimFirst = foldOrder([...base, ev('settling', 'executor', 'gm', { rev: 0, live: true }), ev('cancel', 'customer', 'ronin')]);
+  assert.equal(claimFirst.state, STATE.SETTLING); assert.match(claimFirst.notes.join(' '), /too late/);
+  // A fulfil sent from a stale window after the customer cancelled does nothing.
+  const stale = foldOrder([request(), ev('cancel', 'customer', 'ronin'), ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 })]);
+  assert.equal(stale.state, STATE.CANCELLED); assert.equal(stale.charge, null);
+});
+
 /* ---------------- groups and ids ---------------- */
+const OWNER = { RONIN: 'ronin', IVARS: 'kieran', JAY: 'jason', NEON: 'jason', ALEX: 'alex' };
+const world = ({ assigned = {} } = {}) => ({ exists: (a) => a in OWNER, owns: (u, a) => OWNER[a] === u, assigned: (u) => assigned[u] ?? null, owned: (u) => Object.keys(OWNER).filter((a) => OWNER[a] === u) });
+const WORLD = world();
 test('ACCEPTANCE one user, two characters, two campaigns: no access or Fixers leak through the shared user', () => {
   // Jason plays NEON (a Fixer) in campaign B and JAY in campaign A. Kieran's Ivars is A's Fixer.
-  const groups = [
+  const groups = settleGroups([
     { id: 'a', name: 'Unlucky', members: [{ userId: 'ronin', actorId: 'RONIN' }, { userId: 'kieran', actorId: 'IVARS' }, { userId: 'jason', actorId: 'JAY' }] },
     { id: 'b', name: 'CyberRats', members: [{ userId: 'jason', actorId: 'NEON' }, { userId: 'alex', actorId: 'ALEX' }] },
-  ].map(normGroup);
+  ], WORLD);
   const cands = [{ actorId: 'IVARS', name: 'Ivars', rank: 6, ownerUserIds: ['kieran'] }, { actorId: 'NEON', name: 'NeonMeow', rank: 4, ownerUserIds: ['jason'] }];
   const ids = (who) => eligibleFixers(who, groups, cands).map((f) => f.actorId);
   assert.deepEqual(ids({ userId: 'jason', actorId: 'JAY' }), ['IVARS']);      // as JAY: campaign A's Fixer only, not his own NEON
@@ -228,15 +284,40 @@ test('ACCEPTANCE one user, two characters, two campaigns: no access or Fixers le
   assert.deepEqual(ids({ userId: 'ronin', actorId: 'RONIN-ALT' }), []);       // a character not in the crew gets nothing
   assert.equal(inGroup(groups[0], 'jason', 'NEON'), false); assert.equal(inGroup(groups[1], 'jason', 'NEON'), true);
 });
-test('old user-only crews: a member means their assigned character; GM exceptions still work', () => {
-  const g = [normGroup({ id: 'a', name: 'A', userIds: ['ronin', 'kieran', 'jason'], fixerActorIds: [] })];
+test('old user-only crews: a member means their assigned character, never "any character"; GM exceptions still work', () => {
+  const raw = [{ id: 'a', name: 'A', userIds: ['ronin', 'kieran', 'jason'], fixerActorIds: [] }];
   const cands = [{ actorId: 'IVARS', name: 'Ivars', rank: 6, ownerUserIds: ['kieran'] }, { actorId: 'NEON', name: 'NeonMeow', rank: 4, ownerUserIds: ['jason'] }];
-  const assigned = { ronin: 'RONIN', kieran: 'IVARS', jason: 'JAY' };
-  assert.deepEqual(eligibleFixers({ userId: 'ronin', actorId: 'RONIN' }, g, cands, assigned).map((f) => f.actorId), ['IVARS']); // Jason's NEON is not his assigned character here
-  assert.deepEqual(eligibleFixers({ userId: 'jason', actorId: 'NEON' }, g, cands, assigned).map((f) => f.actorId), ['NEON']);   // NEON is outside the crew: itself only
-  assert.deepEqual(eligibleFixers({ userId: 'ronin', actorId: 'RONIN' }, g, cands, {}).map((f) => f.actorId), ['IVARS', 'NEON']); // nobody assigned: any character (legacy)
-  const ex = [normGroup({ id: 'b', name: 'B', members: [{ userId: 'alex', actorId: 'ALEX' }], fixerActorIds: ['IVARS'] })];
+  const g = settleGroups(raw, world({ assigned: { ronin: 'RONIN', kieran: 'IVARS', jason: 'JAY' } }));
+  assert.deepEqual(eligibleFixers({ userId: 'ronin', actorId: 'RONIN' }, g, cands).map((f) => f.actorId), ['IVARS']); // Jason's NEON is not his assigned character here
+  assert.deepEqual(eligibleFixers({ userId: 'jason', actorId: 'NEON' }, g, cands).map((f) => f.actorId), ['NEON']);   // NEON is outside the crew: itself only
+  // Nobody assigned. Kieran and Ronin own one character each, so that one is meant; Jason owns two, so neither is.
+  const none = settleGroups(raw, world());
+  assert.deepEqual(eligibleFixers({ userId: 'ronin', actorId: 'RONIN' }, none, cands).map((f) => f.actorId), ['IVARS']);
+  assert.deepEqual(eligibleFixers({ userId: 'jason', actorId: 'JAY' }, none, cands).map((f) => f.actorId), []);
+  assert.equal(unsettled({ userId: 'jason', actorId: 'JAY' }, none), true); assert.equal(unsettled({ userId: 'ronin', actorId: 'RONIN' }, none), false);
+  const ex = settleGroups([{ id: 'b', name: 'B', members: [{ userId: 'alex', actorId: 'ALEX' }], fixerActorIds: ['IVARS'] }], WORLD);
   assert.deepEqual(eligibleFixers({ userId: 'alex', actorId: 'ALEX' }, ex, cands).map((f) => [f.actorId, f.fixerUserId]), [['IVARS', 'kieran']]);
+});
+test('ambiguous membership grants nothing: several crews without pairings, a deleted pairing, someone else\'s character', () => {
+  const cands = [{ actorId: 'IVARS', name: 'Ivars', rank: 6, ownerUserIds: ['kieran'] }, { actorId: 'NEON', name: 'NeonMeow', rank: 4, ownerUserIds: ['jason'] }];
+  const w = world({ assigned: { jason: 'JAY', kieran: 'IVARS', alex: 'ALEX', ronin: 'RONIN' } });
+  // Jason is in both crews with no pairing: his assigned JAY must not get campaign B's access as well, so he gets neither.
+  const two = settleGroups([{ id: 'a', name: 'A', userIds: ['jason', 'kieran'] }, { id: 'b', name: 'B', userIds: ['jason', 'alex'] }], w);
+  assert.deepEqual(eligibleFixers({ userId: 'jason', actorId: 'JAY' }, two, cands).map((f) => f.actorId), []);
+  assert.deepEqual(eligibleFixers({ userId: 'alex', actorId: 'ALEX' }, two, cands).map((f) => f.actorId), []); // and his NEON reaches nobody
+  assert.equal(unsettled({ userId: 'jason', actorId: 'JAY' }, two), true);
+  // Pairing one of the two is not enough for the other.
+  const half = settleGroups([{ id: 'a', name: 'A', members: [{ userId: 'jason', actorId: 'JAY' }, { userId: 'kieran' }] }, { id: 'b', name: 'B', userIds: ['jason', 'alex'] }], w);
+  assert.deepEqual(eligibleFixers({ userId: 'jason', actorId: 'JAY' }, half, cands).map((f) => f.actorId), ['IVARS']);
+  assert.deepEqual(eligibleFixers({ userId: 'alex', actorId: 'ALEX' }, half, cands).map((f) => f.actorId), []);
+  // A pairing whose character was deleted, or belongs to someone else, means nobody. It does not fall back to the assigned character.
+  assert.equal(resolveMember({ userId: 'jason', actorId: 'GONE' }, w), null);
+  assert.equal(resolveMember({ userId: 'jason', actorId: 'IVARS' }, w), null);
+  assert.equal(resolveMember({ userId: 'nobody', actorId: null }, w), null); // no character at all
+  // A membership the shared registry already settled is taken as given, null included.
+  const given = settleGroups([{ id: 'a', name: 'A', members: [{ userId: 'jason', actorId: null, character: null }, { userId: 'kieran', actorId: null, character: 'IVARS' }] }], w);
+  assert.deepEqual(given[0].members, [{ userId: 'jason', actorId: null }, { userId: 'kieran', actorId: 'IVARS' }]);
+  assert.equal(inGroup(given[0], 'jason', undefined), false); assert.equal(inGroup(given[0], 'jason', null), false);
 });
 test('stable ids are 16 alphanumeric characters and repeatable', () => {
   const a = eventId('O1', 'settling'); assert.match(a, /^[A-Za-z0-9]{16}$/); assert.equal(a, eventId('O1', 'settling'));
