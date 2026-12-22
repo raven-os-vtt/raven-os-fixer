@@ -38,7 +38,7 @@ const newId = () => `id${String(++seq).padStart(14, '0')}`;
 export class Server {
   constructor({ skew = 5000, products = [] } = {}) {
     this.skew = skew; this.clients = []; this.products = products; this.log = [];
-    this.world = { actors: {}, journals: {}, folders: {}, settings: {}, crew: {}, combats: [], users: {} };
+    this.world = { actors: {}, journals: {}, folders: {}, settings: {}, crew: {}, combats: [], users: {}, registry: null };
   }
   now() { return Date.now() + this.skew; }
   /** One operation, start to finish; then everyone is told, in the same order. */
@@ -101,6 +101,8 @@ export class Server {
       }
       case 'crewSet': w.crew[op.actor] = clone(op.data); return [{ e: 'crew', id: op.actor, d: clone(op.data) }];
       case 'setting': w.settings[op.key] = clone(op.value); return [{ e: 'setting', key: op.key, value: clone(op.value) }];
+      case 'world': w[op.key] = clone(op.value); return [{ e: 'world', key: op.key, value: clone(op.value) }];
+      case 'user': applyChanges(w.users[op.id], op.changes); return [{ e: 'user', id: op.id, changes: clone(op.changes) }];
       case 'combats': w.combats = clone(op.value); return [{ e: 'combats', value: clone(op.value) }];
       default: throw new Error(`unknown op ${op.op}`);
     }
@@ -139,6 +141,7 @@ export class Client {
     else if (ev.e === 'itemDelete') w.actors[ev.actor].items = w.actors[ev.actor].items.filter((i) => i._id !== ev.id);
     else if (ev.e === 'actorDelete') delete w.actors[ev.id];
     else if (ev.e === 'crew') w.crew[ev.id] = ev.d; else if (ev.e === 'setting') w.settings[ev.key] = ev.value; else if (ev.e === 'combats') w.combats = ev.value;
+    else if (ev.e === 'world') w[ev.key] = ev.value; else if (ev.e === 'user') applyChanges(w.users[ev.id], ev.changes);
   }
   /** Send one operation; answers after everything that happened on the server before it has reached this client. */
   async send(op) {
@@ -174,7 +177,7 @@ export class Client {
       update: (changes) => self.send({ op: 'updatePage', parent: jid, id: d._id, changes }), delete: () => self.send({ op: 'deletePage', parent: jid, id: d._id }) });
     const journal = (id) => { const j = w().journals[id]; if (!j) return undefined; const pages = new DocMap(Object.values(j.pages).map((d) => [d._id, page(id, d)])); return { id, name: j.name, get flags() { return w().journals[id].flags; }, get _stats() { return w().journals[id]._stats; }, ownership: j.ownership, pages, update: (changes) => self.send({ op: 'updateJournal', id, changes }) }; };
     const coll = (names, get) => { const m = new DocMap(names().map((id) => [id, get(id)])); return m; };
-    const pack = { collection: 'sim.gear', documentName: 'Item', visible: true, metadata: { packageType: 'world', label: 'Sim' } };
+    const pack = { collection: 'sim.gear', documentName: 'Item', visible: true, metadata: { packageType: 'world', label: 'Sim' }, getIndex: async () => S.products.map((p) => ({ uuid: p.uuid, name: p.name, img: '', type: p.type ?? 'gear', system: { price: { market: p.price }, sources: [{ book: 'Core' }] } })) };
     const productDoc = (p) => ({ documentName: 'Item', pack: 'sim.gear', uuid: p.uuid, name: p.name, img: '', type: p.type ?? 'gear', system: { price: { market: p.price }, sources: [{ book: 'Core' }], ...(p.amount !== undefined ? { amount: p.amount, variety: p.variety } : {}) }, toObject() { return clone({ _id: 'x', name: p.name, type: p.type ?? 'gear', system: this.system, flags: {} }); } });
     const crewApi = { downtime: { getState: (id) => { const ids = id ? [id] : Object.keys(w().crew); const have = ids.filter((i) => w().crew[i]); return clone({ accounts: have.map((actorId) => ({ actorId })), events: have.flatMap((i) => w().crew[i].events), activities: have.flatMap((i) => w().crew[i].activities) }); },
       use: (days, kind, reason, actorId) => self.send({ op: 'crewUse', actor: actorId, days, kind, reason }) } };
@@ -182,7 +185,8 @@ export class Client {
       get user() { return user(self.userId); }, get users() { return coll(() => Object.keys(w().users), user); },
       get actors() { return coll(() => Object.keys(w().actors), actor); }, get journal() { return coll(() => Object.keys(w().journals), journal); }, get folders() { return coll(() => Object.keys(w().folders), (id) => w().folders[id]); },
       get combats() { return w().combats; }, system: { id: 'cyberpunk-red-core' }, packs: Object.assign(new DocMap([['sim.gear', pack]])),
-      modules: new Map([['pneuma-crewtools', { active: true, api: crewApi }]]),
+      // The shared registry as Interface Core 0.9.2 answers; `registry: null` is an older Interface Core without one.
+      get modules() { return new Map([['pneuma-crewtools', { active: true, api: crewApi }], ['raven-os-interface-core', { active: true, api: w().registry ? { crews: { list: () => clone(w().registry) } } : {} }]]); },
       settings: { get: (_m, k) => clone(w().settings[k]), set: (_m, k, v) => self.send({ op: 'setting', key: k, value: v }), register: () => {} },
       i18n: { format: (k, d) => `${k.includes('increase') ? 'increased' : 'decreased'} by ${d.amount} to ${d.total}` },
     };

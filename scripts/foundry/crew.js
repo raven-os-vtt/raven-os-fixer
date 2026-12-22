@@ -7,6 +7,7 @@
  */
 import { MOD, setting } from './config.js';
 import { eligibleFixers, settleGroups, unsettled } from '../core/groups.js';
+import { tradesAs, explicitPairs } from '../core/identity.js';
 
 /** What the membership rules need to know about this world. */
 const ctx = () => ({
@@ -28,25 +29,38 @@ export function groups() {
   return { source: 'none', list: [] };
 }
 
-const playerOwners = (actor) => game.users.filter((u) => !u.isGM && actor.testUserPermission(u, 'OWNER')).map((u) => u.id);
+/** The pairs a GM chose in the shared registry (Interface Core 0.9+). No registry, or an empty one: no pairs. */
+function registryPairs() {
+  try { const m = game.modules.get('raven-os-interface-core'); return m?.active ? explicitPairs(m.api?.crews?.list?.()) : []; } catch { return []; }
+}
+/** May this player trade (shop, or work as a Fixer) as this character right now? core/identity.js has the rule. */
+export function identity(userId, actorId, pairs = registryPairs()) {
+  const user = game.users.get(userId);
+  if (!user || user.isGM) return { ok: false, how: null, why: 'missing' };
+  return tradesAs(userId, actorId, { pairs, character: (id) => game.actors.get(id)?.type === 'character', owns: (_u, id) => !!game.actors.get(id)?.testUserPermission(user, 'OWNER'), assigned: () => user.character?.id ?? null });
+}
+/** The players who may work as this Fixer. Someone it is only lent to is not one of them. */
+const playersOf = (actor, pairs) => game.users.filter((u) => !u.isGM && identity(u.id, actor.id, pairs).ok).map((u) => u.id);
 /** RED keeps a role as an item: Fixer's main ability is Operator and its rank is `system.rank`. */
 export function operatorRank(actor) {
   const roles = actor?.itemTypes?.role ?? [];
   return Math.max(0, ...roles.filter((r) => r.system?.mainRoleAbility === 'Operator').map((r) => Number(r.system?.rank) || 0));
 }
 export function fixerCandidates() {
+  const pairs = registryPairs();
   return game.actors.filter((a) => a.type === 'character' && operatorRank(a) >= 1)
-    .map((a) => ({ actorId: a.id, name: a.name, rank: operatorRank(a), ownerUserIds: playerOwners(a) })).filter((c) => c.ownerUserIds.length);
+    .map((a) => ({ actorId: a.id, name: a.name, rank: operatorRank(a), ownerUserIds: playersOf(a, pairs) })).filter((c) => c.ownerUserIds.length);
 }
 /** Fixers the buying CHARACTER may ask (not merely the user: one user can play in two campaigns). */
 export const fixersFor = (userId, actorId) => eligibleFixers({ userId, actorId: actorId ?? null }, groups().list, fixerCandidates());
 /** This user is listed in a crew, but not as this character: the GM still has to say which character is in it. */
 export const needsPairing = (userId, actorId) => unsettled({ userId, actorId: actorId ?? null }, groups().list);
 
-/** Characters this user can shop as: their own, their assigned one first. */
+/** Characters this user can shop as: their assigned one first, then those a GM paired with them. */
 export function charactersOf(user = game.user) {
   if (user.isGM) return []; // 0.1.x: a GM watches and resolves exceptions; players shop
-  return game.actors.filter((a) => a.type === 'character' && a.testUserPermission(user, 'OWNER'))
+  const pairs = registryPairs();
+  return game.actors.filter((a) => a.type === 'character' && identity(user.id, a.id, pairs).ok)
     .sort((a, b) => (b.id === user.character?.id) - (a.id === user.character?.id) || a.name.localeCompare(b.name));
 }
 /** Fixer characters this user plays (they see the Fixer desk). */

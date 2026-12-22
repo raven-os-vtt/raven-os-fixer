@@ -1,10 +1,10 @@
 /**
- * RAVEN//OS — Fixer 0.5.0 — entry point.
+ * RAVEN//OS — Fixer 0.5.1 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
 import { products, clearCatalogue, priceTiers } from './foundry/catalogue.js';
-import { groups, fixersFor, fixerCandidates } from './foundry/crew.js';
+import { groups, fixersFor, fixerCandidates, identity } from './foundry/crew.js';
 import { isOurs, allOrders, visibleOrders, provision } from './foundry/store.js';
 import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck } from './foundry/executor.js';
 import { registry } from './foundry/registry.js';
@@ -27,7 +27,7 @@ Hooks.once('ready', async () => {
     orders: () => visibleOrders(),
     catalogue: Object.freeze({ products, refresh: () => { clearCatalogue(); refreshFixer(); }, setPack: gmOnly((id, on) => game.settings.set(MOD, 'catalogPacks', { ...setting('catalogPacks'), [id]: !!on })) }),
     routes: Object.freeze({ register: (p) => { registry.register(p); refreshFixer(); }, unregister: (id) => { registry.unregister(id); refreshFixer(); }, ids: () => registry.ids }),
-    groups: Object.freeze({ current: groups, fixersFor, candidates: fixerCandidates, set: gmOnly((list) => game.settings.set(MOD, 'groups', list ?? [])) }),
+    groups: Object.freeze({ current: groups, fixersFor, candidates: fixerCandidates, tradesAs: (userId, actorId) => identity(userId, actorId), set: gmOnly((list) => game.settings.set(MOD, 'groups', list ?? [])) }),
     overrides: Object.freeze({ statuses: STATUSES, get: () => foundry.utils.deepClone(setting('overrides')), set: gmOnly((rules) => game.settings.set(MOD, 'overrides', rules ?? [])) }),
     hours: Object.freeze({ dayHours: DAY_HOURS, activities: DEFAULT_ACTIVITIES, spend: spendHours, fixerSourcing: fixerSourcingHours, potential: potentialHours,
       /** { kind, days (whole, available), reserved, bank } of a character you own. Read only. */
@@ -50,6 +50,9 @@ for (const h of ['createJournalEntryPage', 'updateJournalEntryPage', 'deleteJour
 Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });
 Hooks.on('userConnected', () => { refreshFixer(); scheduleReconcile('user'); });
 Hooks.on('createUser', () => scheduleReconcile('new user'));
+// Who may trade as whom can change without a crew changing: an assigned character, or ownership lent or taken back.
+Hooks.on('updateUser', (_u, c) => { if (c?.character !== undefined) { refreshFixer(); scheduleReconcile('assigned character'); } });
+Hooks.on('updateActor', (a, c) => { if (a?.type === 'character' && c?.ownership !== undefined) { refreshFixer(); scheduleReconcile('ownership', 1000); } });
 // Crews changed, or what a membership means changed (shared registry), or HQ's own crew list changed: Fixers on offer may differ.
 Hooks.on('raven-os.crewsChanged', () => { refreshFixer(); scheduleReconcile('crews', 1000); });
 Hooks.on('updateSetting', (s) => { if (s?.key === 'raven-crew-hq.crews') { refreshFixer(); scheduleReconcile('crews', 1000); } });
@@ -72,7 +75,7 @@ Hooks.on('getHeaderControlsActorSheetV2', (app, controls) => {
   try {
     if (!setting('showSheetButton')) return;
     const actor = app?.document ?? app?.actor;
-    if (actor?.type !== 'character' || !actor.isOwner) return;
+    if (actor?.type !== 'character' || !actor.isOwner || (!game.user.isGM && !identity(game.user.id, actor.id).ok)) return;
     if (app.options?.actions && !app.options.actions.rfxOpen) app.options.actions.rfxOpen = function () { openFixer({ actorId: (this.document ?? this.actor)?.id }); };
     if (!controls.some((c) => c.action === 'rfxOpen')) controls.unshift({ action: 'rfxOpen', icon: 'fas fa-handshake', label: 'Fixer', visible: true });
   } catch (e) { warn('sheet menu', e); }

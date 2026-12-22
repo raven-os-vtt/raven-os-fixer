@@ -56,6 +56,7 @@ const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'c
 export const WAIT = Object.freeze({
   downtime: { label: 'Awaiting downtime', gm: false }, combat: { label: 'Held: in combat', gm: false },
   'funds-customer': { label: 'Awaiting customer funds', gm: false }, 'funds-fixer': { label: 'Awaiting Fixer funds', gm: false },
+  identity: { label: 'On hold: character not confirmed', gm: true },
   'downtime-setup': { label: 'Awaiting GM: downtime not set up', gm: true }, 'live-off': { label: 'Awaiting GM: live settlement is off', gm: true },
 });
 const waitOf = (e) => (WAIT[e.kind] ? { kind: e.kind, reason: e.reason || WAIT[e.kind].label, private: e.private ?? null } : null);
@@ -303,6 +304,7 @@ export const canWithdraw = (o) => (o.state === STATE.REFUNDING || o.state === ST
 export function gmQueue(orders, { now = Date.now(), stuckMs = 60000 } = {}) {
   return orders.filter((o) => o.state === STATE.APPROVAL || o.state === STATE.ATTENTION || RECOVERY.has(o.state)
     || (o.state === STATE.READY && o.waiting && WAIT[o.waiting.kind]?.gm)
+    || (o.state === STATE.SETTLING && o.paused && WAIT[o.paused.kind]?.gm)
     || (o.state === STATE.SETTLING && !o.paused && now - (o.claimedAt ?? 0) > stuckMs)
     || (o.state === STATE.REFUNDING && now - (o.updated ?? 0) > stuckMs));
 }

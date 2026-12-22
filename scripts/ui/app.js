@@ -4,7 +4,7 @@
  */
 import { MOD, setting, liveAllowed } from '../foundry/config.js';
 import { products, cached, TYPE_LABEL, SELLABLE, priceTiers } from '../foundry/catalogue.js';
-import { fixersFor, charactersOf, myFixers, groups, needsPairing } from '../foundry/crew.js';
+import { fixersFor, charactersOf, myFixers, groups, needsPairing, identity } from '../foundry/crew.js';
 import { append, visibleOrders, hasRecord, serverNow, gmNotes } from '../foundry/store.js';
 import { executorOnline, gmDecide, scheduleReconcile, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, Stale } from '../foundry/executor.js';
 import { STEP_NAME } from '../core/recovery.js';
@@ -22,7 +22,11 @@ let app = null;
 
 export function openFixer(opts = {}) {
   app ??= new FixerApp();
-  if (opts.actorId) app.actorId = opts.actorId;
+  if (opts.actorId) {
+    app.actorId = opts.actorId;
+    // Never quietly shop as someone else than the sheet it was opened from.
+    if (!game.user.isGM && !identity(game.user.id, opts.actorId).ok) app.status = `You can't trade as ${game.actors.get(opts.actorId)?.name ?? 'that character'}: it has to be your assigned character, or be paired with you in the crew editor.`;
+  }
   if (opts.tab) app.tab = opts.tab;
   app.render({ force: true });
   return app;
@@ -62,7 +66,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const fixerChars = myFixers(user);
     const tabs = [];
     if (!isGM) tabs.push({ id: 'shop', label: 'Shop' }, { id: 'orders', label: 'My orders' });
-    if (fixerChars.length) tabs.push({ id: 'desk', label: 'Fixer desk' });
+    if (fixerChars.length || visibleOrders().some((o) => o.fixerUserId === user.id)) tabs.push({ id: 'desk', label: 'Fixer desk' });
     if (isGM) tabs.push({ id: 'gm', label: 'GM queue' });
     if (!tabs.some((t) => t.id === this.tab)) this.tab = tabs[0]?.id ?? 'shop';
     const orders = visibleOrders();
@@ -138,7 +142,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this._rows = rows;
     return { rows: rows.map(({ av, p, ...r }) => r), count: rows.length, detail, search: this.search,
       types: [{ id: 'all', label: 'Everything', sel: this.type === 'all' }, ...SELLABLE.map((t) => ({ id: t, label: TYPE_LABEL[t], sel: this.type === t }))],
-      noFixers: !fixers.length, needsPairing: !!actor && !fixers.length && needsPairing(user.id, actor.id) };
+      noShopper: !actor && !user.isGM, noFixers: !fixers.length, needsPairing: !!actor && !fixers.length && needsPairing(user.id, actor.id) };
   }
 
   #orderView(o, { online, isGM }) {
@@ -252,6 +256,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const row = this._rows?.find((r) => r.uuid === this.picked), actor = game.actors.get(this.actorId);
     const offer = row?.av.offers.find((o) => o.routeId === this.routeId);
     if (!row || !offer || !actor) return;
+    if (!identity(game.user.id, actor.id).ok) return this.#say(`You can't trade as ${actor.name} any more. Nothing was sent.`);
     const fixer = offer.fixerActorId ? fixersFor(game.user.id, actor.id).find((f) => f.actorId === offer.fixerActorId) : null;
     if (offer.fixerActorId && !fixer) return this.#say('That Fixer is no longer available to you.');
     const unit = purchaseUnit(row.p), total = lineTotal(offer.unitPrice, this.qty), orderId = foundry.utils.randomID(16);

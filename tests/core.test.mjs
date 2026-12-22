@@ -9,6 +9,7 @@ import { foldOrder, foldAll, actionsFor, canSee, canWithdraw, forPlayer, gmQueue
 import { crewToolsDays } from '../scripts/core/crewtools.js';
 import { assess, refundPlan, signature, withdrawal } from '../scripts/core/recovery.js';
 import { buildPlan, publicPlan, fundsShort } from '../scripts/core/settlement.js';
+import { tradesAs, explicitPairs } from '../scripts/core/identity.js';
 import { eligibleFixers, normGroup, inGroup, settleGroups, resolveMember, unsettled } from '../scripts/core/groups.js';
 import { stableId, eventId } from '../scripts/core/ids.js';
 
@@ -148,8 +149,8 @@ test('ACCEPTANCE two buyers: independent approvals; visibility stays with the pa
 });
 
 /* ---------------- settlement plan ---------------- */
-const facts = (over = {}) => ({ product: rifle, customer: { exists: true, ownedByAuthor: true, wealth: 800, inCombat: false },
-  fixer: { exists: true, ownedByAuthor: true, sameGroup: true, wealth: 600, rank: 5, time: { kind: 'ok', days: 3, bank: 0 } }, overrides: [], ...over });
+const facts = (over = {}) => ({ product: rifle, customer: { exists: true, identity: { ok: true }, wealth: 800, inCombat: false },
+  fixer: { exists: true, identity: { ok: true }, sameGroup: true, wealth: 600, rank: 5, time: { kind: 'ok', days: 3, bank: 0 } }, overrides: [], ...over });
 test('plan: customer pays once, Fixer nets charge − supplier cost, item issued once, 5h', () => {
   const p = buildPlan(foldOrder([request(), fulfil(500)]), facts());
   assert.equal(p.ok, true); assert.deepEqual(p.wallets.map((w) => [w.actorId, w.delta]), [['RONIN', -500], ['IVARS', 0]]);
@@ -160,17 +161,17 @@ test('plan: customer pays once, Fixer nets charge − supplier cost, item issued
 });
 test('plan refuses: cannot pay, cannot front, beyond reach, wrong owner, other group, price rise, combat holds goods', () => {
   const o = foldOrder([request(), fulfil(500)]);
-  assert.equal(buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: true, wealth: 499 } })).wait, 'funds-customer'); // a wait, not a failure
+  assert.equal(buildPlan(o, facts({ customer: { exists: true, identity: { ok: true }, wealth: 499 } })).wait, 'funds-customer'); // a wait, not a failure
   assert.equal(buildPlan(o, facts({ fixer: { ...facts().fixer, wealth: 499 } })).wait, 'funds-fixer');
   assert.match(buildPlan(o, facts({ fixer: { ...facts().fixer, rank: 2 } })).problems[0], /reach/);
-  assert.equal(buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: false, wealth: 800 } })).ok, false);
+  assert.equal(buildPlan(o, facts({ customer: { exists: true, identity: { ok: false, why: 'not-owner' }, wealth: 800 } })).ok, false);
   assert.equal(buildPlan(o, facts({ fixer: { ...facts().fixer, sameGroup: false } })).ok, false);
   assert.equal(buildPlan(o, facts({ product: null })).ok, false);
   assert.equal(buildPlan(o, facts({ product: { ...rifle, price: 0 } })).ok, false);
   assert.equal(buildPlan(o, facts({ fixer: { ...facts().fixer, time: { kind: 'ok', days: 0, bank: 1 } } })).wait, 'downtime');
-  assert.equal(buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: true, wealth: 800, inCombat: true } })).wait, 'combat');
+  assert.equal(buildPlan(o, facts({ customer: { exists: true, identity: { ok: true }, wealth: 800, inCombat: true } })).wait, 'combat');
   const r = foldOrder([ev('request', 'customer', 'ronin', { customerActorId: 'RONIN', routeId: 'retail', line: { uuid: agent.uuid, name: 'Agent', unitPrice: 100, qty: 1 }, total: 100 })]);
-  assert.equal(buildPlan(r, facts({ product: agent, fixer: undefined, customer: { exists: true, ownedByAuthor: true, wealth: 800 } })).charge, 100);
+  assert.equal(buildPlan(r, facts({ product: agent, fixer: undefined, customer: { exists: true, identity: { ok: true }, wealth: 800 } })).charge, 100);
   assert.match(buildPlan(r, facts({ product: { ...agent, price: 120 }, fixer: undefined })).problems[0], /retail/);
   const restricted = facts({ overrides: [{ scope: 'item', key: rifle.uuid, status: 'restricted' }] });
   assert.equal(buildPlan(o, restricted).needsApproval, true); assert.equal(buildPlan({ ...o, approved: true }, restricted).ok, true);
@@ -189,9 +190,9 @@ test('downtime: live never bypasses an unknown balance; retail costs 0.5h per tr
   assert.equal(buildPlan(o, f({ kind: 'ok', days: 0, bank: 4.5 })).wait, 'downtime');  // 5h needed
   const part = buildPlan(o, f({ kind: 'ok', days: 1, bank: 2.5 })); assert.deepEqual([part.time.drawDays, part.time.daysAfter, part.time.bankAfter], [1, 0, 5.5]);
   const r = foldOrder([ev('request', 'customer', 'ronin', { customerActorId: 'RONIN', routeId: 'retail', line: { uuid: ammo.uuid, name: 'Rifle Ammo', unitPrice: 10, qty: 5 }, total: 50 })]);
-  const rp = buildPlan(r, facts({ live: true, product: ammo, fixer: undefined, customer: { exists: true, ownedByAuthor: true, wealth: 800, time: { kind: 'ok', days: 0, bank: 0.5 } } }));
+  const rp = buildPlan(r, facts({ live: true, product: ammo, fixer: undefined, customer: { exists: true, identity: { ok: true }, wealth: 800, time: { kind: 'ok', days: 0, bank: 0.5 } } }));
   assert.deepEqual([rp.time.hours, rp.time.actorId, rp.time.drawDays, rp.time.bankAfter, rp.deliver.amount], [0.5, 'RONIN', 0, 0, 50]); // five boxes, one transaction, 0.5h
-  assert.equal(buildPlan(r, facts({ live: true, product: ammo, fixer: undefined, customer: { exists: true, ownedByAuthor: true, wealth: 800, time: { kind: 'ok', days: 0, bank: 0 } } })).wait, 'downtime');
+  assert.equal(buildPlan(r, facts({ live: true, product: ammo, fixer: undefined, customer: { exists: true, identity: { ok: true }, wealth: 800, time: { kind: 'ok', days: 0, bank: 0 } } })).wait, 'downtime');
 });
 test('live settlement records: claim carries the plan; release returns to Ready; recovery and waits', () => {
   const base = [request({ live: true }), fulfil(500)];
@@ -214,14 +215,14 @@ test('live settlement records: claim carries the plan; release returns to Ready;
 
 test('ACCEPTANCE awaiting funds: two distinct waits, the shortfall goes to the affected player only, nothing is isolated', () => {
   const o = foldOrder([request(), ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 })]);
-  const c = buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: true, wealth: 380 } }));
+  const c = buildPlan(o, facts({ customer: { exists: true, identity: { ok: true }, wealth: 380 } }));
   assert.equal(c.ok, false); assert.equal(c.wait, 'funds-customer');
   assert.equal(c.private.actorId, 'RONIN'); assert.match(c.private.text, /120eb short/);
   assert.doesNotMatch(c.problems.join(' '), /\d/);                    // the public reason carries no numbers
   const f = buildPlan(o, facts({ fixer: { ...facts().fixer, wealth: 350 } }));
   assert.equal(f.wait, 'funds-fixer'); assert.equal(f.private.actorId, 'IVARS'); assert.match(f.private.text, /150eb short/);
   assert.doesNotMatch(f.problems.join(' '), /\d/);
-  assert.equal(buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: true, wealth: 380 }, fixer: { ...facts().fixer, wealth: 0 } })).wait, 'funds-customer'); // the customer first
+  assert.equal(buildPlan(o, facts({ customer: { exists: true, identity: { ok: true }, wealth: 380 }, fixer: { ...facts().fixer, wealth: 0 } })).wait, 'funds-customer'); // the customer first
   assert.equal(fundsShort({ customerActorId: 'A', fixerActorId: null }, { customer: 100 }, { charge: 100, supplierCost: 100 }), null);
   // Downtime is private in the same way: the customer learns that the Fixer's time is awaited, not how much the Fixer has.
   const d = buildPlan(o, facts({ fixer: { ...facts().fixer, time: { kind: 'ok', days: 0, bank: 2 } } }));
@@ -392,7 +393,7 @@ test('ACCEPTANCE reserved and allocated Crew Tools days are not counted', () => 
 });
 test('today, the time a job takes does not depend on the quantity (documented behaviour; bulk rules are still open)', () => {
   const plan = (qty) => buildPlan(foldOrder([request({ total: 500 * qty, line: { uuid: rifle.uuid, name: rifle.name, unitPrice: 500, qty } }), ev('fulfil', 'fixer', 'kieran', { total: 500 * qty, rev: 0 })]),
-    { product: rifle, customer: { exists: true, ownedByAuthor: true, wealth: 99999 }, fixer: { exists: true, ownedByAuthor: true, sameGroup: true, wealth: 99999, rank: 6, time: { kind: 'ok', days: 7, bank: 0 } }, live: true, overrides: [] });
+    { product: rifle, customer: { exists: true, identity: { ok: true }, wealth: 99999 }, fixer: { exists: true, identity: { ok: true }, sameGroup: true, wealth: 99999, rank: 6, time: { kind: 'ok', days: 7, bank: 0 } }, live: true, overrides: [] });
   assert.deepEqual([1, 2, 50].map((q) => plan(q).time.hours), [5, 5, 5]);
 });
 const refundAsked = () => [...live(), stepEv('time'), stepEv('wallet'), ev('review', 'executor', 'gm', { rev: 0 }), ev('decide', 'executor', 'gm', { rev: 0, choice: 'refund' })];
@@ -463,6 +464,31 @@ test('ACCEPTANCE player records changed or removed after the claim never hide wh
   // A request that was removed before anything was claimed is simply gone; a cancel that got in before the claim still wins.
   assert.equal(foldOrder([ful]), null);
   assert.equal(foldOrder([req, ful, ev('cancel', 'customer', 'ronin'), ev('settling', 'executor', 'gm', { rev: 0, live: true, plan: { ok: true }, terms })]).state, STATE.CANCELLED);
+});
+
+/* ---------------- 0.5.1: who may trade as whom ---------------- */
+test('ACCEPTANCE eligibility: a character, OWNER, and assigned or explicitly paired; other owners never matter', () => {
+  const own = { kieran: ['IVARS', 'REDLINE', 'PARTY', 'LENT'], dylan: ['PARTY', 'IVARS'] };
+  const ctx = (o = {}) => ({ character: (a) => !['STASH', 'GONE'].includes(a), owns: (u, a) => (own[u] ?? []).includes(a), assigned: (u) => ({ kieran: 'IVARS' })[u] ?? null, pairs: [{ userId: 'kieran', actorId: 'REDLINE' }], ...o });
+  const t = (u, a, o) => { const r = tradesAs(u, a, ctx(o)); return r.ok ? r.how : r.why; };
+  assert.equal(t('kieran', 'IVARS'), 'assigned');                       // Dylan owning him as well changes nothing
+  assert.equal(t('dylan', 'IVARS'), 'not-theirs');                      // lent for a session
+  assert.equal(t('kieran', 'REDLINE'), 'paired'); assert.equal(t('kieran', 'REDLINE', { pairs: [] }), 'not-theirs');
+  assert.equal(t('kieran', 'PARTY'), 'not-theirs'); assert.equal(t('kieran', 'LENT'), 'not-theirs');
+  assert.equal(t('kieran', 'STASH', { owns: () => true, assigned: () => 'STASH' }), 'missing');
+  assert.equal(t('kieran', 'IVARS', { owns: () => false }), 'not-owner'); // a pairing or assignment without ownership is not enough
+  assert.equal(t('kieran', 'REDLINE', { owns: () => false }), 'not-owner'); assert.equal(t(null, 'IVARS'), 'missing');
+});
+test('only what a GM chose counts as a pairing; an automatic membership, no registry and an empty one give none', () => {
+  assert.deepEqual(explicitPairs([{ members: [{ userId: 'a', actorId: null, character: 'X', how: 'only' }, { userId: 'b', actorId: 'Y', character: null, problem: 'not-owner' }] }]), [{ userId: 'b', actorId: 'Y' }]);
+  for (const none of [undefined, null, [], [{}], [{ userIds: ['a'] }]]) assert.deepEqual(explicitPairs(none), []);
+});
+test('an unconfirmed character is a wait on either side, shown to that player and the GM only', () => {
+  const o = foldOrder([request(), ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 })]);
+  const c = buildPlan(o, facts({ customer: { exists: true, identity: { ok: false, why: 'not-owner' }, wealth: 800 } })); assert.equal(c.wait, 'identity'); assert.equal(c.private.actorId, o.customerActorId);
+  const f = buildPlan(o, facts({ fixer: { ...facts().fixer, identity: { ok: false, why: 'not-theirs' }, sameGroup: false } })); assert.equal(f.wait, 'identity'); assert.equal(f.private.actorId, o.fixerActorId); assert.match(f.private.gm, /nor paired/);
+  assert.equal(buildPlan(o, facts({ customer: { exists: true, wealth: 800 } })).wait, 'identity'); // never assumed
+  const parked = foldOrder([...live(), stepEv('time'), ev('pause', 'executor', 'gm', { attempt: 0, kind: 'identity', reason: 'x' })]); assert.equal(gmQueue([parked]).length, 1); // needs a look, unlike a funds wait
 });
 
 /* ---------------- groups and ids ---------------- */

@@ -12,6 +12,7 @@
 
   {{#if (eq tab "shop")}}
   {{#if needsPairing}}<div class="ros-banner"><span>You're in a crew, but your GM hasn't said which of your characters is in it yet. Until then this character can only buy retail.</span></div>{{/if}}
+  {{#if noShopper}}<div class="ros-banner"><span>None of your characters can shop yet. It has to be your assigned character, or be paired with you in the crew editor. Ask your GM.</span></div>{{/if}}
   <div class="rfx-shop">
     <div class="rfx-left">
       <div class="rfx-filters">
@@ -44,7 +45,6 @@
         {{#if detail.account}}{{> rfxAccount detail.account}}{{/if}}
         {{#if detail.needsApproval}}<p class="rfx-warn">Restricted: this order waits for the GM's approval before anything moves.</p>{{/if}}
         {{#if detail.fixerName}}<p class="ros-note">One click approves exactly this item and quantity, up to this total. {{detail.fixerName}} can deliver at this price or less without asking you again. A higher price comes back to you first.</p>{{/if}}
-        {{#unless actor}}<p class="rfx-warn">You need a character of your own to buy.</p>{{/unless}}
       {{else}}
         <p class="rfx-warn">{{detail.reason}}</p>
         <p class="ros-note">{{#if needsPairing}}You're in a crew, but your GM hasn't said which of your characters is in it, so this character can't reach its Fixer yet.{{else if noFixers}}No Fixer is set up for your crew.{{else}}Nobody you can reach sells this yet.{{/if}} This isn't a ban: another route (a market, a contact, the GM) can still supply it.</p>

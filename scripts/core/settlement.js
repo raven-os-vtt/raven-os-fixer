@@ -7,9 +7,10 @@ import { operatorCap, retailOk, DEFAULT_REACH } from './reach.js';
 import { categoryOf, purchaseUnit, lineTotal, reviewFlags } from './prices.js';
 import { resolveOverride, filterOffers } from './overrides.js';
 import { fixerSourcingHours, retailHours, spendHours } from './hours.js';
+import { identityWait } from './identity.js';
 
 /**
- * facts: { product | null, customer: {exists, ownedByAuthor, wealth, inCombat, time}, fixer?: {exists, ownedByAuthor, wealth, rank, sameGroup, time},
+ * facts: { product | null, customer: {exists, identity (core/identity.js), wealth, inCombat, time}, fixer?: {exists, identity, wealth, rank, sameGroup, time},
  *          overrides, reach, tiers, activities, options, live }
  * time: { kind: 'ok', days (available, reserved ones already taken off), reserved, bank } | { kind: 'off' } (GM switched the downtime requirement off)
  *     | { kind: 'no-crewtools' } | { kind: 'no-account' }
@@ -21,15 +22,12 @@ export function buildPlan(order, facts) {
   const viaFixer = !!order.fixerActorId;
   if (!product) problems.push('The item no longer exists in the catalogue.');
   if (!customer?.exists) problems.push('The customer character is missing.');
-  else if (!customer.ownedByAuthor) problems.push('The requester does not own the customer character.');
-  if (viaFixer) {
-    if (!fixer?.exists) problems.push('The Fixer character is missing.');
-    else {
-      if (!fixer.ownedByAuthor) problems.push('The Fixer record was not written by that character\'s player.');
-      if (!fixer.sameGroup) problems.push('Customer and Fixer are not in the same commerce group.');
-    }
-  }
+  if (viaFixer && !fixer?.exists) problems.push('The Fixer character is missing.');
   if (problems.length) return { ok: false, problems };
+  // Each side has to be playing its own character. Not confirmed is a wait: access may only be gone for a session.
+  if (!customer.identity?.ok) return identityWait('customer', order.customerActorId, customer.identity);
+  if (viaFixer && !fixer.identity?.ok) return identityWait('fixer', order.fixerActorId, fixer.identity);
+  if (viaFixer && !fixer.sameGroup) return { ok: false, problems: ['Customer and Fixer are not in the same commerce group.'] };
 
   const reach = facts.reach ?? DEFAULT_REACH;
   const unit = purchaseUnit(product);

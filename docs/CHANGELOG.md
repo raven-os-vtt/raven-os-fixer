@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1 (2026-12-22)
+- **Who may trade as whom.** A character can shop, or work as a Fixer, only for a player who has owner access to it AND whose assigned character it is, or who is explicitly paired with it in Interface Core's crew registry. Ownership alone is not enough any more (it is lent out when someone misses a session, and party sheets have many owners), and other owners do not matter. A membership the registry worked out by itself is not a pairing.
+- The same rule is applied in the character list, when a request is sent, when a GM client checks an order, and again before work hours are spent and before money moves. Crew membership for sourced purchases is unchanged; an assigned character can always buy retail, with or without crews.
+- If a side's character is not confirmed, the order is kept "On hold: character not confirmed" (in the GM queue, nothing moved) and goes on by itself when access is back. After the hours were spent it is parked the same way, and a GM can refund it. Once the money has moved, the goods are owed and still arrive.
+- The Fixer desk follows the same rule: a player a Fixer sheet is only lent to gets no desk and is never picked as that Fixer. A player keeps seeing jobs already addressed to them.
+- The "Fixer" entry in a sheet's menu only shows on characters you can trade as. The shop never quietly switches to another character.
+- API: `api.groups.tradesAs(userId, actorId)`.
+
 ## 0.5.0 (2026-12-22) — Phase 1 release candidate (not yet run in Foundry)
 **Approved refinements**
 - Work hours: "Crew Tools downtime" (whole days) and "Banked Fixer work hours" are shown as two separate things, for a player's own characters, with what a job would draw and leave. One downtime day funds 8 work hours; it is an amount of work, never time on the clock. The bank has no upper limit and is used first; whole days are drawn only when needed.

@@ -18,7 +18,7 @@
  * the order is isolated for the GM with a list of what did and did not happen.
  *
  * Everything that can run out is checked again at the last moment, while holding the till (store.js): funds,
- * downtime, combat, eligibility, the item. Money or time that is not there is a wait, not a failure:
+ * downtime, combat, eligibility (both sides still playing their own characters), the item. Money or time that is not there is a wait, not a failure:
  *   before the claim, or claimed with nothing done -> the order goes back to Ready with the reason (it can still be cancelled);
  *   after an irreversible step                      -> the settlement is parked ("pause"), keeps its progress and
  *                                                      carries on by itself when the reason clears.
@@ -34,7 +34,8 @@ import { DAY_HOURS } from '../core/hours.js';
 import { eligibleFixers } from '../core/groups.js';
 import { append, setWait, allOrders, allEvents, provision, acquireTill, releaseTill, holdTill, learnClock, serverNow } from './store.js';
 import { resolveProduct, packOf, priceTiers } from './catalogue.js';
-import { groups, fixerCandidates, operatorRank } from './crew.js';
+import { groups, fixerCandidates, operatorRank, identity } from './crew.js';
+import { identityWait } from '../core/identity.js';
 import { downtimeStatus, hoursOf, findSpend, spendDays } from './downtime.js';
 
 /** Test hooks (GM console only): stop dead after a step, as if the client had died; shorten the takeover delay. */
@@ -51,17 +52,17 @@ const eb = (n) => `${n}eb`;
 
 async function facts(order) {
   const product = await resolveProduct(order.line.uuid);
-  const cUser = game.users.get(order.customerUserId), cActor = game.actors.get(order.customerActorId);
+  const cActor = game.actors.get(order.customerActorId);
   const live = order.live && liveAllowed([order.customerActorId, order.fixerActorId]);
-  const customer = { exists: cActor?.type === 'character', ownedByAuthor: !!(cUser && cActor?.testUserPermission(cUser, 'OWNER') && !cUser.isGM),
+  const customer = { exists: cActor?.type === 'character', identity: identity(order.customerUserId, order.customerActorId),
     wealth: Number(cActor?.system?.wealth?.value) || 0, inCombat: inCombat(order.customerActorId), time: cActor ? downtimeStatus(cActor) : null };
   let fixer;
   if (order.fixerActorId) {
-    const fUser = game.users.get(order.fixerUserId), fActor = game.actors.get(order.fixerActorId);
+    const fActor = game.actors.get(order.fixerActorId);
     // Membership is judged for the buying CHARACTER and the Fixer CHARACTER, not just their users.
     const ok = eligibleFixers({ userId: order.customerUserId, actorId: order.customerActorId }, groups().list, fixerCandidates())
       .some((f) => f.actorId === order.fixerActorId && f.fixerUserId === order.fixerUserId);
-    fixer = { exists: fActor?.type === 'character', ownedByAuthor: !!(fUser && fActor?.testUserPermission(fUser, 'OWNER')), sameGroup: ok,
+    fixer = { exists: fActor?.type === 'character', identity: identity(order.fixerUserId, order.fixerActorId), sameGroup: ok,
       wealth: Number(fActor?.system?.wealth?.value) || 0, rank: operatorRank(fActor), time: fActor ? downtimeStatus(fActor) : null };
   }
   return { product, customer, fixer, live, overrides: setting('overrides'), tiers: await priceTiers(), options: { requireSources: setting('requireSources') } };
@@ -106,6 +107,12 @@ function shortNow(order, plan) {
   return fundsShort({ customerActorId: order.customerActorId, fixerActorId: order.fixerActorId && unpaid(order.fixerActorId) ? order.fixerActorId : null },
     { customer: unpaid(order.customerActorId) ? wealth(order.customerActorId) : Infinity, fixer: order.fixerActorId ? wealth(order.fixerActorId) : 0 },
     { charge: plan.charge, supplierCost: plan.supplierCost });
+}
+/** Are both sides still playing their own characters? null, or the wait. Asked again before hours are spent and before money moves. */
+function unconfirmed(order) {
+  const c = identity(order.customerUserId, order.customerActorId); if (!c.ok) return identityWait('customer', order.customerActorId, c);
+  if (!order.fixerActorId) return null;
+  const f = identity(order.fixerUserId, order.fixerActorId); return f.ok ? null : identityWait('fixer', order.fixerActorId, f);
 }
 async function stepWallet(order, plan) {
   const updates = [];
@@ -165,6 +172,7 @@ async function runLive(order, plan, attempt, myResume) {
     testStop('claim');
     if (!any()) { // last look before the first irreversible step
       await stillMine(order.id, myResume);
+      const who = unconfirmed(order); if (who) return await notNow(who);
       const short = shortNow(order, plan); if (short) return await notNow(short);
       if (inCombat(plan.deliver.to)) return await notNow(combat);
     }
@@ -183,6 +191,8 @@ async function runLive(order, plan, attempt, myResume) {
     if (!done.wallet) {
       await stillMine(order.id, myResume);
       if (testing.beforeWallet) { const fn = testing.beforeWallet; testing.beforeWallet = null; await fn(order); }
+      // After this the buyer has paid: from there on the goods are owed, and the order finishes whoever owns the sheet by then.
+      const who = unconfirmed(order); if (who) return await notNow(who);
       const short = shortNow(order, plan); if (short) return await notNow(short);
       await stepWallet(order, plan); await mark('wallet');
     }
@@ -286,6 +296,7 @@ async function check(order) {
 function pauseCleared(order) {
   const plan = order.claim.plan;
   if (order.paused.kind === 'combat') return !inCombat(plan.deliver.to);
+  if (order.paused.kind === 'identity') return !!order.steps.wallet || !unconfirmed(order);
   if (order.paused.kind.startsWith('funds')) return !order.steps.wallet ? !shortNow(order, plan) : true;
   return true;
 }
