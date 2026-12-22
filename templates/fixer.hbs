@@ -7,7 +7,7 @@
     {{#if actor}}<span class="rfx-who">{{#unless chars}}{{actor.name}} · {{/unless}}<b>{{actor.wealth}}</b></span>{{/if}}
     <span class="rfx-auth {{#if online}}on{{/if}}" title="{{#if online}}A GM is connected: approved orders settle by themselves.{{else}}No GM is connected. You can still browse, request, quote, accept and fulfil. Approved orders wait and settle by themselves when a GM connects.{{/if}}">{{#if online}}Authority online{{else}}No authority{{/if}}</span>
   </div>
-  {{#if simulated}}<div class="rfx-strip">Preview build: orders are real and saved, settlement is simulated. No eurobucks, items or downtime move.</div>{{/if}}
+  {{#if simulated}}<div class="rfx-strip">Preview: orders are real and saved, settlement is simulated. No eurobucks, items or downtime move.</div>{{else}}<div class="rfx-strip live">{{#if liveNote}}Live settlement is ON for test-list characters: their orders really move eurobucks, items and downtime. Everyone else gets previews.{{else}}Live: orders for this character really move eurobucks, items and downtime.{{/if}}</div>{{/if}}
   {{#if noRecord}}<div class="ros-banner"><span>Your Fixer record isn't set up yet. It's created the next time a GM is connected. You can browse now; requests need it.</span></div>{{/if}}
 
   {{#if (eq tab "shop")}}

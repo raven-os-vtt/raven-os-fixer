@@ -1,12 +1,12 @@
 /**
- * RAVEN//OS — Fixer 0.1.2 — entry point.
+ * RAVEN//OS — Fixer 0.2.0 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
-import { MOD, SIMULATED, registerSettings, setting, log, warn } from './foundry/config.js';
+import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
 import { products, clearCatalogue, priceTiers } from './foundry/catalogue.js';
 import { groups, fixersFor, fixerCandidates } from './foundry/crew.js';
 import { isOurs, allOrders, visibleOrders, provision } from './foundry/store.js';
-import { reconcile, scheduleReconcile, executorOnline } from './foundry/executor.js';
+import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing } from './foundry/executor.js';
 import { registry } from './foundry/registry.js';
 import { DEFAULT_ACTIVITIES, DAY_HOURS, spendHours, fixerSourcingHours } from './core/hours.js';
 import { STATUSES } from './core/overrides.js';
@@ -20,7 +20,8 @@ Hooks.once('init', () => {
 Hooks.once('ready', async () => {
   const gmOnly = (fn) => (...a) => { if (!game.user.isGM) throw new Error('Only a GM can change this.'); return fn(...a); };
   game.modules.get(MOD).api = Object.freeze({
-    version: game.modules.get(MOD).version, simulated: SIMULATED,
+    version: game.modules.get(MOD).version,
+    live: Object.freeze({ on: () => setting('liveMode'), allowed: liveAllowed, actors: () => [...(setting('liveActors') ?? [])], setActors: gmOnly((ids) => game.settings.set(MOD, 'liveActors', [...new Set(ids ?? [])])) }),
     open: (opts) => openFixer(opts),
     orders: () => visibleOrders(),
     catalogue: Object.freeze({ products, refresh: () => { clearCatalogue(); refreshFixer(); }, setPack: gmOnly((id, on) => game.settings.set(MOD, 'catalogPacks', { ...setting('catalogPacks'), [id]: !!on })) }),
@@ -28,13 +29,15 @@ Hooks.once('ready', async () => {
     groups: Object.freeze({ current: groups, fixersFor, candidates: fixerCandidates, set: gmOnly((list) => game.settings.set(MOD, 'groups', list ?? [])) }),
     overrides: Object.freeze({ statuses: STATUSES, get: () => foundry.utils.deepClone(setting('overrides')), set: gmOnly((rules) => game.settings.set(MOD, 'overrides', rules ?? [])) }),
     hours: Object.freeze({ dayHours: DAY_HOURS, activities: DEFAULT_ACTIVITIES, spend: spendHours, fixerSourcing: fixerSourcingHours }),
-    executor: Object.freeze({ online: executorOnline, reconcile: gmOnly(() => reconcile('api')), provision: gmOnly(provision), allOrders: gmOnly(allOrders) }),
+    executor: Object.freeze({ online: executorOnline, reconcile: gmOnly(() => reconcile('api')), provision: gmOnly(provision), allOrders: gmOnly(allOrders), testing }),
   });
   priceTiers();
   if (game.user.isGM) await reconcile('ready');
   addHudButton();
   Hooks.callAll(`${MOD}.ready`, game.modules.get(MOD).api);
-  log(`${game.modules.get(MOD).version} ready${SIMULATED ? ' (settlement is a preview: nothing is moved)' : ''}.`);
+  // Waits clear by themselves (downtime awarded, combat over, GM came back): look again once a minute while anything is open.
+  if (game.user.isGM) setInterval(() => { if (hasOpenWork()) scheduleReconcile('timer'); }, 60000);
+  log(`${game.modules.get(MOD).version} ready (${setting('liveMode') ? 'live settlement ON for test-list characters' : 'settlement is a preview: nothing is moved'}).`);
 });
 
 // Records changed anywhere: redraw open windows; a GM client reconciles. No sockets needed: documents sync by themselves.
@@ -43,8 +46,10 @@ for (const h of ['createJournalEntryPage', 'updateJournalEntryPage', 'deleteJour
 Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });
 Hooks.on('userConnected', () => { refreshFixer(); scheduleReconcile('user'); });
 Hooks.on('createUser', () => scheduleReconcile('new user'));
-for (const h of ['createCombat', 'updateCombat', 'deleteCombat']) Hooks.on(h, () => refreshFixer());
-Hooks.on('updateActor', (actor, changes) => { if (changes?.system?.wealth !== undefined) refreshFixer(); });
+for (const h of ['createCombat', 'updateCombat', 'deleteCombat', 'createCombatant', 'deleteCombatant']) Hooks.on(h, () => { refreshFixer(); scheduleReconcile('combat', 1500); });
+Hooks.on('updateActor', (actor, changes) => { if (changes?.system?.wealth !== undefined) { refreshFixer(); scheduleReconcile('wealth', 1500); } });
+// Crew Tools keeps downtime in journal pages: a change there may clear an "Awaiting downtime".
+Hooks.on('updateJournalEntryPage', (page) => { if (!isOurs(page?.parent) && game.user.isGM && page?.flags?.['pneuma-crewtools']) scheduleReconcile('downtime', 2000); });
 
 // Ways in. Crew Tools' HUD when it's there; the RED character sheet menu always.
 let hudBtn = null;

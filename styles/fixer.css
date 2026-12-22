@@ -7,6 +7,7 @@
 .rfx .rfx-auth { flex: none; padding: 2px 8px; border: 1px solid var(--dim, #7d4a53); color: var(--muted, #c98d96); font: 600 11px var(--head, sans-serif); letter-spacing: .1em; text-transform: uppercase; cursor: help; }
 .rfx .rfx-auth.on { border-color: var(--green, #3fffa8); color: var(--green, #3fffa8); }
 .rfx .rfx-strip { flex: none; padding: 3px 14px; background: #1c1a05; border-bottom: 1px solid #5a5205; color: var(--yellow, #fcee0a); font-size: 11px; }
+.rfx .rfx-strip.live { background: #2a0f14; border-bottom-color: var(--red, #ff4655); color: #ff8a95; }
 .rfx select.rfx-char, .rfx select.rfx-type, .rfx input.rfx-search, .rfx .rfx-form input { height: 28px; width: auto; padding: 0 8px; border: 1px solid var(--red-dim, #7a2531); border-radius: 0; background: #120709; color: var(--text, #f5e9ea); font: 13px var(--ros-body, system-ui); }
 .rfx input.rfx-search { flex: 1; min-width: 0; }
 .rfx .rfx-shop { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(260px, 1fr); }

@@ -9,8 +9,11 @@ import { resolveOverride, filterOffers } from './overrides.js';
 import { fixerSourcingHours, retailHours, spendHours } from './hours.js';
 
 /**
- * facts: { product | null, customer: {exists, ownedByAuthor, wealth, inCombat}, fixer?: {exists, ownedByAuthor, wealth, rank, sameGroup, days, bank},
- *          overrides, reach, tiers, activities, options }
+ * facts: { product | null, customer: {exists, ownedByAuthor, wealth, inCombat, time}, fixer?: {exists, ownedByAuthor, wealth, rank, sameGroup, time},
+ *          overrides, reach, tiers, activities, options, live }
+ * time: { kind: 'ok', days, bank } | { kind: 'off' } (GM switched the downtime requirement off)
+ *     | { kind: 'no-crewtools' } | { kind: 'no-account' }
+ * A result with `wait` means "not yet": the order stays Ready and nothing moves.
  */
 export function buildPlan(order, facts) {
   const problems = [];
@@ -51,11 +54,24 @@ export function buildPlan(order, facts) {
   if (customer.wealth < finalCharge) problems.push(`The customer cannot pay ${finalCharge}eb.`);
   if (viaFixer && fixer.wealth < supplierCost) problems.push(`The Fixer cannot front the ${supplierCost}eb supplier payment.`);
 
+  // Personal inventory is the only destination so far: never deliver into a fight. The whole settlement waits.
+  if (customer.inCombat) return { ok: false, wait: 'combat', problems: ['The buyer is in combat. Nothing moves until it ends.'] };
+
   const category = categoryOf(product.price, facts.tiers);
+  // One transaction, one charge of time: the Fixer's sourcing, or the buyer's own retail order (not per item).
   const hours = viaFixer ? fixerSourcingHours(category, {}, facts.activities) : retailHours('onlineRetail', facts.activities);
-  const who = viaFixer ? fixer : customer;
-  const time = (who.days === null || who.days === undefined) ? null : spendHours({ days: who.days, bank: who.bank ?? 0 }, hours);
-  if (time && !time.ok) problems.push(`${viaFixer ? 'The Fixer' : 'The customer'} lacks the ${hours}h of downtime this takes.`);
+  const who = viaFixer ? fixer : customer, whoName = viaFixer ? 'The Fixer' : 'The buyer';
+  const t = who.time ?? { kind: 'no-crewtools' };
+  let time = { actorId: viaFixer ? order.fixerActorId : order.customerActorId, hours, charge: false, known: false, drawDays: 0, daysAfter: null, bankAfter: null };
+  if (t.kind === 'ok') {
+    const spend = spendHours({ days: t.days, bank: t.bank ?? 0 }, hours);
+    if (!spend.ok) return { ok: false, wait: 'downtime', problems: [`${whoName} needs ${hours}h of downtime and has ${t.days} day(s) and ${t.bank ?? 0}h.`] };
+    time = { ...time, charge: true, known: true, drawDays: spend.drawDays, daysAfter: spend.days, bankAfter: spend.bank };
+  } else if (t.kind === 'off') {
+    time = { ...time, hours: 0, known: true };
+  } else if (facts.live) { // unknown downtime never passes silently when things really move
+    return { ok: false, wait: 'downtime-setup', problems: [t.kind === 'no-account' ? `${whoName} has no Crew Tools downtime account yet.` : 'Crew Tools downtime is not available.'] };
+  }
   if (problems.length) return { ok: false, problems };
 
   const amount = order.line.qty * unit.size;
@@ -63,8 +79,8 @@ export function buildPlan(order, facts) {
     ok: true, problems: [],
     charge: finalCharge, supplierCost, category, unit,
     wallets: [{ actorId: order.customerActorId, delta: -finalCharge, lines: [[-finalCharge, `Fixer order ${order.id}: ${order.line.name} ×${order.line.qty}`]] }],
-    deliver: { uuid: product.uuid, name: product.name, amount, to: order.customerActorId, mode: customer.inCombat ? 'held-for-collection' : 'inventory' },
-    time: { actorId: viaFixer ? order.fixerActorId : order.customerActorId, hours, known: !!time, drawDays: time?.drawDays ?? null, daysAfter: time?.days ?? null, bankAfter: time?.bank ?? null },
+    deliver: { uuid: product.uuid, name: product.name, amount, qty: order.line.qty, unitSize: unit.size, to: order.customerActorId, mode: 'inventory' },
+    time,
   };
   if (viaFixer) plan.wallets.push({ actorId: order.fixerActorId, delta: finalCharge - supplierCost, private: true,
     lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [finalCharge, `Customer payment, order ${order.id}`]] });

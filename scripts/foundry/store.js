@@ -38,6 +38,16 @@ export async function provision() {
 }
 
 /** Write one record. Returns true if written, false if that exact record already existed (double click, second tab). */
+/** Executor only: set or clear the one "why is this waiting" note of an order. It is informational and may be rewritten. */
+export async function setWait(orderId, wait) {
+  const page = ledger()?.pages.get(eventId(orderId, 'wait', 0));
+  if (!wait) { if (page) await page.delete(); return; }
+  const evt = { v: 1, type: 'wait', orderId, rev: 0, kind: wait.kind, reason: wait.reason };
+  if (page) { const cur = page.flags?.[MOD]?.evt; if (cur?.kind !== wait.kind || cur?.reason !== wait.reason) await page.update({ [`flags.${MOD}.evt`]: evt, 'text.content': `<p>${foundry.utils.escapeHTML(wait.reason)}</p>` }); return; }
+  try { await JournalEntryPage.create({ _id: eventId(orderId, 'wait', 0), name: `wait · ${orderId}`, type: 'text', text: { content: `<p>${foundry.utils.escapeHTML(wait.reason)}</p>` }, flags: { [MOD]: { evt } } }, { parent: ledger(), keepId: true }); }
+  catch (e) { if (!isDup(e)) throw e; }
+}
+
 export async function append(type, orderId, payload = {}, rev = 0, summary = '') {
   const parent = myRecord();
   if (!parent) throw new Error('Your Fixer record has not been set up yet. It is created the next time a GM is connected.');
@@ -64,9 +74,10 @@ export function allEvents() {
       const authorUser = game.users.get(author);
       // In an outbox only its owner's own writes count; in the ledger only a GM's. Anything else reads as "edited".
       const rightful = isLedger ? !!authorUser?.isGM : author === rec.userId;
-      const untouched = st.createdTime === st.modifiedTime && page.id === eventId(evt.orderId, evt.type, evt.rev ?? 0);
+      const note = isLedger && evt.type === 'wait'; // a rewritable note: dated by its last change, never "edited"
+      const untouched = (note || st.createdTime === st.modifiedTime) && page.id === eventId(evt.orderId, evt.type, evt.rev ?? 0);
       const role = isLedger ? 'executor' : (['request', 'accept', 'decline', 'cancel'].includes(evt.type) ? 'customer' : 'fixer');
-      out.push({ ...evt, role, author: isLedger ? author : rec.userId, time: st.createdTime ?? 0, edited: !(rightful && untouched), pageId: page.id });
+      out.push({ ...evt, role, author: isLedger ? author : rec.userId, time: (note ? st.modifiedTime : st.createdTime) ?? 0, edited: !(rightful && untouched), pageId: page.id });
     }
   }
   return out;

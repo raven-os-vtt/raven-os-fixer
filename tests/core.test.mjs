@@ -7,7 +7,7 @@ import { baselineRegistry, availability, RouteRegistry, retailProvider } from '.
 import { fixerSourcingHours, spendHours, stockHours } from '../scripts/core/hours.js';
 import { foldOrder, foldAll, actionsFor, canSee, gmQueue, STATE } from '../scripts/core/orders.js';
 import { buildPlan, publicPlan } from '../scripts/core/settlement.js';
-import { eligibleFixers, shareGroup } from '../scripts/core/groups.js';
+import { eligibleFixers, normGroup, inGroup } from '../scripts/core/groups.js';
 import { stableId, eventId } from '../scripts/core/ids.js';
 
 const P = (o) => ({ uuid: 'Compendium.x.Item.' + o.name, pack: 'x', type: 'gear', hasSource: true, isSystemPack: true, ...o });
@@ -147,11 +147,11 @@ test('ACCEPTANCE two buyers: independent approvals; visibility stays with the pa
 
 /* ---------------- settlement plan ---------------- */
 const facts = (over = {}) => ({ product: rifle, customer: { exists: true, ownedByAuthor: true, wealth: 800, inCombat: false },
-  fixer: { exists: true, ownedByAuthor: true, sameGroup: true, wealth: 600, rank: 5, days: 3, bank: 0 }, overrides: [], ...over });
+  fixer: { exists: true, ownedByAuthor: true, sameGroup: true, wealth: 600, rank: 5, time: { kind: 'ok', days: 3, bank: 0 } }, overrides: [], ...over });
 test('plan: customer pays once, Fixer nets charge − supplier cost, item issued once, 5h', () => {
   const p = buildPlan(foldOrder([request(), fulfil(500)]), facts());
   assert.equal(p.ok, true); assert.deepEqual(p.wallets.map((w) => [w.actorId, w.delta]), [['RONIN', -500], ['IVARS', 0]]);
-  assert.deepEqual(p.deliver, { uuid: rifle.uuid, name: 'Assault Rifle', amount: 1, to: 'RONIN', mode: 'inventory' });
+  assert.deepEqual(p.deliver, { uuid: rifle.uuid, name: 'Assault Rifle', amount: 1, qty: 1, unitSize: 1, to: 'RONIN', mode: 'inventory' });
   assert.deepEqual([p.time.hours, p.time.drawDays, p.time.daysAfter, p.time.bankAfter], [5, 1, 2, 3]);
   const low = buildPlan(foldOrder([request(), fulfil(480)]), facts()); assert.deepEqual(low.wallets.map((w) => w.delta), [-480, -20]);
   const pub = publicPlan(p); assert.equal(pub.supplierCost, undefined); assert.equal(pub.wallets, undefined); // privacy
@@ -165,10 +165,10 @@ test('plan refuses: cannot pay, cannot front, beyond reach, wrong owner, other g
   assert.equal(buildPlan(o, facts({ fixer: { ...facts().fixer, sameGroup: false } })).ok, false);
   assert.equal(buildPlan(o, facts({ product: null })).ok, false);
   assert.equal(buildPlan(o, facts({ product: { ...rifle, price: 0 } })).ok, false);
-  assert.match(buildPlan(o, facts({ fixer: { ...facts().fixer, days: 0, bank: 1 } })).problems[0], /downtime/);
-  assert.equal(buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: true, wealth: 800, inCombat: true } })).deliver.mode, 'held-for-collection');
+  assert.equal(buildPlan(o, facts({ fixer: { ...facts().fixer, time: { kind: 'ok', days: 0, bank: 1 } } })).wait, 'downtime');
+  assert.equal(buildPlan(o, facts({ customer: { exists: true, ownedByAuthor: true, wealth: 800, inCombat: true } })).wait, 'combat');
   const r = foldOrder([ev('request', 'customer', 'ronin', { customerActorId: 'RONIN', routeId: 'retail', line: { uuid: agent.uuid, name: 'Agent', unitPrice: 100, qty: 1 }, total: 100 })]);
-  assert.equal(buildPlan(r, facts({ product: agent, fixer: undefined, customer: { exists: true, ownedByAuthor: true, wealth: 800, days: null } })).charge, 100);
+  assert.equal(buildPlan(r, facts({ product: agent, fixer: undefined, customer: { exists: true, ownedByAuthor: true, wealth: 800 } })).charge, 100);
   assert.match(buildPlan(r, facts({ product: { ...agent, price: 120 }, fixer: undefined })).problems[0], /retail/);
   const restricted = facts({ overrides: [{ scope: 'item', key: rifle.uuid, status: 'restricted' }] });
   assert.equal(buildPlan(o, restricted).needsApproval, true); assert.equal(buildPlan({ ...o, approved: true }, restricted).ok, true);
@@ -176,16 +176,67 @@ test('plan refuses: cannot pay, cannot front, beyond reach, wrong owner, other g
   assert.equal(buildPlan(amm, facts({ product: ammo, fixer: undefined })).deliver.amount, 30); // 3 boxes of 10
 });
 
+test('downtime: live never bypasses an unknown balance; retail costs 0.5h per transaction; GM can switch it off', () => {
+  const o = foldOrder([request(), fulfil(500)]);
+  const f = (time, live = true) => facts({ live, fixer: { ...facts().fixer, time } });
+  assert.equal(buildPlan(o, f({ kind: 'no-account' })).wait, 'downtime-setup');
+  assert.equal(buildPlan(o, f({ kind: 'no-crewtools' })).wait, 'downtime-setup');
+  assert.equal(buildPlan(o, f({ kind: 'no-account' }, false)).ok, true);             // a preview may proceed, marked unchecked
+  assert.equal(buildPlan(o, f({ kind: 'no-account' }, false)).time.known, false);
+  const off = buildPlan(o, f({ kind: 'off' })); assert.equal(off.ok, true); assert.equal(off.time.charge, false); assert.equal(off.time.hours, 0);
+  assert.equal(buildPlan(o, f({ kind: 'ok', days: 0, bank: 4.5 })).wait, 'downtime');  // 5h needed
+  const part = buildPlan(o, f({ kind: 'ok', days: 1, bank: 2.5 })); assert.deepEqual([part.time.drawDays, part.time.daysAfter, part.time.bankAfter], [1, 0, 5.5]);
+  const r = foldOrder([ev('request', 'customer', 'ronin', { customerActorId: 'RONIN', routeId: 'retail', line: { uuid: ammo.uuid, name: 'Rifle Ammo', unitPrice: 10, qty: 5 }, total: 50 })]);
+  const rp = buildPlan(r, facts({ live: true, product: ammo, fixer: undefined, customer: { exists: true, ownedByAuthor: true, wealth: 800, time: { kind: 'ok', days: 0, bank: 0.5 } } }));
+  assert.deepEqual([rp.time.hours, rp.time.actorId, rp.time.drawDays, rp.time.bankAfter, rp.deliver.amount], [0.5, 'RONIN', 0, 0, 50]); // five boxes, one transaction, 0.5h
+  assert.equal(buildPlan(r, facts({ live: true, product: ammo, fixer: undefined, customer: { exists: true, ownedByAuthor: true, wealth: 800, time: { kind: 'ok', days: 0, bank: 0 } } })).wait, 'downtime');
+});
+test('live settlement records: claim carries the plan; release returns to Ready; recovery and waits', () => {
+  const base = [request({ live: true }), fulfil(500)];
+  assert.equal(foldOrder(base).live, true); assert.equal(foldOrder([request(), fulfil(500)]).live, false); // old requests are never live
+  const w = foldOrder([...base, ev('wait', 'executor', 'gm', { kind: 'downtime' })]); assert.equal(w.state, STATE.READY); assert.equal(w.waiting.kind, 'downtime');
+  assert.equal(gmQueue([w]).length, 0);
+  assert.equal(gmQueue([foldOrder([...base, ev('wait', 'executor', 'gm', { kind: 'downtime-setup' })])]).length, 1); // needs a GM
+  const claim = ev('settling', 'executor', 'gm', { rev: 0, live: true, plan: { charge: 500 } });
+  const c = foldOrder([...base, ev('wait', 'executor', 'gm', { kind: 'combat' }), claim]); assert.equal(c.state, STATE.SETTLING); assert.equal(c.waiting, null); assert.equal(c.claim.plan.charge, 500);
+  const rel = foldOrder([...base, claim, ev('released', 'executor', 'gm', { attempt: 0, kind: 'downtime', reason: 'A day is reserved.' })]);
+  assert.deepEqual([rel.state, rel.attempt, rel.waiting.kind], [STATE.READY, 1, 'downtime']);
+  assert.equal(foldOrder([...base, claim, ev('released', 'executor', 'gm', { attempt: 0, kind: 'downtime' }), ev('settling', 'executor', 'gm', { rev: 0, live: true })]).state, STATE.READY); // a stale claim id cannot re-claim
+  assert.equal(foldOrder([...base, claim, ev('released', 'executor', 'gm', { attempt: 0, kind: 'downtime' }), ev('settling', 'executor', 'gm', { rev: 1, live: true })]).state, STATE.SETTLING);
+  const mid = foldOrder([...base, claim, ev('step', 'executor', 'gm', { attempt: 0, step: 'time' }), ev('step', 'executor', 'gm', { attempt: 0, step: 'wallet' })]);
+  assert.deepEqual(Object.keys(mid.steps), ['time', 'wallet']);
+  assert.equal(foldOrder([...base, claim, ev('step', 'executor', 'gm', { attempt: 0, step: 'time' }), ev('released', 'executor', 'gm', { attempt: 0, kind: 'downtime' })]).state, STATE.SETTLING); // no release once something moved
+  assert.equal(foldOrder([...base, claim, ev('resume', 'executor', 'gm', { rev: 1 })]).resumes, 1);
+  assert.equal(foldOrder([...base, claim, ev('cancel', 'customer', 'ronin')]).state, STATE.SETTLING); // too late to cancel
+});
+
 /* ---------------- groups and ids ---------------- */
-test('commerce groups keep campaigns apart; one user can have characters in two', () => {
-  const groups = [{ id: 'a', name: 'Unlucky', userIds: ['ronin', 'kieran', 'jason'], actorIds: ['RONIN', 'IVARS', 'JASON-A'] }, { id: 'b', name: 'Other', userIds: ['jason', 'alex'], actorIds: ['NEON', 'ALEX'] }];
-  const cands = [{ actorId: 'IVARS', name: 'Ivars', rank: 6, ownerUserIds: ['kieran'] }, { actorId: 'NEON', name: 'NeonMeow', rank: 2, ownerUserIds: ['jason'] }];
-  assert.deepEqual(eligibleFixers('ronin', groups, cands).map((f) => f.actorId), ['IVARS']); // Jason's other-campaign Fixer is not offered
-  assert.deepEqual(eligibleFixers('alex', groups, cands).map((f) => f.actorId), ['NEON']);
-  assert.deepEqual(eligibleFixers('kieran', groups, cands).map((f) => [f.actorId, f.fixerUserId]), [['IVARS', 'kieran']]);
-  assert.deepEqual(eligibleFixers('stranger', groups, cands), []);
-  assert.deepEqual(eligibleFixers('alex', [{ ...groups[1], fixerActorIds: ['IVARS'] }], cands).map((f) => f.actorId), ['IVARS', 'NEON']); // GM exception
-  assert.equal(shareGroup('ronin', 'kieran', groups), true); assert.equal(shareGroup('ronin', 'alex', groups), false);
+test('ACCEPTANCE one user, two characters, two campaigns: no access or Fixers leak through the shared user', () => {
+  // Jason plays NEON (a Fixer) in campaign B and JAY in campaign A. Kieran's Ivars is A's Fixer.
+  const groups = [
+    { id: 'a', name: 'Unlucky', members: [{ userId: 'ronin', actorId: 'RONIN' }, { userId: 'kieran', actorId: 'IVARS' }, { userId: 'jason', actorId: 'JAY' }] },
+    { id: 'b', name: 'CyberRats', members: [{ userId: 'jason', actorId: 'NEON' }, { userId: 'alex', actorId: 'ALEX' }] },
+  ].map(normGroup);
+  const cands = [{ actorId: 'IVARS', name: 'Ivars', rank: 6, ownerUserIds: ['kieran'] }, { actorId: 'NEON', name: 'NeonMeow', rank: 4, ownerUserIds: ['jason'] }];
+  const ids = (who) => eligibleFixers(who, groups, cands).map((f) => f.actorId);
+  assert.deepEqual(ids({ userId: 'jason', actorId: 'JAY' }), ['IVARS']);      // as JAY: campaign A's Fixer only, not his own NEON
+  assert.deepEqual(ids({ userId: 'jason', actorId: 'NEON' }), ['NEON']);      // as NEON: campaign B only, not Ivars
+  assert.deepEqual(ids({ userId: 'alex', actorId: 'ALEX' }), ['NEON']);
+  assert.deepEqual(ids({ userId: 'ronin', actorId: 'RONIN' }), ['IVARS']);    // NEON is not offered to campaign A through Jason
+  assert.deepEqual(ids({ userId: 'kieran', actorId: 'IVARS' }), ['IVARS']);
+  assert.deepEqual(ids({ userId: 'stranger', actorId: 'X' }), []);
+  assert.deepEqual(ids({ userId: 'ronin', actorId: 'RONIN-ALT' }), []);       // a character not in the crew gets nothing
+  assert.equal(inGroup(groups[0], 'jason', 'NEON'), false); assert.equal(inGroup(groups[1], 'jason', 'NEON'), true);
+});
+test('old user-only crews: a member means their assigned character; GM exceptions still work', () => {
+  const g = [normGroup({ id: 'a', name: 'A', userIds: ['ronin', 'kieran', 'jason'], fixerActorIds: [] })];
+  const cands = [{ actorId: 'IVARS', name: 'Ivars', rank: 6, ownerUserIds: ['kieran'] }, { actorId: 'NEON', name: 'NeonMeow', rank: 4, ownerUserIds: ['jason'] }];
+  const assigned = { ronin: 'RONIN', kieran: 'IVARS', jason: 'JAY' };
+  assert.deepEqual(eligibleFixers({ userId: 'ronin', actorId: 'RONIN' }, g, cands, assigned).map((f) => f.actorId), ['IVARS']); // Jason's NEON is not his assigned character here
+  assert.deepEqual(eligibleFixers({ userId: 'jason', actorId: 'NEON' }, g, cands, assigned).map((f) => f.actorId), ['NEON']);   // NEON is outside the crew: itself only
+  assert.deepEqual(eligibleFixers({ userId: 'ronin', actorId: 'RONIN' }, g, cands, {}).map((f) => f.actorId), ['IVARS', 'NEON']); // nobody assigned: any character (legacy)
+  const ex = [normGroup({ id: 'b', name: 'B', members: [{ userId: 'alex', actorId: 'ALEX' }], fixerActorIds: ['IVARS'] })];
+  assert.deepEqual(eligibleFixers({ userId: 'alex', actorId: 'ALEX' }, ex, cands).map((f) => [f.actorId, f.fixerUserId]), [['IVARS', 'kieran']]);
 });
 test('stable ids are 16 alphanumeric characters and repeatable', () => {
   const a = eventId('O1', 'settling'); assert.match(a, /^[A-Za-z0-9]{16}$/); assert.equal(a, eventId('O1', 'settling'));

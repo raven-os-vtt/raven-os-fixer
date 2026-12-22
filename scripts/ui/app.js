@@ -2,7 +2,7 @@
  * ui/app.js — the Fixer window (ApplicationV2 on the RAVEN//OS kit). It shows the real state from the
  * records and re-renders in place. One primary action per view: Request/Buy for a customer, Fulfil for a Fixer.
  */
-import { MOD, SIMULATED, setting } from '../foundry/config.js';
+import { MOD, setting, liveAllowed } from '../foundry/config.js';
 import { products, cached, TYPE_LABEL, SELLABLE, priceTiers } from '../foundry/catalogue.js';
 import { fixersFor, charactersOf, myFixers, groups } from '../foundry/crew.js';
 import { append, visibleOrders, hasRecord } from '../foundry/store.js';
@@ -10,7 +10,7 @@ import { executorOnline, gmDecide, scheduleReconcile } from '../foundry/executor
 import { availability } from '../core/routes.js';
 import { categoryOf, purchaseUnit, lineTotal, TIER_LABELS } from '../core/prices.js';
 import { fixerSourcingHours, retailHours } from '../core/hours.js';
-import { STATE, STATE_LABEL, actionsFor, gmQueue } from '../core/orders.js';
+import { STATE, STATE_LABEL, WAIT, actionsFor, gmQueue } from '../core/orders.js';
 import { registry } from '../foundry/registry.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
@@ -68,7 +68,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const todo = desk.filter((o) => o.can.fulfil), queue = isGM ? gmQueue(orders).map(view) : [];
     for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => o.can.accept).length, desk: todo.length, gm: queue.length }[t.id] || null; }
 
-    const ctx = { tab: this.tab, tabs, isGM, simulated: SIMULATED, status: this.status, busy: this.busy, online,
+    const liveHere = isGM ? setting('liveMode') : liveAllowed([actor?.id]);
+    const ctx = { tab: this.tab, tabs, isGM, simulated: !liveHere, liveNote: isGM && liveHere, status: this.status, busy: this.busy, online,
       noRecord: !isGM && !hasRecord(), actor: actor ? { id: actor.id, name: actor.name, wealth: eb(actor.system?.wealth?.value ?? 0) } : null,
       chars: chars.length > 1 ? chars.map((a) => ({ id: a.id, name: a.name, sel: a.id === actor?.id })) : null,
       mine, desk: { todo, rest: desk.filter((o) => !o.can.fulfil) }, queue, all: isGM ? orders.map(view) : [],
@@ -79,7 +80,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async #shop(user, actor) {
     const list = await products(), tiers = await priceTiers();
-    const fixers = fixersFor(user.id);
+    const fixers = fixersFor(user.id, actor?.id);
     const ctx = { fixers, overrides: setting('overrides'), options: { requireSources: setting('requireSources') } };
     const rows = [];
     for (const p of list) {
@@ -121,13 +122,16 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const acts = actionsFor(o, { userId: game.user.id, isGM });
     const can = Object.fromEntries(acts.map((a) => [a, true]));
     let label = STATE_LABEL[o.state], cls = o.state, note = o.reason ?? '';
+    if (o.state === STATE.READY && o.waiting && online) { label = WAIT[o.waiting.kind]?.label ?? 'Waiting'; cls = 'waiting'; note = `${o.waiting.reason} The order is kept and settles by itself when this clears. Nothing has moved.`; }
     if (o.state === STATE.READY && !online) { label = 'Awaiting authority'; cls = 'waiting'; note = 'Approved by everyone. Settles by itself when a GM is connected.'; }
-    if (o.state === STATE.DELIVERED && o.result?.simulated) { label = 'Delivered (preview)'; note = `Preview only: ${eb(o.result.charge)} would be charged and ${o.result.deliver?.amount} × ${o.result.deliver?.name} ${o.result.deliver?.mode === 'held-for-collection' ? 'held for collection (in combat)' : 'delivered'}. Nothing was moved.`; }
+    if (o.state === STATE.DELIVERED && o.result?.simulated) { label = 'Delivered (preview)'; note = `Preview only: ${eb(o.result.charge)} would be charged and ${o.result.deliver?.amount} × ${o.result.deliver?.name} delivered. Nothing was moved.`; }
+    if (o.state === STATE.DELIVERED && o.result && !o.result.simulated) note = `Paid ${eb(o.result.charge)}. ${o.result.deliver?.amount} × ${o.result.deliver?.name} delivered.`;
+    if (o.state === STATE.SETTLING && o.claim?.live) note = 'Being settled now.';
     if (o.state === STATE.REQUESTED && o.fixerUserId && o.fixerUserId !== game.user.id) note ||= `Waiting for ${game.actors.get(o.fixerActorId)?.name ?? 'the Fixer'}.`;
     const pend = o.pending ? { ...o.pending, was: eb(o.pending.original), now: eb(o.pending.total), delta: `${o.pending.delta >= 0 ? '+' : '−'}${eb(Math.abs(o.pending.delta))}` } : null;
     return { id: o.id, name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
       customer: game.actors.get(o.customerActorId)?.name ?? '?', fixer: o.fixerActorId ? (game.actors.get(o.fixerActorId)?.name ?? '?') : 'Retail',
-      label, cls, note, pend, can, hours: o.fixerActorId ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
+      label, cls, note, pend, can, live: o.live, hours: o.fixerActorId ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
       gmDetail: isGM && o.notes.length ? o.notes.join(' ') : null };
   }
   #hoursFor(o) { try { return fixerSourcingHours(categoryOf(o.line.unitPrice)); } catch { return null; } }
@@ -158,14 +162,14 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const row = this._rows?.find((r) => r.uuid === this.picked), actor = game.actors.get(this.actorId);
     const offer = row?.av.offers.find((o) => o.routeId === this.routeId);
     if (!row || !offer || !actor) return;
-    const fixer = offer.fixerActorId ? fixersFor(game.user.id).find((f) => f.actorId === offer.fixerActorId) : null;
+    const fixer = offer.fixerActorId ? fixersFor(game.user.id, actor.id).find((f) => f.actorId === offer.fixerActorId) : null;
     if (offer.fixerActorId && !fixer) return this.#say('That Fixer is no longer available to you.');
     const unit = purchaseUnit(row.p), total = lineTotal(offer.unitPrice, this.qty), orderId = foundry.utils.randomID(16);
     const who = fixer ? `from ${fixer.name}` : 'retail';
     this.busy = true;
     try {
       await append('request', orderId, { customerActorId: actor.id, fixerActorId: fixer?.actorId ?? null, fixerUserId: fixer?.fixerUserId ?? null, routeId: offer.routeId,
-        line: { uuid: row.p.uuid, name: row.p.name, img: row.p.img, type: row.p.type, unitPrice: offer.unitPrice, qty: this.qty, unitSize: unit.size }, total, delivery: { kind: 'inventory' } },
+        line: { uuid: row.p.uuid, name: row.p.name, img: row.p.img, type: row.p.type, unitPrice: offer.unitPrice, qty: this.qty, unitSize: unit.size }, total, delivery: { kind: 'inventory' }, live: liveAllowed([actor.id, fixer?.actorId]) },
       0, `${actor.name} requests ${row.p.name} ×${this.qty} ${who}, up to ${eb(total)} all in.`);
       this.tab = 'orders';
       this.status = fixer ? `Asked ${fixer.name} for ${row.p.name} at up to ${eb(total)}. Nothing is charged until it's delivered.` : `Ordered ${row.p.name} for ${eb(total)}. ${executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.'}`;
