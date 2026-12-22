@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 (2026-12-22)
+- Fix: the GM's "Close order" button closed the window instead of the order (its action name clashed with Foundry's own window close).
+- The Fixer desk no longer says "Waiting for <yourself>".
+
 ## 0.1.0 (2026-12-22) — P1a, preview build
 - Catalogue from the item compendiums a player may see (index only), with purchase units (ammo in tens), price categories and "needs review" for unpriced items.
 - Baseline access with nothing configured: retail through Premium (100eb); a crew Fixer by Operator rank. Supply routes are a registry of providers.

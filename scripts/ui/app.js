@@ -40,7 +40,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       view: FixerApp.#view, pick: FixerApp.#pick, qty: FixerApp.#qty, route: FixerApp.#route, request: FixerApp.#request,
       cancel: FixerApp.#customer, accept: FixerApp.#customer, decline: FixerApp.#customer,
       fulfil: FixerApp.#fulfil, reprice: FixerApp.#reprice, refuse: FixerApp.#refuse,
-      approve: FixerApp.#gm, reject: FixerApp.#gm, close: FixerApp.#gm, openItem: FixerApp.#openItem,
+      approve: FixerApp.#gm, reject: FixerApp.#gm, closeOrder: FixerApp.#gm, openItem: FixerApp.#openItem,
     },
   };
   static PARTS = { body: { template: `modules/${MOD}/templates/fixer.hbs`, scrollable: ['.rfx-list', '.rfx-orders'] } };
@@ -123,7 +123,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     let label = STATE_LABEL[o.state], cls = o.state, note = o.reason ?? '';
     if (o.state === STATE.READY && !online) { label = 'Awaiting authority'; cls = 'waiting'; note = 'Approved by everyone. Settles by itself when a GM is connected.'; }
     if (o.state === STATE.DELIVERED && o.result?.simulated) { label = 'Delivered (preview)'; note = `Preview only: ${eb(o.result.charge)} would be charged and ${o.result.deliver?.amount} × ${o.result.deliver?.name} ${o.result.deliver?.mode === 'held-for-collection' ? 'held for collection (in combat)' : 'delivered'}. Nothing was moved.`; }
-    if (o.state === STATE.REQUESTED && o.fixerUserId) note ||= `Waiting for ${game.actors.get(o.fixerActorId)?.name ?? 'the Fixer'}.`;
+    if (o.state === STATE.REQUESTED && o.fixerUserId && o.fixerUserId !== game.user.id) note ||= `Waiting for ${game.actors.get(o.fixerActorId)?.name ?? 'the Fixer'}.`;
     const pend = o.pending ? { ...o.pending, was: eb(o.pending.original), now: eb(o.pending.total), delta: `${o.pending.delta >= 0 ? '+' : '−'}${eb(Math.abs(o.pending.delta))}` } : null;
     return { id: o.id, name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
       customer: game.actors.get(o.customerActorId)?.name ?? '?', fixer: o.fixerActorId ? (game.actors.get(o.fixerActorId)?.name ?? '?') : 'Retail',
@@ -226,7 +226,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     try { await append('refuse', o.id, { reason: 'The Fixer turned the job down.' }, 0, `Turned down ${o.line.name}.`); this.#say(`Turned down ${o.line.name}.`); } catch (e) { this.#say(e.message); }
   }
   static async #gm(ev, el) {
-    const o = this.#order(el.dataset.id), type = el.dataset.action;
+    const o = this.#order(el.dataset.id), type = el.dataset.action === 'closeOrder' ? 'close' : el.dataset.action; // 'close' is ApplicationV2's own window action
     if (!o || !actionsFor(o, { userId: game.user.id, isGM: game.user.isGM }).includes(type)) return this.#say('That order has changed.');
     try { await gmDecide(o, type); this.#say({ approve: 'Approved. It carries on by itself.', reject: 'Not approved. Nothing was charged.', close: 'Closed. Nothing was moved.' }[type]); } catch (e) { this.#say(e.message); }
   }
