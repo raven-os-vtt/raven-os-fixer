@@ -318,6 +318,10 @@ test('ambiguous membership grants nothing: several crews without pairings, a del
   const given = settleGroups([{ id: 'a', name: 'A', members: [{ userId: 'jason', actorId: null, character: null }, { userId: 'kieran', actorId: null, character: 'IVARS' }] }], w);
   assert.deepEqual(given[0].members, [{ userId: 'jason', actorId: null }, { userId: 'kieran', actorId: 'IVARS' }]);
   assert.equal(inGroup(given[0], 'jason', undefined), false); assert.equal(inGroup(given[0], 'jason', null), false);
+  // "Your GM has to choose" is only said when a membership is really open, not for a spare character of a player who is settled elsewhere.
+  assert.equal(unsettled({ userId: 'jason', actorId: 'NEON' }, half), true);   // crew b is still open for Jason
+  const done = settleGroups([{ id: 'a', name: 'A', members: [{ userId: 'jason', actorId: 'JAY' }] }], w);
+  assert.equal(unsettled({ userId: 'jason', actorId: 'NEON' }, done), false);  // NEON is simply not in a crew
 });
 test('stable ids are 16 alphanumeric characters and repeatable', () => {
   const a = eventId('O1', 'settling'); assert.match(a, /^[A-Za-z0-9]{16}$/); assert.equal(a, eventId('O1', 'settling'));

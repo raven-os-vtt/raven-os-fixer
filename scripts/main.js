@@ -1,5 +1,5 @@
 /**
- * RAVEN//OS — Fixer 0.3.0 — entry point.
+ * RAVEN//OS — Fixer 0.3.1 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
@@ -46,6 +46,9 @@ for (const h of ['createJournalEntryPage', 'updateJournalEntryPage', 'deleteJour
 Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });
 Hooks.on('userConnected', () => { refreshFixer(); scheduleReconcile('user'); });
 Hooks.on('createUser', () => scheduleReconcile('new user'));
+// Crews changed, or what a membership means changed (shared registry), or HQ's own crew list changed: Fixers on offer may differ.
+Hooks.on('raven-os.crewsChanged', () => { refreshFixer(); scheduleReconcile('crews', 1000); });
+Hooks.on('updateSetting', (s) => { if (s?.key === 'raven-crew-hq.crews') { refreshFixer(); scheduleReconcile('crews', 1000); } });
 for (const h of ['createCombat', 'updateCombat', 'deleteCombat', 'createCombatant', 'deleteCombatant']) Hooks.on(h, () => { refreshFixer(); scheduleReconcile('combat', 1500); });
 Hooks.on('updateActor', (actor, changes) => { if (changes?.system?.wealth !== undefined) { refreshFixer(); scheduleReconcile('wealth', 1500); } });
 // Crew Tools keeps downtime in journal pages: a change there may clear an "Awaiting downtime".

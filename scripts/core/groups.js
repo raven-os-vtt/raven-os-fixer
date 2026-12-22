@@ -39,8 +39,8 @@ export function settleGroups(groups = [], ctx) {
 /** Is this user, playing exactly this character, in this (settled) group? */
 export const inGroup = (group, userId, actorId) => !!actorId && group.members.some((m) => m.userId === userId && m.actorId === actorId);
 export const groupsOf = (who, groups = []) => groups.filter((g) => inGroup(g, who.userId, who.actorId));
-/** Listed in a group as a user, but none of their memberships means this character (the GM has to choose). */
-export const unsettled = (who, groups = []) => !groupsOf(who, groups).length && groups.some((g) => g.userIds.includes(who.userId));
+/** This character is in no group, and one of its player's memberships means nobody yet (the GM still has to choose a character). */
+export const unsettled = (who, groups = []) => !groupsOf(who, groups).length && groups.some((g) => g.members.some((m) => m.userId === who.userId && !m.actorId));
 
 /**
  * customer: { userId, actorId } — the character that is buying, not just the user.

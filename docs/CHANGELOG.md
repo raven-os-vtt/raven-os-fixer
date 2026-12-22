@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.1 (2026-12-22)
+- The shop refreshes when crews change or a membership's meaning changes. The "your GM hasn't chosen your character" note only shows when a membership is really open.
+
 ## 0.3.0 (2026-12-22) — P1b, second round
 - Awaiting funds: an order whose customer cannot pay yet, or whose Fixer cannot front the supplier payment yet, waits ("Awaiting customer funds" / "Awaiting Fixer funds") and settles by itself when the money is there. No GM needed. The shortfall is shown only to the player whose wallet it is (and the GM). Either side can still back out while it waits. This applies to previews too.
 - A settlement that runs out of funds, or whose buyer enters combat, after an irreversible step is parked with its progress ("Part-settled") and carries on by itself; a GM can stop and close it, and the record names what was already done.
