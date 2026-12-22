@@ -37,7 +37,9 @@
     if (e.type === 'step' && e.step === 'wallet' && e.orderId === seen[5]) setTimeout(async () => {
       const x = await import(`/modules/${MOD}/scripts/foundry/executor.js`);
       await x.gmReview(e.orderId, x.assessOrder(e.orderId).sig); await wait(500);
-      T.failAfterRefund = 'wallet'; await x.gmResolve(e.orderId, 'refund', { sig: x.assessOrder(e.orderId).sig });
+      // Stop after the money, and from then on before anything more: this browser must not finish the refund itself.
+      let at = 'wallet'; Object.defineProperty(T, 'failAfterRefund', { configurable: true, get: () => at, set: () => { at = 'gate'; } });
+      await x.gmResolve(e.orderId, 'refund', { sig: x.assessOrder(e.orderId).sig });
     }, 1500);
   });
   localStorage.setItem('zzr', JSON.stringify({ buyer: buyer.id, broke: broke.id, lent: lent.id, crew, before, started: Date.now() }));
