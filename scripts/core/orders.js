@@ -5,7 +5,19 @@
  *   customer:  request · accept · decline · cancel
  *   fixer:     revise · fulfil · refuse
  *   executor:  settling · step · pause · resume · released · settled · hold · wait   (GM ledger, written automatically)
- *   GM:        approve · reject · close   (GM ledger, written only by an explicit GM click)
+ *              rstep · refunded · reconcile   (recovery: compensation steps, its receipt, "this needs a GM")
+ *   GM:        approve · reject · close · review · decide · ack   (GM ledger, written only by an explicit GM click)
+ *
+ * Recovery (0.4.0). A live settlement that has started can be taken out of automatic processing by a GM:
+ *   review   -> "Paused for review": nothing continues by itself, players cannot cancel, it stays in the GM queue.
+ *   decide   -> the GM's chosen path, written BEFORE anything is done about it:
+ *               resume  back to Settling, carried on at once from the first step that is not done;
+ *               refund  "Refunding": the executor reverses what was confirmed, then writes `refunded`;
+ *               manual  "Manually resolved": closed on purpose with its consequences kept, with the GM's explanation.
+ *   reconcile-> "Awaiting reconciliation": the executor could not finish safely (uncertain outcome, a refund that
+ *               cannot be paid). Stays in the GM queue until a GM decides again.
+ * Once a refund has been chosen, an ordinary resume is no longer accepted. Step records that arrive after a
+ * pause are still counted: they are evidence of what really happened.
  * "Awaiting authority" is not a stored state: it is a Ready order while no executor is connected, and it
  * settles by itself when one connects. "Awaiting GM approval" IS a stored state and stays until a GM decides.
  * The Foundry adapter supplies, for each event: author (server-stamped user id), time (server-stamped),
@@ -15,15 +27,20 @@
 export const STATE = Object.freeze({
   REQUESTED: 'requested', REVISED: 'revised', READY: 'ready', SETTLING: 'settling', DELIVERED: 'delivered',
   APPROVAL: 'approval', DECLINED: 'declined', CANCELLED: 'cancelled', ATTENTION: 'attention',
+  REVIEW: 'review', RECONCILE: 'reconcile', REFUNDING: 'refunding', REFUNDED: 'refunded', RESOLVED: 'resolved',
 });
 export const STATE_LABEL = Object.freeze({
-  requested: 'Requested', revised: 'Revised offer pending', ready: 'Ready', settling: 'Settling', delivered: 'Delivered',
-  approval: 'Awaiting GM approval', declined: 'Declined', cancelled: 'Cancelled', attention: 'Needs attention',
+  requested: 'Requested', revised: 'Revised offer pending', ready: 'Ready', settling: 'Settling', delivered: 'Fulfilled',
+  approval: 'Awaiting GM approval', declined: 'Declined', cancelled: 'Cancelled before commitment', attention: 'Needs attention',
+  review: 'Paused for review', reconcile: 'Awaiting reconciliation', refunding: 'Refunding', refunded: 'Refunded', resolved: 'Manually resolved',
 });
+/** States in which a GM chooses how a started settlement ends. */
+export const RECOVERY = new Set([STATE.REVIEW, STATE.RECONCILE]);
+export const CHOICES = Object.freeze(['resume', 'refund', 'manual']);
 const OPEN = new Set([STATE.REQUESTED, STATE.REVISED, STATE.READY, STATE.APPROVAL]);
 const CUSTOMER = new Set(['request', 'accept', 'decline', 'cancel']);
 const FIXER = new Set(['revise', 'fulfil', 'refuse']);
-const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'step', 'resume', 'pause']);
+const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'step', 'resume', 'pause', 'review', 'decide', 'rstep', 'refunded', 'reconcile', 'ack']);
 /**
  * Why an order is not settling yet. `gm: true` kinds need a GM to change something; the others clear by themselves.
  * A wait may carry `private: { actorId, text }`: detail for that character's player only (a shortfall, never shown to the other side).
@@ -58,6 +75,7 @@ export function foldOrder(events) {
     originalTotal: req.total, authorizedTotal: req.total, authorizedRev: 0, lastRev: 0,
     pending: null, charge: null, state: STATE.REQUESTED, reason: null, result: null, notes, updated: req.time,
     approved: false, held: null, live: req.live === true, waiting: null, attempt: 0, steps: {}, resumes: 0, claim: null, paused: null, releasedKind: null,
+    reviews: 0, decisions: 0, review: null, path: null, compensating: false, rsteps: {}, refund: null, reconcile: null, resolution: null, legacyCommitted: null, acked: false,
   };
   const attention = (why) => { o.state = STATE.ATTENTION; o.reason = why; };
   if (req.edited) attention('The request was changed after it was sent.');
@@ -66,7 +84,9 @@ export function foldOrder(events) {
 
   for (const e of sorted) {
     if (e === req) continue;
-    if (o.state === STATE.ATTENTION) { // only an explicit GM decision moves an order out of the exception queue
+    // Only an explicit GM decision moves an order out of the exception queue. A live settlement that was isolated
+    // may still be resolved (decide), and late step records still count as evidence.
+    if (o.state === STATE.ATTENTION && !(o.claim?.live && (e.type === 'decide' || e.type === 'step'))) {
       if (e.type === 'close' && e.role === 'executor' && !e.edited) { o.state = STATE.CANCELLED; o.reason = e.reason || 'Closed by the GM.'; o.charge = null; o.updated = e.time; }
       continue;
     }
@@ -122,8 +142,9 @@ export function foldOrder(events) {
         break;
       case 'close':
         if (OPEN.has(o.state)) { o.state = STATE.CANCELLED; o.reason = e.reason || 'Closed by the GM.'; o.charge = null; }
-        else if (o.state === STATE.SETTLING && o.paused) { // a GM ends a settlement that is parked part-way: what was done stays done, and says so
+        else if (o.state === STATE.SETTLING && o.paused) { // 0.3.x only: a GM ended a parked settlement for good. Kept readable; never reopened.
           const done = stepsDone(o);
+          o.legacyCommitted = done;
           o.state = STATE.CANCELLED; o.reason = `${e.reason || 'Closed by the GM while it was waiting.'} Already done and not undone: ${done.length ? done.join(', ') : 'nothing'}.`; o.paused = null;
         }
         break;
@@ -133,8 +154,36 @@ export function foldOrder(events) {
       case 'settling': // the claim. Its payload is the plan that will be carried out, so a recovery never recomputes it.
         if (o.state === STATE.READY && (e.rev ?? 0) === o.attempt) { o.state = STATE.SETTLING; o.claimedBy = e.author; o.claimedAt = e.time; o.waiting = null; o.steps = {}; o.claim = { live: e.live === true, plan: e.plan ?? null }; }
         break;
-      case 'step':
-        if (o.state === STATE.SETTLING && e.attempt === o.attempt) o.steps[e.step] = true;
+      case 'step': // also counted while paused or isolated: a step that finished a moment after the GM's click still happened
+        if ((o.state === STATE.SETTLING || RECOVERY.has(o.state) || o.state === STATE.ATTENTION) && e.attempt === o.attempt) o.steps[e.step] = true;
+        break;
+      case 'review': // GM: take a started live settlement out of automatic processing
+        if (o.state === STATE.SETTLING && o.claim?.live && (e.rev ?? 0) === o.reviews) {
+          o.state = STATE.REVIEW; o.reviews += 1; o.review = { by: e.author, at: e.time, was: o.paused }; o.paused = null; o.reason = null;
+        } else notes.push('Ignored a pause for review that no longer applied.');
+        break;
+      case 'decide': { // GM: the chosen way out, recorded before anything is done about it
+        const open = RECOVERY.has(o.state) || (o.state === STATE.ATTENTION && o.claim?.live);
+        if (!open || (e.rev ?? 0) !== o.decisions || !CHOICES.includes(e.choice)) { notes.push('Ignored a GM decision that no longer applied.'); break; }
+        if (e.choice === 'resume' && o.compensating) { notes.push('Ignored a resume after a refund had begun.'); break; }
+        if (e.choice === 'manual' && !String(e.note ?? '').trim()) { notes.push('Ignored a manual resolution without an explanation.'); break; }
+        o.decisions += 1; o.path = e.choice; o.reconcile = null; o.reason = null; o.decidedBy = e.author;
+        if (e.choice === 'resume') { o.state = STATE.SETTLING; o.paused = null; o.claimedAt = 0; o.result = null; } // due at once
+        else if (e.choice === 'refund') { o.state = STATE.REFUNDING; o.compensating = true; }
+        else { o.state = STATE.RESOLVED; o.resolution = { note: String(e.note).trim(), by: e.author, at: e.time, kept: e.kept ?? [], outstanding: e.outstanding ?? [], uncertain: e.uncertain ?? [] }; }
+        break;
+      }
+      case 'rstep': // executor: one compensation step done
+        if (o.compensating) o.rsteps[e.step] = true;
+        break;
+      case 'refunded': // executor: the refund's receipt
+        if (o.state === STATE.REFUNDING) { o.state = STATE.REFUNDED; o.refund = { adjust: e.adjust ?? [], at: e.time }; }
+        break;
+      case 'reconcile': // executor: cannot finish safely; a GM has to decide
+        if (o.state === STATE.REFUNDING || (o.state === STATE.SETTLING && o.claim?.live)) { o.state = STATE.RECONCILE; o.reconcile = { reason: e.reason || 'Needs a GM.', from: e.from ?? null }; o.paused = null; }
+        break;
+      case 'ack': // GM: an old cancelled order with resources committed has been looked at
+        if (o.legacyCommitted) o.acked = true;
         break;
       case 'pause': // part-way through and something is missing (funds, a fight): parked, progress kept, carries on by itself
         if (o.state === STATE.SETTLING && e.attempt === o.attempt) o.paused = waitOf(e);
@@ -148,7 +197,9 @@ export function foldOrder(events) {
       case 'settled':
         if (o.state !== STATE.SETTLING) break;
         o.result = e.result ?? null;
-        if (e.ok) o.state = STATE.DELIVERED; else attention((e.result?.problems ?? []).join(' ') || 'Settlement was refused.');
+        if (e.ok) o.state = STATE.DELIVERED;
+        else if (o.claim?.live && Object.keys(o.steps).length) { o.state = STATE.RECONCILE; o.reconcile = { reason: (e.result?.problems ?? []).join(' ') || 'Settlement stopped part-way.', from: 'settle' }; o.paused = null; }
+        else attention((e.result?.problems ?? []).join(' ') || 'Settlement was refused.');
         break;
     }
   }
@@ -173,11 +224,20 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
   if (fixer && order.state === STATE.APPROVAL && order.held?.state === STATE.REQUESTED) a.push('fulfil', 'refuse');
   if (fixer && order.state === STATE.READY && order.waiting) a.push('refuse'); // nothing is committed while it waits: the Fixer may still withdraw
   if (isGM && order.state === STATE.APPROVAL) a.push('approve', 'reject');
-  if (isGM && (order.state === STATE.ATTENTION || (order.state === STATE.READY && order.waiting && WAIT[order.waiting.kind]?.gm) || (order.state === STATE.SETTLING && order.paused))) a.push('close');
+  if (isGM && (order.state === STATE.ATTENTION || (order.state === STATE.READY && order.waiting && WAIT[order.waiting.kind]?.gm))) a.push('close');
+  // Recovery: a started live settlement is never closed outright. It is paused for review, then resolved.
+  if (isGM && order.state === STATE.SETTLING && order.claim?.live) a.push('review');
+  if (isGM && (RECOVERY.has(order.state) || (order.state === STATE.ATTENTION && order.claim?.live))) a.push('resolve');
+  if (isGM && order.state === STATE.CANCELLED && order.legacyCommitted?.length && !order.acked) a.push('ack');
   return a;
 }
 /** The GM exception queue: explicit approvals, anything isolated for review, and settlements that never finished. */
 export function gmQueue(orders, { now = Date.now(), stuckMs = 60000 } = {}) {
-  return orders.filter((o) => o.state === STATE.APPROVAL || o.state === STATE.ATTENTION || (o.state === STATE.READY && o.waiting && WAIT[o.waiting.kind]?.gm) || (o.state === STATE.SETTLING && !o.paused && now - (o.claimedAt ?? 0) > stuckMs));
+  return orders.filter((o) => o.state === STATE.APPROVAL || o.state === STATE.ATTENTION || RECOVERY.has(o.state)
+    || (o.state === STATE.READY && o.waiting && WAIT[o.waiting.kind]?.gm)
+    || (o.state === STATE.SETTLING && !o.paused && now - (o.claimedAt ?? 0) > stuckMs)
+    || (o.state === STATE.REFUNDING && now - (o.updated ?? 0) > stuckMs));
 }
+/** Orders a 0.3.x GM closed for good after something had been spent. Listed for a look by hand; never reopened or refunded automatically. */
+export const legacyCommitted = (orders) => orders.filter((o) => o.state === STATE.CANCELLED && o.legacyCommitted?.length && !o.acked);
 export const canSee = (order, userId, isGM) => isGM || order.customerUserId === userId || order.fixerUserId === userId;

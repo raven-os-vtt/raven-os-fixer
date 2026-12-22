@@ -6,7 +6,8 @@
  */
 import { MOD, setting } from './config.js';
 const api = () => (game.modules.get('pneuma-crewtools')?.active ? game.modules.get('pneuma-crewtools').api?.downtime : null);
-export const hoursOf = (actor) => ({ bank: Number(actor?.flags?.[MOD]?.hours?.bank) || 0, tx: { ...(actor?.flags?.[MOD]?.hours?.tx ?? {}) } });
+/** bank: hours left from days already drawn · tx: hours charged per order · rtx: hours given back per order (a refund, once). */
+export const hoursOf = (actor) => ({ bank: Number(actor?.flags?.[MOD]?.hours?.bank) || 0, tx: { ...(actor?.flags?.[MOD]?.hours?.tx ?? {}) }, rtx: { ...(actor?.flags?.[MOD]?.hours?.rtx ?? {}) } });
 const events = (actorId) => { try { return api()?.getState?.(actorId)?.events?.filter((e) => e.actorId === actorId) ?? []; } catch { return []; } };
 
 /** { kind: 'ok', days, bank } | { kind: 'off' } | { kind: 'no-crewtools' } | { kind: 'no-account' } */

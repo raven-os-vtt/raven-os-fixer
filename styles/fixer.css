@@ -28,6 +28,8 @@
 .rfx .rfx-chip.ok, .rfx .rfx-chip.delivered { border-color: #1c6b4a; color: var(--green, #3fffa8); }
 .rfx .rfx-chip.fixer, .rfx .rfx-chip.requested, .rfx .rfx-chip.ready, .rfx .rfx-chip.settling { border-color: var(--cyan-dim, #145a63); color: var(--cyan, #5ef6ff); }
 .rfx .rfx-chip.review, .rfx .rfx-chip.revised, .rfx .rfx-chip.approval, .rfx .rfx-chip.waiting { border-color: #5a5205; color: var(--yellow, #fcee0a); }
+.rfx .rfx-chip.refunded { border-color: var(--amber-dim, #6b4413); color: var(--amber, #ffa940); }
+.rfx .rfx-chip.resolved { border-color: #4a3470; color: var(--purple, #c79bff); }
 .rfx .rfx-chip.attention { border-color: var(--red, #ff4655); color: #ff8a95; }
 .rfx .rfx-right { min-height: 0; overflow-y: auto; padding: 4px 14px 12px; }
 .rfx .rfx-right a, .rfx .rfx-order a { color: var(--cyan, #5ef6ff); cursor: pointer; }
@@ -54,3 +56,19 @@
 /* Crew HUD button sits outside our window, so it repeats the token values. */
 #pneuma-crewtools-calendar .rfx-hudbtn { width: auto; height: 26px; padding: 0 10px; line-height: 1; border: 1px solid #7a2531; border-radius: 0; background: #0b0608; color: #fcee0a; font: 700 12px Rajdhani, 'Arial Narrow', sans-serif; letter-spacing: .14em; cursor: pointer; }
 #pneuma-crewtools-calendar .rfx-hudbtn:hover { border-color: #ff4655; }
+
+/* ---- recovery panel (GM queue, 0.4.0) ---- */
+.rfx .rfx-panel { margin: 8px 0 2px 24px; padding: 8px 10px; border: 1px solid var(--cyan-dim, #145a63); background: #08090b; }
+.rfx .rfx-panel .ros-hd { margin: 0 0 6px; font-size: 13px; }
+.rfx .rfx-panel .ros-banner { margin: 0 0 6px; }
+.rfx .rfx-facts > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; padding: 3px 0; border-bottom: 1px solid #1f1114; font-size: 12px; }
+.rfx .rfx-facts b { color: var(--muted, #c98d96); font-weight: 600; }
+.rfx .rfx-facts span { color: var(--text, #f5e9ea); } .rfx .rfx-facts i { font-style: normal; color: var(--soft, #e8c9cd); }
+.rfx .rfx-facts .bad b, .rfx .rfx-facts .bad span { color: var(--yellow, #fcee0a); }
+.rfx .rfx-panel .ros-note { margin: 6px 0; }
+.rfx .rfx-panel .rfx-acts { margin-left: 0; }
+.rfx .rfx-choice { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: 10px; margin-top: 6px; font-size: 12px; color: var(--soft, #e8c9cd); }
+.rfx .rfx-choice .ros-btn { width: 100%; justify-content: center; }
+.rfx .rfx-choice .ros-btn:disabled { opacity: .35; }
+.rfx .rfx-why { display: block; margin: 4px 0; font-size: 12px; color: var(--soft, #e8c9cd); }
+.rfx .rfx-why textarea { display: block; width: 100%; margin-top: 4px; min-height: 44px; background: #0b0608; border: 1px solid var(--red-dim, #7a2531); color: var(--text, #f5e9ea); font: 13px/1.35 Inter, system-ui, sans-serif; border-radius: 0; resize: vertical; }

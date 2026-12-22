@@ -1,12 +1,12 @@
 /**
- * RAVEN//OS — Fixer 0.3.3 — entry point.
+ * RAVEN//OS — Fixer 0.4.0 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
 import { products, clearCatalogue, priceTiers } from './foundry/catalogue.js';
 import { groups, fixersFor, fixerCandidates } from './foundry/crew.js';
 import { isOurs, allOrders, visibleOrders, provision } from './foundry/store.js';
-import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing } from './foundry/executor.js';
+import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmAck } from './foundry/executor.js';
 import { registry } from './foundry/registry.js';
 import { DEFAULT_ACTIVITIES, DAY_HOURS, spendHours, fixerSourcingHours } from './core/hours.js';
 import { STATUSES } from './core/overrides.js';
@@ -29,7 +29,8 @@ Hooks.once('ready', async () => {
     groups: Object.freeze({ current: groups, fixersFor, candidates: fixerCandidates, set: gmOnly((list) => game.settings.set(MOD, 'groups', list ?? [])) }),
     overrides: Object.freeze({ statuses: STATUSES, get: () => foundry.utils.deepClone(setting('overrides')), set: gmOnly((rules) => game.settings.set(MOD, 'overrides', rules ?? [])) }),
     hours: Object.freeze({ dayHours: DAY_HOURS, activities: DEFAULT_ACTIVITIES, spend: spendHours, fixerSourcing: fixerSourcingHours }),
-    executor: Object.freeze({ online: executorOnline, reconcile: gmOnly(() => reconcile('api')), provision: gmOnly(provision), allOrders: gmOnly(allOrders), testing }),
+    executor: Object.freeze({ online: executorOnline, reconcile: gmOnly(() => reconcile('api')), provision: gmOnly(provision), allOrders: gmOnly(allOrders), testing,
+      assess: gmOnly(assessOrder), review: gmOnly(gmReview), resolve: gmOnly(gmResolve), ack: gmOnly(gmAck) }),
   });
   priceTiers();
   if (game.user.isGM) await reconcile('ready');

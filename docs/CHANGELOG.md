@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 (2026-12-22) — settlement recovery
+- "Stop and close" is gone. A GM can **Pause for review** a live settlement that has started: nothing is undone, it stops continuing by itself, players cannot cancel it, and it stays in the GM queue (across reloads and restarts) until a GM resolves it. Ordinary automatic waits work as before.
+- Three ways out, all in the GM queue: **Resume** (carries on from the first step that is not done; never repeats one), **Refund** (shows the exact changes first; reverses only what each character's own record confirms: the wallet changes of this order and the hours it spent; never takes an item back; never creates debt) and **Resolve manually** (closes the order on purpose and keeps what happened; needs an explanation, which is kept with the order and shown to the players).
+- The panel shows done, outstanding and uncertain steps, the characters, and the eurobucks, downtime and merchandise committed, read from the characters themselves. If the order changes while the panel is open, the GM is shown the new state and asked again.
+- A refund the Fixer or customer cannot cover, a delivery that may be partial, or a record that disagrees with the characters puts the order in **Awaiting reconciliation** for a GM. A live settlement that stops part-way now lands there too.
+- Refunded downtime goes back as hours in Fixer's own hours bank (one mark per order, given back once). A Crew Tools day is never restored as well.
+- New states and labels: Fulfilled, Refunded, Paused for review, Awaiting reconciliation, Manually resolved, Cancelled before commitment.
+- Orders an older version closed for good after something was spent are listed in the GM tab for a look by hand ("Mark as reviewed"). They are never reopened or refunded.
+- A partly delivered order (some items found, not all) is never topped up blind.
+
 ## 0.3.3 (2026-12-22)
 - A settlement taken over after an interruption works out how many downtime days to draw from the hours bank as it is then, so it no longer draws a day it does not need.
 - Wording: "Waiting for the Fixer to have the downtime." Adds the restart test (`docs/RESTART_TEST.md`, `docs/restart-test/`).

@@ -26,7 +26,8 @@
  * and the later one waits.
  */
 import { MOD, setting, liveAllowed, log, warn } from './config.js';
-import { STATE } from '../core/orders.js';
+import { STATE, RECOVERY } from '../core/orders.js';
+import { assess, refundPlan, signature, STEP_NAME } from '../core/recovery.js';
 import { buildPlan, publicPlan, fundsShort } from '../core/settlement.js';
 import { resolveOverride } from '../core/overrides.js';
 import { DAY_HOURS } from '../core/hours.js';
@@ -37,7 +38,7 @@ import { groups, fixerCandidates, operatorRank } from './crew.js';
 import { downtimeStatus, hoursOf, findSpend, spendDays } from './downtime.js';
 
 /** Test hooks (GM console only): stop dead after a step, as if the client had died; shorten the takeover delay. */
-export const testing = { failAfter: null, stuckMs: 30000, noBackoff: false, beforeWallet: null, beforeItem: null };
+export const testing = { failAfter: null, stuckMs: 30000, noBackoff: false, beforeWallet: null, beforeItem: null, failAfterRefund: null };
 class Interrupted extends Error { constructor(msg, died = false) { super(msg); this.died = died; } }
 const now = serverNow; // records carry the server's time stamps
 const STEP = { time: 1, wallet: 2, item: 3 };
@@ -83,7 +84,7 @@ async function stepTime(order, plan) {
   const spent = draw > 0 ? await spendDays(actor, draw, order.id, `${order.line.name} ×${order.line.qty}`) : already;
   const bank = Math.round((h.bank + spent * DAY_HOURS - t.hours) * 100) / 100;
   if (bank < 0) throw new Error(`The hours do not add up (bank ${h.bank}h, drew ${spent} day(s), needs ${t.hours}h).`);
-  await actor.update({ [`flags.${MOD}.hours`]: { bank, tx: { ...h.tx, [order.id]: t.hours } } }, { render: false });
+  await actor.update({ [`flags.${MOD}.hours.bank`]: bank, [`flags.${MOD}.hours.tx.${order.id}`]: t.hours }, { render: false }); // one write: the bank and this order's mark
 }
 
 function walletUpdate(actor, w, orderId) {
@@ -126,6 +127,8 @@ async function stepItem(order, plan) {
   const stackable = doc.system?.amount !== undefined;
   const want = stackable ? 1 : plan.deliver.amount;
   if (have >= want) return;
+  // Some, but not all, of the items are there: never top a delivery up blind. A GM reconciles it.
+  if (have > 0) throw new Error(`Only ${have} of ${want} items carry this order's mark. Delivery may be partial.`);
   const data = doc.toObject(); delete data._id;
   data.flags = { ...(data.flags ?? {}), [MOD]: { order: order.id } };
   if (stackable) data.system.amount = plan.deliver.amount;
@@ -138,6 +141,7 @@ function stillMine(orderId, myResume) {
   const newest = Math.max(0, ...allEvents().filter((e) => e.orderId === orderId && e.type === 'resume').map((e) => e.rev ?? 0));
   if (newest !== myResume) throw new Interrupted('another executor took over');
   if (!tillMine()) throw new Interrupted('the till was taken over');
+  if (!stillSettling(orderId)) throw new Interrupted('no longer settling (paused for review)'); // a GM's pause stops it between steps
 }
 /** A cancel or refusal that reached the server before our claim wins: look again after claiming, before anything moves. */
 const stillSettling = (orderId) => allOrders().find((o) => o.id === orderId)?.state === STATE.SETTLING;
@@ -242,6 +246,13 @@ async function step(order) {
       if (!plan.ok) { await append('settled', order.id, { ok: false, simulated: false, result: { ok: false, simulated: false, problems: plan.problems } }, 0, `Settlement refused: ${plan.problems.join(' ')}`); return; }
       await runLive({ ...cur, steps: {} }, plan, attempt, 0);
     });
+  } else if (order.state === STATE.REFUNDING) {
+    // The GM chose a refund. Carried out under the till, step by step; each step leaves its own mark, so an
+    // interrupted refund is finished by the next pass (any GM client) and nothing is given back twice.
+    await withTill(order, async () => {
+      const cur = allOrders().find((o) => o.id === order.id);
+      if (cur?.state === STATE.REFUNDING) await runRefund(cur);
+    });
   } else if (order.state === STATE.SETTLING) {
     const stuck = now() - (order.claimedAt ?? 0) > testing.stuckMs;
     if (!order.claim?.live) { if (stuck) await previewFinish(order); return; } // a preview has no side effects: just complete it
@@ -301,13 +312,133 @@ export function scheduleReconcile(reason, delay = 250) {
   clearTimeout(timer); timer = setTimeout(() => reconcile(reason), delay);
 }
 /** Anything still open that a later pass could move along? (Avoids work when the world is idle.) */
-export const hasOpenWork = () => allOrders().some((o) => o.state === STATE.READY || o.state === STATE.SETTLING);
+export const hasOpenWork = () => allOrders().some((o) => o.state === STATE.READY || o.state === STATE.SETTLING || o.state === STATE.REFUNDING);
 
-/** Explicit GM decisions (the exception queue). */
+/* ---------------- recovery: what really happened, and the GM's three ways out ---------------- */
+
+/** Read the proof each step left on the characters themselves (core/recovery.js says what it means). */
+export function proofsOf(order) {
+  const plan = order.claim?.plan ?? null, A = (id) => (id ? game.actors.get(id) : null);
+  const t = plan?.time ?? {}, ta = A(t.actorId), h = ta ? hoursOf(ta) : null;
+  const time = { applies: !!t.charge, actorId: t.actorId ?? null, exists: !!ta,
+    charged: h && h.tx[order.id] !== undefined ? h.tx[order.id] : null, spendDays: ta ? (findSpend(ta.id, order.id)?.days ?? null) : null,
+    refunded: h && h.rtx[order.id] !== undefined ? h.rtx[order.id] : null };
+  const wallets = (plan?.wallets ?? []).map((w) => { const a = A(w.actorId), f = a?.flags?.[MOD];
+    return { actorId: w.actorId, exists: !!a, paid: f?.paid?.[order.id] ?? null, refunded: f?.refunded?.[order.id] ?? null, wealth: Number(a?.system?.wealth?.value) || 0 }; });
+  const buyer = A(plan?.deliver?.to ?? order.customerActorId);
+  const got = buyer ? buyer.items.filter((i) => i.flags?.[MOD]?.order === order.id) : [];
+  const amount = plan?.deliver?.amount ?? order.line.qty * (order.line.unitSize ?? 1);
+  const stack = got.length ? got[0].system?.amount !== undefined : null; // a stack is one item, however many it holds
+  const item = { actorId: buyer?.id ?? null, exists: !!buyer, want: got.length ? (stack ? 1 : amount) : 1, have: got.length, name: plan?.deliver?.name ?? order.line.name, amount };
+  return { time, wallets, item };
+}
+/** Everything a GM is shown about one order, with the fingerprint that must still match when they confirm. */
+export function assessOrder(orderId) {
+  const order = allOrders().find((o) => o.id === orderId);
+  if (!order) return null;
+  const proofs = proofsOf(order), a = assess(order, proofs);
+  return { order, proofs, a, refund: refundPlan(order, a, proofs), sig: signature(order, a) };
+}
+export class Stale extends Error {}
+const actorName = (id) => game.actors.get(id)?.name ?? 'A character that no longer exists';
+/** Plain lines for the audit record: what is committed, what is outstanding, what is uncertain. */
+export function breakdown(v) {
+  const c = v.a.committed, kept = [], outstanding = [], uncertain = [];
+  for (const e of c.eb) if (e.delta !== 0) kept.push(`${actorName(e.actorId)} ${e.delta < 0 ? `paid ${eb(-e.delta)}` : `received ${eb(e.delta)} net`}${e.refunded !== null ? ' (already given back)' : ''}`);
+  if (c.hours) kept.push(`${actorName(c.hours.actorId)} spent ${c.hours.hours}h of downtime${c.hours.refunded !== null ? ' (already given back)' : ''}`);
+  if (c.items?.delivered) kept.push(`${c.items.amount} × ${c.items.name} delivered to ${actorName(c.items.actorId)}`);
+  for (const s of v.a.outstanding) outstanding.push(`${STEP_NAME[s]}: ${v.a.steps[s].text}`);
+  for (const s of v.a.uncertain) uncertain.push(`${STEP_NAME[s]}: ${v.a.steps[s].text}`);
+  return { kept, outstanding, uncertain };
+}
+const fresh = (orderId, sig) => {
+  if (!game.user.isGM) throw new Error('Only a GM can do that.');
+  const v = assessOrder(orderId);
+  if (!v) throw new Stale('That order no longer exists.');
+  if (sig !== undefined && v.sig !== sig) throw new Stale('This order changed while you were looking at it. Check it again.');
+  return v;
+};
+
+/** GM: take a started live settlement out of automatic processing. Nothing is undone and nothing more moves. */
+export async function gmReview(orderId, sig) {
+  const v = fresh(orderId, sig), o = v.order;
+  if (o.state !== STATE.SETTLING || !o.claim?.live) throw new Stale('That order is no longer being settled.');
+  const b = breakdown(v);
+  const won = await append('review', o.id, { by: game.user.id, kept: b.kept, outstanding: b.outstanding, uncertain: b.uncertain }, o.reviews,
+    `Paused for review by ${game.user.name}. Committed so far: ${b.kept.join('; ') || 'nothing'}. Outstanding: ${b.outstanding.join('; ') || 'nothing'}.`);
+  if (!won) throw new Stale('Another GM has already paused it.');
+  scheduleReconcile('gm review');
+}
+/** GM: choose how a paused or isolated settlement ends. The choice is written first; the executor then acts on it. */
+export async function gmResolve(orderId, choice, { sig, note = '' } = {}) {
+  const v = fresh(orderId, sig), o = v.order;
+  if (!(RECOVERY.has(o.state) || (o.state === STATE.ATTENTION && o.claim?.live))) throw new Stale('That order is no longer waiting for a decision.');
+  const b = breakdown(v);
+  let summary;
+  if (choice === 'resume') {
+    if (o.compensating) throw new Error('A refund has already begun for this order, so it can no longer be resumed.');
+    if (!o.claim?.plan) throw new Error('This order was refused before anything started. There is nothing to resume.');
+    if (v.a.uncertain.length) throw new Error(`Not safe to resume: ${b.uncertain.join(' ')} Refund what is confirmed or resolve it manually.`);
+    summary = `Resume chosen by ${game.user.name}. Carries on from: ${v.a.outstanding.map((s) => STEP_NAME[s]).join(', ') || 'the receipt'}.`;
+  } else if (choice === 'refund') {
+    if (v.refund.blocked.length) throw new Error(v.refund.blocked.join(' '));
+    summary = `Refund chosen by ${game.user.name}: ${v.refund.adjust.map((x) => `${actorName(x.actorId)} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : `+${x.amount}h downtime`}`).join('; ') || 'nothing to give back'}.`;
+  } else if (choice === 'manual') {
+    note = String(note).trim();
+    if (!note) throw new Error('Write a short explanation first. It is kept with the order.');
+    summary = `RESOLVED MANUALLY by ${game.user.name}: "${note}". Kept as they are, on purpose (intentional loss where one remains): ${b.kept.join('; ') || 'nothing'}. Outstanding and not carried out: ${b.outstanding.join('; ') || 'nothing'}.${b.uncertain.length ? ` Uncertain at the time: ${b.uncertain.join('; ')}.` : ''} Nothing further will be done automatically.`;
+  } else throw new Error('Unknown decision.');
+  const won = await append('decide', o.id, { choice, note, by: game.user.id, kept: b.kept, outstanding: b.outstanding, uncertain: b.uncertain, intentional: choice === 'manual' }, o.decisions, summary);
+  if (!won) throw new Stale('Another GM has already decided this one.');
+  scheduleReconcile('gm decision', 50);
+}
+/** GM: an order closed for good by an older version after something was spent has been looked at. Nothing is reopened or refunded. */
+export async function gmAck(orderId) {
+  if (!game.user.isGM) throw new Error('Only a GM can do that.');
+  await append('ack', orderId, { by: game.user.id }, 0, `Reviewed by ${game.user.name}. Nothing was changed.`);
+}
+
+/** Carry out a chosen refund. Runs under the till. Reverses only what each character's own mark confirms. */
+async function runRefund(order) {
+  const proofs = proofsOf(order), a = assess(order, proofs), plan = refundPlan(order, a, proofs);
+  const hold = (reason) => append('reconcile', order.id, { reason, from: 'refund' }, order.decisions, `Refund held: ${reason}`);
+  if (plan.blocked.length) return hold(plan.blocked.join(' '));
+  if (plan.short.length) return hold(plan.short.map((x) => `${actorName(x.actorId)} is ${eb(x.by)} short of the ${eb(x.needs)} to give back.`).join(' ') + ' Nothing was refunded; no debt is created.');
+  const stop = (step) => { if (testing.failAfterRefund === step) { testing.failAfterRefund = null; throw new Interrupted(`test stop after refund ${step}`, true); } };
+  try {
+    const ups = [];
+    for (const adj of plan.adjust.filter((x) => x.kind === 'eb')) {
+      const actor = game.actors.get(adj.actorId);
+      const value = (Number(actor.system?.wealth?.value) || 0) + adj.amount; // from the balance as it is now: later activity is kept
+      if (value < 0) throw new Error(`${actor.name} can no longer cover the refund.`);
+      const key = adj.amount >= 0 ? 'CPR.ledger.increaseSentence' : 'CPR.ledger.decreaseSentence';
+      const lines = [...(actor.system?.wealth?.transactions ?? []), [game.i18n.format(key, { property: 'wealth', amount: Math.abs(adj.amount), total: value }), `${adj.amount >= 0 ? 'Refund' : 'Refund to the customer'}, order ${order.id}`]];
+      ups.push({ _id: actor.id, 'system.wealth.value': value, 'system.wealth.transactions': lines, [`flags.${MOD}.refunded.${order.id}`]: adj.amount });
+    }
+    if (ups.length) { await Actor.updateDocuments(ups, { render: false }); await append('rstep', order.id, { step: 'wallet' }, order.decisions * 10 + 1, 'Refund: wallets reversed'); stop('wallet'); }
+    for (const adj of plan.adjust.filter((x) => x.kind === 'hours')) {
+      const actor = game.actors.get(adj.actorId), h = hoursOf(actor);
+      // Hours go back into our own hours bank. A Crew Tools day is never restored as well, so nothing is counted twice.
+      await actor.update({ [`flags.${MOD}.hours.bank`]: Math.round((h.bank + adj.amount) * 100) / 100, [`flags.${MOD}.hours.rtx.${order.id}`]: adj.amount }, { render: false });
+      await append('rstep', order.id, { step: 'time' }, order.decisions * 10 + 2, `Refund: ${adj.amount}h of downtime restored`); stop('time');
+    }
+    // The receipt lists what the characters' own marks now show, so it is right even after an interruption.
+    const after = proofsOf(order), adjust = [];
+    for (const w of after.wallets) if (w.refunded !== null && w.refunded !== 0) adjust.push({ kind: 'eb', actorId: w.actorId, amount: w.refunded });
+    if (after.time.refunded !== null) adjust.push({ kind: 'hours', actorId: after.time.actorId, amount: after.time.refunded });
+    await append('refunded', order.id, { adjust }, 0, `Refunded: ${adjust.map((x) => `${actorName(x.actorId)} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : `+${x.amount}h downtime`}`).join('; ') || 'nothing had to be given back'}.`);
+  } catch (e) {
+    if (e instanceof Interrupted) throw e;
+    await hold(`The refund stopped: ${e.message}`);
+  }
+}
+
+/** Explicit GM decisions on orders where nothing has been committed (approve, reject, close). */
 export async function gmDecide(order, decision, reason = '') {
   if (!game.user.isGM) throw new Error('Only a GM can do that.');
   const label = { approve: 'Approved', reject: 'Not approved', close: 'Closed' }[decision];
   if (!label) throw new Error('Unknown decision.');
+  if (decision === 'close' && order.claim?.live && assessOrder(order.id)?.a.anything) throw new Error('Something was already committed for this order. Use Resolve instead of Close.');
   await append(decision, order.id, { reason }, 0, `${label} by ${game.user.name}${reason ? `: ${reason}` : ''}`);
   scheduleReconcile('gm decision');
 }

@@ -1,0 +1,79 @@
+/**
+ * core/recovery.js (pure). What really happened to a started settlement, and what a refund would do.
+ *
+ * Two sources are compared for each step: the step record in the ledger ("mark") and the proof left on the
+ * characters themselves (the per-order paid mark, the hours charge, the tagged Crew Tools spend, the delivered
+ * item's order flag). The proof is what counts; a disagreement is reported as uncertain, never guessed.
+ *
+ * proofs: {
+ *   time:    { applies, actorId, exists, charged: hours | null, spendDays: n | null, refunded: hours | null },
+ *   wallets: [{ actorId, exists, paid: delta | null, refunded: delta | null, wealth }],
+ *   item:    { actorId, exists, want, have, name, amount },
+ * }
+ */
+import { DAY_HOURS } from './hours.js';
+
+export const STEPS = Object.freeze(['time', 'wallet', 'item']);
+export const STEP_NAME = Object.freeze({ time: 'Downtime', wallet: 'Payment', item: 'Delivery' });
+
+export function assess(order, proofs) {
+  const mark = order.steps ?? {}, steps = {};
+  const t = proofs.time;
+  if (!t?.applies) steps.time = { status: 'na', text: 'No downtime is charged for this order.' };
+  else if (!t.exists) steps.time = { status: 'uncertain', text: 'The character who spends the time no longer exists.' };
+  else if (t.charged !== null) steps.time = { status: 'done', text: `${t.charged}h of downtime spent.` };
+  else if (t.spendDays) steps.time = { status: 'done', partial: true, text: `${t.spendDays} downtime day(s) drawn from Crew Tools; the hours were not booked yet.` };
+  else if (mark.time) steps.time = { status: 'uncertain', text: 'The record says downtime was spent, but the character shows no charge for this order.' };
+  else steps.time = { status: 'outstanding', text: 'No downtime spent yet.' };
+
+  const w = proofs.wallets ?? [], paid = w.filter((x) => x.paid !== null);
+  if (w.some((x) => !x.exists)) steps.wallet = { status: 'uncertain', text: 'A character in this order no longer exists.' };
+  else if (paid.length === w.length && w.length) steps.wallet = { status: 'done', text: 'Payment made.' };
+  else if (paid.length) steps.wallet = { status: 'done', partial: true, text: `Payment made for ${paid.length} of ${w.length} wallets.` };
+  else if (mark.wallet) steps.wallet = { status: 'uncertain', text: 'The record says payment was made, but neither wallet carries this order\'s mark.' };
+  else steps.wallet = { status: 'outstanding', text: 'No payment made yet.' };
+
+  const i = proofs.item;
+  if (!i?.exists) steps.item = { status: 'uncertain', text: 'The buyer no longer exists.' };
+  else if (i.have >= i.want) steps.item = { status: 'done', text: `${i.amount} × ${i.name} delivered.` };
+  else if (i.have > 0) steps.item = { status: 'uncertain', text: `Only ${i.have} of ${i.want} items carry this order's mark. Delivery may be partial.` };
+  else if (mark.item) steps.item = { status: 'done', moved: true, text: `${i.amount} × ${i.name} delivered (the record says so; it is no longer in the buyer's inventory under this order).` };
+  else steps.item = { status: 'outstanding', text: `${i.amount} × ${i.name} not delivered.` };
+
+  const list = (status) => STEPS.filter((s) => steps[s].status === status);
+  const committed = {
+    eb: w.filter((x) => x.paid !== null).map((x) => ({ actorId: x.actorId, delta: x.paid, refunded: x.refunded })),
+    hours: t?.applies && (t.charged !== null || t.spendDays) ? { actorId: t.actorId, hours: t.charged !== null ? t.charged : t.spendDays * DAY_HOURS, refunded: t.refunded } : null,
+    items: i ? { actorId: i.actorId, have: i.have, want: i.want, name: i.name, amount: i.amount, delivered: steps.item.status === 'done' } : null,
+  };
+  const anything = committed.eb.length > 0 || !!committed.hours || (i?.have ?? 0) > 0 || !!mark.item;
+  return { steps, done: list('done'), outstanding: list('outstanding'), uncertain: list('uncertain'), committed, anything };
+}
+
+/**
+ * What an automatic refund would do. It reverses exactly what is confirmed on each character (the per-order
+ * net wallet change, the hours charged), never more, and only when the merchandise is confirmed not delivered.
+ * Returns { ok, blocked: [reasons], adjust: [{ kind: 'eb' | 'hours', actorId, amount }], short: [{ actorId, by }], nothing }.
+ */
+export function refundPlan(order, a, proofs) {
+  const blocked = [];
+  if (a.steps.item.status === 'done') blocked.push('The merchandise was delivered. A refund never takes an item back: resume to finish the receipt, or resolve manually.');
+  if (a.steps.item.status === 'uncertain') blocked.push(`Delivery is uncertain. ${a.steps.item.text}`);
+  if (a.steps.wallet.status === 'uncertain') blocked.push(a.steps.wallet.text);
+  if (a.steps.time.status === 'uncertain') blocked.push(a.steps.time.text);
+  const adjust = [];
+  for (const x of proofs.wallets ?? []) if (x.paid !== null && x.refunded === null && x.paid !== 0) adjust.push({ kind: 'eb', actorId: x.actorId, amount: -x.paid });
+  const h = a.committed.hours;
+  if (h && h.refunded === null && h.hours > 0) adjust.push({ kind: 'hours', actorId: h.actorId, amount: h.hours });
+  const short = [];
+  for (const adj of adjust) {
+    if (adj.kind !== 'eb' || adj.amount >= 0) continue;
+    const wealth = (proofs.wallets ?? []).find((x) => x.actorId === adj.actorId)?.wealth ?? 0;
+    if (wealth + adj.amount < 0) short.push({ actorId: adj.actorId, by: -(wealth + adj.amount), needs: -adj.amount });
+  }
+  return { ok: !blocked.length && !short.length, blocked, adjust, short, nothing: !adjust.length };
+}
+
+/** A fingerprint of everything a GM was shown. If it differs when they confirm, they are shown the new state first. */
+export const signature = (order, a) => JSON.stringify([order.state, order.attempt, order.resumes, order.reviews, order.decisions, order.paused?.kind ?? null,
+  STEPS.map((s) => [!!order.steps?.[s], a.steps[s].status, !!a.steps[s].partial]), a.committed.eb.map((e) => [e.actorId, e.delta, e.refunded]), a.committed.hours && [a.committed.hours.hours, a.committed.hours.refunded], a.committed.items?.have ?? null]);

@@ -14,6 +14,53 @@
     {{#if can.cancel}}<button type="button" class="ros-mini bad" data-action="cancel" data-id="{{id}}">Cancel order</button>{{/if}}
     {{#if can.approve}}<button type="button" class="ros-btn small rfx-go" data-action="approve" data-id="{{id}}">Approve</button>{{/if}}
     {{#if can.reject}}<button type="button" class="ros-mini bad" data-action="reject" data-id="{{id}}">Don't approve</button>{{/if}}
-    {{#if can.close}}<button type="button" class="ros-mini bad" data-action="closeOrder" data-id="{{id}}">{{#if parked}}Stop and close{{else}}Close order{{/if}}</button>{{/if}}
+    {{#if (eq side "gm")}}{{#unless panel}}
+    {{#if can.resolve}}<button type="button" class="ros-btn small rfx-go" data-action="resolve" data-id="{{id}}">Resolve…</button>{{/if}}
+    {{#if can.review}}<button type="button" class="ros-mini cyan" data-action="review" data-id="{{id}}">Pause for review…</button>{{/if}}
+    {{#if can.ack}}<button type="button" class="ros-mini cyan" data-action="ack" data-id="{{id}}">Mark as reviewed</button>{{/if}}
+    {{/unless}}{{/if}}
+    {{#if can.close}}<button type="button" class="ros-mini bad" data-action="closeOrder" data-id="{{id}}">Close order</button>{{/if}}
   </div>
+  {{#if panel}}
+  <div class="rfx-panel" role="group" aria-label="{{panel.title}}">
+    <h4 class="ros-hd cyan">{{panel.title}}</h4>
+    {{#if panel.changed}}<div class="ros-banner"><span>This order changed while the panel was open. It now shows the new state: check it before you confirm.</span></div>{{/if}}
+    <div class="rfx-facts">
+      <div><b>Done</b><span>{{#each panel.done}}<i>{{name}}:</i> {{text}} {{else}}Nothing yet.{{/each}}</span></div>
+      <div><b>Outstanding</b><span>{{#each panel.outstanding}}<i>{{name}}:</i> {{text}} {{else}}Nothing but the receipt.{{/each}}</span></div>
+      {{#if panel.uncertain.length}}<div class="bad"><b>Uncertain</b><span>{{#each panel.uncertain}}<i>{{name}}:</i> {{text}} {{/each}}</span></div>{{/if}}
+      <div><b>Characters</b><span>{{panel.characters}}</span></div>
+      <div><b>Eurobucks committed</b><span>{{panel.eb}}</span></div>
+      <div><b>Downtime committed</b><span>{{panel.hours}}</span></div>
+      <div><b>Merchandise</b><span>{{panel.items}}</span></div>
+    </div>
+    {{#if (eq panel.mode "review")}}
+      <p class="ros-note">{{panel.consequence}}</p>
+      <div class="rfx-acts"><button type="button" class="ros-btn small rfx-go" data-action="panelGo" data-go="review" {{#if panel.busy}}disabled{{/if}}>Pause for review</button>
+        <button type="button" class="ros-mini" data-action="panelShut">Leave it running</button></div>
+    {{/if}}
+    {{#if (eq panel.mode "resolve")}}
+      <div class="rfx-choice"><button type="button" class="ros-btn small rfx-go" data-action="panelGo" data-go="resume" {{#if panel.noResume}}disabled{{/if}} {{#if panel.busy}}disabled{{/if}}>Resume</button>
+        <span>{{#if panel.noResume}}Not available: {{panel.noResume}}{{else}}{{panel.resumeText}}{{/if}}</span></div>
+      <div class="rfx-choice"><button type="button" class="ros-btn small set" data-action="panelMode" data-mode="refund" {{#unless panel.canRefund}}disabled{{/unless}}>Refund…</button>
+        <span>{{#if panel.canRefund}}Gives back what was taken. You see the exact changes first.{{else}}Not available: {{#each panel.blocked}}{{this}} {{/each}}{{/if}}</span></div>
+      <div class="rfx-choice"><button type="button" class="ros-btn small" data-action="panelMode" data-mode="manual">Resolve manually…</button>
+        <span>Close it on purpose and keep what happened (theft, confiscation, a deal gone wrong). Needs your explanation.</span></div>
+      <div class="rfx-acts"><button type="button" class="ros-mini" data-action="panelShut">Not now</button></div>
+    {{/if}}
+    {{#if (eq panel.mode "refund")}}
+      <div class="rfx-facts"><div><b>Will change</b><span>{{#each panel.adjust}}{{this}}{{#unless @last}}; {{/unless}}{{else}}Nothing has to be given back.{{/each}}</span></div>
+        {{#if panel.short.length}}<div class="bad"><b>Cannot be paid</b><span>{{#each panel.short}}{{this}}. {{/each}}No debt is created: nothing is refunded and the order waits here as "Awaiting reconciliation" until the money is there or you resolve it manually.</span></div>{{/if}}</div>
+      <p class="ros-note">{{panel.consequence}}</p>
+      <div class="rfx-acts"><button type="button" class="ros-btn small rfx-go" data-action="panelGo" data-go="refund" {{#if panel.busy}}disabled{{/if}}>Confirm refund</button>
+        <button type="button" class="ros-mini" data-action="panelMode" data-mode="resolve">Back</button></div>
+    {{/if}}
+    {{#if (eq panel.mode "manual")}}
+      <p class="ros-note">{{panel.consequence}}</p>
+      <label class="rfx-why">Your explanation (kept with the order, shown to the players)<textarea rows="2" maxlength="400" placeholder="e.g. The shipment was hit on the way in. The eddies are gone.">{{panel.note}}</textarea></label>
+      <div class="rfx-acts"><button type="button" class="ros-btn small rfx-go" data-action="panelGo" data-go="manual" {{#if panel.busy}}disabled{{/if}}>Resolve manually</button>
+        <button type="button" class="ros-mini" data-action="panelMode" data-mode="resolve">Back</button></div>
+    {{/if}}
+  </div>
+  {{/if}}
 </div>

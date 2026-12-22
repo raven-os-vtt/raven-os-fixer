@@ -73,6 +73,9 @@
   <div class="rfx-orders ros-scroll ros-pad">
     <h3 class="ros-hd yellow">Needs a GM decision · {{queue.length}}</h3>
     {{#each queue}}{{> rfxOrder this side="gm"}}{{else}}<p class="ros-empty">Nothing needs you. Routine orders settle by themselves.</p>{{/each}}
+    {{#if legacy.length}}<h3 class="ros-hd">Closed earlier with resources committed · {{legacy.length}}</h3>
+    <p class="ros-note">An older version let a GM close these for good after something had been spent. They are not reopened or refunded. Check each by hand, then mark it reviewed.</p>
+    {{#each legacy}}{{> rfxOrder this side="gm"}}{{/each}}{{/if}}
     <h3 class="ros-hd cyan">All orders · {{all.length}}</h3>
     {{#each all}}{{> rfxOrder this side="gm"}}{{else}}<p class="ros-empty">No orders in this world yet.</p>{{/each}}
     <p class="ros-note">Commerce groups: {{groupSource}}.</p>

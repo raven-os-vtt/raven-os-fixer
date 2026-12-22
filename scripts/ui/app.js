@@ -6,11 +6,12 @@ import { MOD, setting, liveAllowed } from '../foundry/config.js';
 import { products, cached, TYPE_LABEL, SELLABLE, priceTiers } from '../foundry/catalogue.js';
 import { fixersFor, charactersOf, myFixers, groups, needsPairing } from '../foundry/crew.js';
 import { append, visibleOrders, hasRecord, serverNow } from '../foundry/store.js';
-import { executorOnline, gmDecide, scheduleReconcile } from '../foundry/executor.js';
+import { executorOnline, gmDecide, scheduleReconcile, assessOrder, gmReview, gmResolve, gmAck, Stale } from '../foundry/executor.js';
+import { STEP_NAME } from '../core/recovery.js';
 import { availability } from '../core/routes.js';
 import { categoryOf, purchaseUnit, lineTotal, TIER_LABELS } from '../core/prices.js';
 import { fixerSourcingHours, retailHours } from '../core/hours.js';
-import { STATE, STATE_LABEL, WAIT, actionsFor, gmQueue, stepsDone } from '../core/orders.js';
+import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, gmQueue, legacyCommitted, stepsDone } from '../core/orders.js';
 import { registry } from '../foundry/registry.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
@@ -41,11 +42,14 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       cancel: FixerApp.#customer, accept: FixerApp.#customer, decline: FixerApp.#customer,
       fulfil: FixerApp.#fulfil, reprice: FixerApp.#reprice, refuse: FixerApp.#refuse,
       approve: FixerApp.#gm, reject: FixerApp.#gm, closeOrder: FixerApp.#gm, openItem: FixerApp.#openItem,
+      review: FixerApp.#panelOpen, resolve: FixerApp.#panelOpen, panelMode: FixerApp.#panelMode, panelGo: FixerApp.#panelGo, panelShut: FixerApp.#panelShut, ack: FixerApp.#ack,
     },
   };
   static PARTS = { body: { template: `modules/${MOD}/templates/fixer.hbs`, scrollable: ['.rfx-list', '.rfx-orders'] } };
 
   tab = null; type = 'all'; search = ''; picked = null; qty = 1; routeId = null; actorId = null; status = ''; busy = false;
+  /** The one open recovery panel in the GM queue: { id, mode: 'review' | 'resolve' | 'refund' | 'manual', sig, note }. */
+  panel = null;
 
   #say(text) { this.status = text; this.render(); }
   #order(id) { return visibleOrders().find((o) => o.id === id); }
@@ -72,7 +76,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const ctx = { tab: this.tab, tabs, isGM, simulated: !liveHere, liveNote: isGM && liveHere, status: this.status, busy: this.busy, online,
       noRecord: !isGM && !hasRecord(), actor: actor ? { id: actor.id, name: actor.name, wealth: eb(actor.system?.wealth?.value ?? 0) } : null,
       chars: chars.length > 1 ? chars.map((a) => ({ id: a.id, name: a.name, sel: a.id === actor?.id })) : null,
-      mine, desk: { todo, rest: desk.filter((o) => !o.can.fulfil) }, queue, all: isGM ? orders.map(view) : [],
+      mine, desk: { todo, rest: desk.filter((o) => !o.can.fulfil) }, queue, all: isGM ? orders.map(view).map((x) => (queue.some((q) => q.id === x.id) ? { ...x, panel: null, can: { ...x.can, review: false, resolve: false } } : x)) : [], legacy: isGM ? legacyCommitted(orders).map(view) : [],
       groupSource: { fixer: 'this module\'s commerce groups', 'interface-core': 'the shared crew registry', hq: 'HQ Extension crews', none: 'none set' }[groups().source] };
     if (this.tab === 'shop') Object.assign(ctx, await this.#shop(user, actor));
     return ctx;
@@ -132,12 +136,55 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.state === STATE.SETTLING && o.claim?.live) note = 'Being settled now.';
     if (o.state === STATE.SETTLING && o.paused) { const done = stepsDone(o); label = `Part-settled · ${(WAIT[o.paused.kind]?.label ?? 'waiting').toLowerCase()}`; cls = 'waiting';
       note = `${why(o.paused)} Already done: ${done.length ? done.join(', ') : 'nothing'}. That is kept, and the rest follows by itself when this clears.`; }
+    // Recovery states. Players get one plain line; the breakdown, with the other side's money, is the GM's.
+    const who = (id) => game.actors.get(id)?.name ?? 'a character that no longer exists';
+    const mineActor = (id) => userOf(id) === game.user.id;
+    if (o.state === STATE.REVIEW) { cls = 'review'; note = isGM ? 'Paused by a GM. Nothing continues by itself and the players cannot cancel. Choose Resolve.' : 'A GM is looking at this order. Nothing more happens until they decide.'; }
+    if (o.state === STATE.RECONCILE) { cls = 'attention'; note = isGM ? `${o.reconcile?.reason ?? ''} Choose Resolve.`.trim() : 'This order is waiting for a GM to sort it out. Nothing more happens until they decide.'; }
+    if (o.state === STATE.ATTENTION && o.claim?.live && !isGM) note = 'This order is waiting for a GM to sort it out.';
+    if (o.state === STATE.REFUNDING) { cls = 'waiting'; note = 'Being refunded now.'; }
+    if (o.state === STATE.REFUNDED) { cls = 'refunded';
+      const line = (x) => (x.kind === 'eb' ? (isGM ? `${who(x.actorId)} ${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.amount > 0 ? `${eb(x.amount)} returned to you` : `${eb(-x.amount)} taken back from you`)
+        : (isGM ? `${who(x.actorId)} +${x.amount}h downtime` : `${x.amount}h of downtime given back to you`));
+      const lines = (o.refund?.adjust ?? []).filter((x) => isGM || mineActor(x.actorId)).map(line);
+      note = `Refunded by the GM. ${lines.length ? `${lines.join('; ')}.` : (isGM ? 'Nothing had to be given back.' : 'Nothing of yours had been taken.')} Nothing was delivered.`; }
+    if (o.state === STATE.RESOLVED) { cls = 'resolved';
+      note = `Resolved by the GM: “${o.resolution?.note ?? ''}”${isGM ? ` Kept: ${o.resolution?.kept?.join('; ') || 'nothing'}. Not carried out: ${o.resolution?.outstanding?.join('; ') || 'nothing'}.` : ' Nothing more will happen on this order.'}`; }
+    if (o.state === STATE.CANCELLED && o.legacyCommitted?.length) { label = 'Cancelled · resources committed'; cls = 'attention'; }
+    if (o.state === STATE.SETTLING && o.paused && isGM) note += ' To stop it, use Pause for review.';
+    const panel = isGM && this.panel?.id === o.id ? this.#panelView(o) : null;
     if (o.state === STATE.REQUESTED && o.fixerUserId && o.fixerUserId !== game.user.id) note ||= `Waiting for ${game.actors.get(o.fixerActorId)?.name ?? 'the Fixer'}.`;
     const pend = o.pending ? { ...o.pending, was: eb(o.pending.original), now: eb(o.pending.total), delta: `${o.pending.delta >= 0 ? '+' : '−'}${eb(Math.abs(o.pending.delta))}` } : null;
     return { id: o.id, name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
       customer: game.actors.get(o.customerActorId)?.name ?? '?', fixer: o.fixerActorId ? (game.actors.get(o.fixerActorId)?.name ?? '?') : 'Retail',
-      label, cls, note, pend, can, live: o.live, parked: !!o.paused, hours: o.fixerActorId ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
+      label, cls, note, pend, can, live: o.live, parked: !!o.paused, panel, hours: o.fixerActorId ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
       gmDetail: isGM && o.notes.length ? o.notes.join(' ') : null };
+  }
+  /** The recovery panel for one order: what is done, outstanding and uncertain, what is committed, and what each choice would do. */
+  #panelView(o) {
+    const v = assessOrder(o.id), p = this.panel;
+    if (!v) return null;
+    const changed = p.sig !== undefined && p.sig !== v.sig; // the order moved since the GM last saw this panel: show the new state, ask again
+    p.sig = v.sig;
+    const who = (id) => game.actors.get(id)?.name ?? 'a character that no longer exists';
+    const c = v.a.committed, steps = (list) => list.map((s) => ({ name: STEP_NAME[s], text: v.a.steps[s].text }));
+    const ebLines = c.eb.filter((e) => e.delta !== 0).map((e) => `${who(e.actorId)} ${e.delta < 0 ? `paid ${eb(-e.delta)}` : `received ${eb(e.delta)} net`}${e.refunded !== null ? ' (given back)' : ''}`);
+    const refund = v.refund, live = o.state === STATE.SETTLING;
+    const adj = refund.adjust.map((x) => (x.kind === 'eb' ? `${who(x.actorId)} ${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : `${who(x.actorId)} +${x.amount}h of downtime (hours bank)`));
+    const short = refund.short.map((x) => `${who(x.actorId)} is ${eb(x.by)} short of the ${eb(x.needs)} to give back`);
+    const noResume = o.compensating ? 'A refund has already begun.' : !o.claim?.plan ? 'Nothing was started.' : v.a.uncertain.length ? 'An outcome is uncertain.' : null;
+    return { mode: p.mode, changed, note: p.note ?? '', busy: this.busy,
+      title: p.mode === 'review' ? 'Pause this settlement for review?' : p.mode === 'refund' ? 'Refund: what will change' : p.mode === 'manual' ? 'Resolve manually' : 'Resolve this order',
+      done: steps(v.a.done), outstanding: steps(v.a.outstanding), uncertain: steps(v.a.uncertain),
+      characters: `${who(o.customerActorId)} (customer)${o.fixerActorId ? `, ${who(o.fixerActorId)} (Fixer)` : ''}`,
+      eb: ebLines.join('; ') || 'None', hours: c.hours ? `${who(c.hours.actorId)}: ${c.hours.hours}h${c.hours.refunded !== null ? ' (given back)' : ''}` : 'None',
+      items: c.items?.delivered ? `${c.items.amount} × ${c.items.name} delivered to ${who(c.items.actorId)}` : c.items?.have ? `${c.items.have} of ${c.items.want} items found (uncertain)` : 'Nothing delivered',
+      consequence: p.mode === 'review' ? `Nothing is undone. ${live ? 'The settlement stops where it is: it' : 'It'} no longer continues by itself, the players cannot cancel it, and it stays in this queue until you choose Resume, Refund or Resolve manually. Other orders carry on as usual.`
+        : p.mode === 'manual' ? 'Everything above stays exactly as it is, on purpose: money, downtime and merchandise are neither returned nor completed. The order is closed, your explanation is kept with it, and it is never processed again.'
+        : p.mode === 'refund' ? (refund.blocked.length ? '' : `${adj.length ? 'Only what each character\'s own record confirms is reversed, from balances as they are now.' : 'Nothing has to be given back.'} After this the order can no longer be resumed.`)
+        : 'Nothing has been changed by opening this.',
+      adjust: adj, short, blocked: refund.blocked, canRefund: !refund.blocked.length, noResume,
+      resumeText: noResume ? null : `Carries on from ${v.a.outstanding.length ? v.a.outstanding.map((s) => STEP_NAME[s].toLowerCase()).join(', then ') : 'the receipt'}. Finished steps are not repeated.` };
   }
   #hoursFor(o) { try { return fixerSourcingHours(categoryOf(o.line.unitPrice)); } catch { return null; } }
 
@@ -152,6 +199,9 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     root.querySelector('.rfx-type')?.addEventListener('change', (ev) => { this.type = ev.target.value; this.render(); });
     root.querySelector('.rfx-char')?.addEventListener('change', (ev) => { this.actorId = ev.target.value; this.render(); });
+    const why = root.querySelector('.rfx-panel textarea');
+    if (why) { why.addEventListener('input', () => { if (this.panel) this.panel.note = why.value; }); if (this._whyFocus) { why.focus(); why.setSelectionRange(why.value.length, why.value.length); } }
+    this._whyFocus = false;
   }
 
   /* ---------------- actions ---------------- */
@@ -234,6 +284,34 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!ok) return;
     try { await append('refuse', o.id, { reason: 'The Fixer turned the job down.' }, 0, `Turned down ${o.line.name}.`); this.#say(`Turned down ${o.line.name}.`); } catch (e) { this.#say(e.message); }
   }
+  /* ---- recovery panel (GM queue) ---- */
+  static #panelOpen(ev, el) {
+    const o = this.#order(el.dataset.id), mode = el.dataset.action; // 'review' or 'resolve'
+    if (!o || !actionsFor(o, { userId: game.user.id, isGM: game.user.isGM }).includes(mode)) return this.#say('That order has changed.');
+    this.panel = { id: o.id, mode, note: '' }; this.status = ''; this.render();
+  }
+  static #panelMode(ev, el) { if (!this.panel) return; this.panel.mode = el.dataset.mode; this._whyFocus = el.dataset.mode === 'manual'; this.render(); }
+  static #panelShut() { this.panel = null; this.status = 'Nothing was changed.'; this.render(); }
+  /** Confirm: pause for review, resume, refund or resolve manually. The executor checks the order again against what was shown. */
+  static async #panelGo(ev, el) {
+    const p = this.panel, go = el.dataset.go;
+    if (!p || this.busy) return; // a second click while the first is on its way does nothing
+    const o = this.#order(p.id);
+    if (!o) { this.panel = null; return this.#say('That order no longer exists.'); }
+    this.busy = true;
+    try {
+      if (go === 'review') { await gmReview(o.id, p.sig); this.panel = { id: o.id, mode: 'resolve', note: '' }; this.status = `${o.line.name} is paused for review. Nothing was undone.`; }
+      else {
+        await gmResolve(o.id, go, { sig: p.sig, note: p.note });
+        this.panel = null;
+        this.status = { resume: `${o.line.name}: resumed. It carries on from the first step that is not done.`, refund: `${o.line.name}: refund started. The result shows on the order.`, manual: `${o.line.name}: resolved manually. Nothing was changed on the characters.` }[go];
+      }
+    } catch (e) {
+      if (e instanceof Stale) { if (!this.#order(p.id)) this.panel = null; else if (this.panel) this.panel.sig = undefined; }
+      this.status = e.message;
+    } finally { this.busy = false; this.render(); }
+  }
+  static async #ack(ev, el) { try { await gmAck(el.dataset.id); this.#say('Marked as reviewed. Nothing was changed.'); } catch (e) { this.#say(e.message); } }
   static async #gm(ev, el) {
     const o = this.#order(el.dataset.id), type = el.dataset.action === 'closeOrder' ? 'close' : el.dataset.action; // 'close' is ApplicationV2's own window action
     if (!o || !actionsFor(o, { userId: game.user.id, isGM: game.user.isGM }).includes(type)) return this.#say('That order has changed.');
