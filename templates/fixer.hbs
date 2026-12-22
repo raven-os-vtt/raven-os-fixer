@@ -34,7 +34,10 @@
       {{#if detail}}
       <h3 class="ros-hd">{{detail.name}}</h3>
       <p class="ros-note">{{#if detail.category}}{{detail.category}} · {{/if}}{{detail.unit}}{{#if detail.source}} · {{detail.source}}{{/if}} · <a data-action="openItem" data-uuid="{{detail.uuid}}">details</a></p>
-      {{#if detail.routes.length}}
+      {{#if noShopper}}
+        <div class="rfx-line total"><span>Price</span><b>{{detail.price}}</b></div>
+        <p class="ros-note">Just looking. You can't order this until one of your characters is set up to shop: ask your GM.</p>
+      {{else if detail.routes.length}}
         <h3 class="ros-hd cyan">Buy from</h3>
         <div class="rfx-routes">{{#each detail.routes}}<button type="button" class="ros-pill cyan {{#if on}}on{{/if}}" data-action="route" data-route="{{id}}" aria-pressed="{{on}}">{{label}}</button>{{/each}}</div>
         <div class="rfx-line"><span>Quantity</span><span class="rfx-qty"><button type="button" class="ros-step" data-action="qty" data-d="-1" aria-label="Less">−</button><b>{{detail.qty}}</b><button type="button" class="ros-step" data-action="qty" data-d="1" aria-label="More">+</button></span></div>
@@ -50,7 +53,7 @@
         <p class="ros-note">{{#if needsPairing}}You're in a crew, but your GM hasn't said which of your characters is in it, so this character can't reach its Fixer yet.{{else if noFixers}}No Fixer is set up for your crew.{{else}}Nobody you can reach sells this yet.{{/if}} This isn't a ban: another route (a market, a contact, the GM) can still supply it.</p>
       {{/if}}
       {{else}}
-      <p class="ros-empty">Pick something on the left. Anything up to 100eb you can buy yourself; your crew's Fixer can get more.</p>
+      <p class="ros-empty">{{hint}}</p>
       {{/if}}
     </div>
   </div>
@@ -58,7 +61,7 @@
 
   {{#if (eq tab "orders")}}
   <div class="rfx-orders ros-scroll ros-pad">
-    {{#each mine}}{{> rfxOrder this side="customer"}}{{else}}<p class="ros-empty">No orders yet. Find something in the Shop.</p>{{/each}}
+    {{#each mine}}{{> rfxOrder this side="customer"}}{{else}}<p class="ros-empty">No orders yet.{{#unless noShopper}} Find something in the Shop.{{/unless}}</p>{{/each}}
   </div>
   {{/if}}
 

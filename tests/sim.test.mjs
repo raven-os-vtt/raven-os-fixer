@@ -2,10 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, MOD, KEVLAR } from './sim/world.mjs';
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const told = async (p) => { try { await p; return 'ok'; } catch (e) { return e.message; } };
 /** Paid (buyer 550 → 0, Fixer +50, 5h spent, 3h banked), then paused. */
 const paid = async (opts = {}) => { const w = await world({ buyer: 550, ...opts }); await w.pausedAfter('o1', 'wallet', { total: 500 }); return w; };
+/** Stop a client at one of the executor's test points until the test lets it go on. */
+const stopAt = (client, point) => { let go; const at = new Promise((reached) => { client.executor.testing[point] = () => new Promise((r) => { go = r; reached(); }); }); return { arrived: at, release: () => go() }; };
+const isGate = (op) => op.op === 'createPage' && op.data.flags[MOD].evt?.type === 'rgate';
 const books = (w) => [w.eb('RONIN'), w.eb('IVARS'), w.bank('IVARS'), w.daysOf('IVARS')];
 
 test('two GM clients, one order: settled once', async () => {
@@ -35,7 +37,7 @@ test('a reserved Medtech day is not counted: the order waits before anything is 
 /* ---------------- refunds: interruption and stale workers ---------------- */
 for (const at of ['gate', 'wallet', 'time']) test(`refund interrupted after "${at}" is finished once by another GM client`, async () => {
   const w = await paid(); const gm2 = await w.join('gm2'); const start = books(w);
-  await w.gm.executor.gmResolve('o1', 'refund'); w.gm.executor.testing.failAfterRefund = at; await w.gm.executor.reconcile(); w.gm.close(); await wait(90);
+  await w.gm.executor.gmResolve('o1', 'refund'); w.gm.executor.testing.failAfterRefund = at; await w.gm.executor.reconcile(); w.gm.close(); await w.wait(90);
   assert.match(await told(gm2.executor.gmWithdraw('o1')), /already begun/);
   assert.match(await told(gm2.executor.gmResolve('o1', 'resume')), /no longer waiting/);
   await w.takeOver(gm2); await gm2.executor.reconcile(); await w.settle();
@@ -64,9 +66,9 @@ test('the same for a settlement: a stalled client that was relieved does not pay
 
 for (const skew of [-600000, 600000]) test(`a computer clock ${skew < 0 ? 'ten minutes fast' : 'ten minutes slow'} never takes a living settlement for a dead one`, async () => {
   const w = await world({ skew, stuckMs: 400 }); const gm2 = await w.join('gm2'); await w.place('o1');
-  let go; w.gm.executor.testing.beforeWallet = () => new Promise((r) => { go = r; }); const run = w.gm.executor.reconcile(); while (!go) await wait(2);
+  const pay = stopAt(w.gm, 'beforeWallet'), run = w.gm.executor.reconcile(); await pay.arrived;
   await gm2.executor.reconcile(); await w.settle(); assert.equal(w.order('o1').resumes, 0); assert.equal(w.eb('RONIN'), 500);
-  go(); await run; await w.settle(); assert.equal(w.order('o1').state, 'delivered'); assert.deepEqual([...books(w), w.items('RONIN', 'o1')], [0, 600, 3, 0, 1]); w.close();
+  pay.release(); await run; await w.settle(); assert.equal(w.order('o1').state, 'delivered'); assert.deepEqual([...books(w), w.items('RONIN', 'o1')], [0, 600, 3, 0, 1]); w.close();
 });
 
 /* ---------------- withdrawing a refund request ---------------- */
@@ -75,7 +77,7 @@ const short = async (opts) => { const w = await paid(opts); await w.gm.game.acto
 const margin = async () => { const w = await world({ buyer: 550 });
   await w.peon.store.append('request', 'o1', { customerActorId: 'RONIN', fixerActorId: 'IVARS', fixerUserId: 'steven', routeId: 'fixer:IVARS', line: { uuid: 'Compendium.sim.gear.Item.rifle', name: 'Assault Rifle', img: '', type: 'weapon', unitPrice: 500, qty: 1, unitSize: 1 }, total: 500, delivery: { kind: 'inventory' }, live: true });
   await w.steven.store.append('revise', 'o1', { rev: 1, total: 550, reason: 'Rush' }, 1); await w.peon.store.append('accept', 'o1', { rev: 1, total: 550 }, 1); await w.steven.store.append('fulfil', 'o1', { total: 550, rev: 1, hours: 5 }, 1);
-  w.gm.executor.testing.failAfter = 'wallet'; await w.gm.executor.reconcile(); await w.settle(); await w.gm.executor.gmReview('o1'); await wait(80); return w; };
+  w.gm.executor.testing.failAfter = 'wallet'; await w.gm.executor.reconcile(); await w.settle(); await w.gm.executor.gmReview('o1'); await w.wait(80); return w; };
 test('all or nothing: a Fixer who cannot cover it leaves everything as it was; the request can be withdrawn, then resumed', async () => {
   const w = await margin(); assert.deepEqual(books(w), [0, 650, 3, 0]); await w.gm.game.actors.get('IVARS').update({ 'system.wealth.value': 20 });
   await w.gm.executor.gmResolve('o1', 'refund'); await w.gm.executor.reconcile(); await w.settle();
@@ -93,52 +95,85 @@ test('withdrawn, topped up, refunded after all: once, and exactly', async () => 
   assert.equal(w.order('o1').state, 'refunded'); assert.deepEqual(books(w), [550, 250, 8, 0]); w.close();
 });
 test('race A: a refund worker is at work → withdrawal refused, refund completes', async () => {
-  const w = await paid(); const gm2 = await w.join('gm2'); await w.gm.executor.gmResolve('o1', 'refund'); gm2.executor.testing.stuckMs = 30000;
-  let go; w.gm.executor.testing.beforeRefund = () => new Promise((r) => { go = r; });
-  const run = w.gm.executor.reconcile(); while (!go) await wait(2);
+  const w = await paid(); const gm2 = await w.join('gm2'); await w.gm.executor.gmResolve('o1', 'refund');
+  const work = stopAt(w.gm, 'beforeRefund'), run = w.gm.executor.reconcile(); await work.arrived;
   assert.match(await told(gm2.executor.gmWithdraw('o1')), /settling or refunding something right now/); assert.equal(w.order('o1').state, 'refunding');
-  go(); await run; await w.settle(); assert.equal(w.order('o1').state, 'refunded'); assert.deepEqual(books(w), [550, 600, 8, 0]); w.close();
+  work.release(); await run; await w.settle(); assert.equal(w.order('o1').state, 'refunded'); assert.deepEqual(books(w), [550, 600, 8, 0]); w.close();
 });
 test('race B: the withdrawal gets in while a worker sleeps → the worker wakes up and gives nothing back', async () => {
   const w = await paid(); const gm2 = await w.join('gm2'); await w.gm.executor.gmResolve('o1', 'refund'); const start = books(w);
-  let go; w.gm.executor.testing.beforeRefund = () => new Promise((r) => { go = r; });
-  const run = w.gm.executor.reconcile(); while (!go) await wait(2);
-  assert.match(await told(gm2.executor.gmWithdraw('o1')), /right now/); await wait(90);  // longer than the takeover delay
+  const work = stopAt(w.gm, 'beforeRefund'), run = w.gm.executor.reconcile(); await work.arrived;
+  assert.match(await told(gm2.executor.gmWithdraw('o1')), /right now/); await w.wait(90); // longer than the takeover delay
   assert.equal(await told(gm2.executor.gmWithdraw('o1')), 'ok');
-  go(); await run; await w.settle(); assert.equal(w.order('o1').state, 'review'); assert.deepEqual(books(w), start); assert.equal(w.order('o1').began, false); w.close();
+  work.release(); await run; await w.settle(); assert.equal(w.order('o1').state, 'review'); assert.deepEqual(books(w), start); assert.equal(w.order('o1').began, false); w.close();
 });
-test('race B2: the worker\'s "begin" is already on its way when the withdrawal lands → refused by the server', async () => {
+// B2: the worker's "begin" has left its computer but not reached the server. Whether the first withdrawal is refused or
+// goes through depends only on how long the worker has been silent, so both are tested, each on purpose.
+test('race B2, worker still counted as alive: the first withdrawal is refused, the next one wins, the late "begin" is refused by the server', async () => {
   const w = await paid(); const gm2 = await w.join('gm2'); await w.gm.executor.gmResolve('o1', 'refund'); const start = books(w);
-  const late = w.gm.hold((op) => op.op === 'createPage' && op.data.flags[MOD].evt?.type === 'rgate'); const run = w.gm.executor.reconcile(); await late.arrived; await told(gm2.executor.gmWithdraw('o1')); await wait(90);
-  assert.equal(await told(gm2.executor.gmWithdraw('o1')), 'ok'); late.release(); await run; await w.settle();
-  assert.equal(w.order('o1').state, 'review'); assert.deepEqual(books(w), start); w.close();
+  const late = w.gm.hold(isGate), run = w.gm.executor.reconcile(); await late.arrived;
+  assert.match(await told(gm2.executor.gmWithdraw('o1')), /right now/); assert.equal(w.order('o1').state, 'refunding');
+  await w.wait(90); assert.equal(await told(gm2.executor.gmWithdraw('o1')), 'ok');
+  late.release(); await run; await w.settle(); assert.equal(w.s.refused, 1);
+  assert.equal(w.order('o1').state, 'review'); assert.equal(w.order('o1').began, false); assert.deepEqual(books(w), start); w.close();
+});
+test('race B2, worker silent for longer than the takeover delay: the first withdrawal wins, a second finds nothing to withdraw, the late "begin" is refused', async () => {
+  const w = await paid(); const gm2 = await w.join('gm2'); await w.gm.executor.gmResolve('o1', 'refund'); const start = books(w);
+  const late = w.gm.hold(isGate), run = w.gm.executor.reconcile(); await late.arrived; await w.wait(90);
+  assert.equal(await told(gm2.executor.gmWithdraw('o1')), 'ok'); assert.match(await told(gm2.executor.gmWithdraw('o1')), /no refund request to withdraw/);
+  late.release(); await run; await w.settle(); assert.equal(w.s.refused, 1);
+  assert.equal(w.order('o1').state, 'review'); assert.equal(w.order('o1').began, false); assert.deepEqual(books(w), start); w.close();
 });
 test('race B3: the other way round: the withdrawal is on its way when the refund begins → refused, refund exact', async () => {
   const w = await paid(); const gm2 = await w.join('gm2'); await w.gm.executor.gmResolve('o1', 'refund');
-  const late = gm2.hold((op) => op.op === 'createPage' && op.data.flags[MOD].evt?.type === 'rgate'); const ask = told(gm2.executor.gmWithdraw('o1')); await late.arrived;
+  const late = gm2.hold(isGate), ask = told(gm2.executor.gmWithdraw('o1')); await late.arrived;
   await w.takeOver(w.gm); assert.equal(w.order('o1').state, 'refunded'); late.release();
   assert.match(await ask, /began first/); await w.settle(); assert.equal(w.order('o1').state, 'refunded'); assert.deepEqual(books(w), [550, 600, 8, 0]); w.close();
 });
-test('race, 60 rounds with random delays and takeovers: always exactly one of the two, books always exact', async () => {
-  const seen = { review: 0, refunded: 0 }; let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+/**
+ * Stress: random delays and takeovers. The same seed gives the same rounds on every computer; other seeds explore other
+ * orders. RFX_SEED=<n> starts elsewhere ("random" picks one), RFX_BATCHES=<n> runs more batches of 60. A failure names its round.
+ */
+const FIRST = process.env.RFX_SEED === 'random' ? Math.floor(Math.random() * 1e6) : Number(process.env.RFX_SEED ?? 7), BATCHES = Number(process.env.RFX_BATCHES ?? 5);
+for (let b = 0; b < BATCHES; b++) test(`race, 60 rounds with random delays and takeovers (seed ${FIRST + b}): always exactly one of the two, books always exact`, async () => {
+  const seen = { review: 0, refunded: 0 }; let seed = FIRST + b; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
   for (let i = 0; i < 60; i++) {
+    const at = `seed ${FIRST + b}, round ${i}`;
     const w = await paid({ stuckMs: 8, latency: () => rnd() * 4 }); const gm2 = await w.join('gm2'); const start = books(w); await w.gm.executor.gmResolve('o1', 'refund'); await w.settle();
-    const a = wait(rnd() * 45).then(() => w.gm.executor.reconcile()), b = wait(rnd() * 15).then(() => told(gm2.executor.gmWithdraw('o1')));
-    await a; const said = await b; await w.settle(); await wait(20);
+    const a = w.wait(rnd() * 45).then(() => w.gm.executor.reconcile()), ask = w.wait(rnd() * 15).then(() => told(gm2.executor.gmWithdraw('o1')));
+    await a; const said = await ask; await w.settle(); await w.wait(20);
     if (w.order('o1').state === 'refunding') await w.takeOver(gm2);
     const st = w.order('o1').state; seen[st]++;
-    if (st === 'review') { assert.equal(said, 'ok'); assert.deepEqual(books(w), start); } else { assert.equal(st, 'refunded'); assert.notEqual(said, 'ok'); assert.deepEqual(books(w), [550, 600, 8, 0]); }
+    if (st === 'review') { assert.equal(said, 'ok', at); assert.deepEqual(books(w), start, at); } else { assert.equal(st, 'refunded', at); assert.notEqual(said, 'ok', at); assert.deepEqual(books(w), [550, 600, 8, 0], at); }
     w.close();
   }
-  assert.ok(seen.review > 8 && seen.refunded > 8, JSON.stringify(seen)); console.log(`race rounds: ${JSON.stringify(seen)}`);
+  console.log(`race rounds, seed ${FIRST + b}: ${JSON.stringify(seen)}`);
+  assert.ok(seen.review > 8 && seen.refunded > 8, JSON.stringify(seen)); // both ways round must really have been exercised
 });
-test('withdrawal against another decision in the same moment: one GM is told it did not count', async () => {
-  for (const other of ['manual', 'refund']) for (let i = 0; i < 6; i++) {
-    const w = await margin(); const gm2 = await w.join('gm2'); await w.gm.game.actors.get('IVARS').update({ 'system.wealth.value': 20 }); await w.gm.executor.gmResolve('o1', 'refund'); await w.gm.executor.reconcile(); await w.settle(); const start = books(w);
-    const [a, b] = await Promise.all([wait(i).then(() => told(w.gm.executor.gmWithdraw('o1'))), wait(5 - i).then(() => told(gm2.executor.gmResolve('o1', other, { note: 'Gone.' })))]); await w.settle();
-    const st = w.order('o1').state;
-    assert.equal(a === 'ok', st === 'review' , `${other} ${i} ${st} ${a} / ${b}`); assert.equal(b === 'ok', st !== 'review', `${other} ${i} ${st} ${a} / ${b}`); assert.deepEqual(books(w), start); w.close();
+/** A refund that was asked for and is held, because the Fixer cannot cover it. */
+const heldRefund = async () => { const w = await margin(); const gm2 = await w.join('gm2'); await w.gm.game.actors.get('IVARS').update({ 'system.wealth.value': 20 }); await w.gm.executor.gmResolve('o1', 'refund'); await w.gm.executor.reconcile(); await w.settle(); return { w, gm2, start: books(w) }; };
+for (const other of ['manual', 'refund']) for (const first of ['withdrawal', other]) test(`withdrawal against "${other}" in the same moment, the ${first} reaching the server first: that one counts, the other GM is told`, async () => {
+  const { w, gm2, start } = await heldRefund();
+  // Both GMs have confirmed on the same state and both requests are on their way; only then does either arrive.
+  const mine = w.gm.hold(isGate), theirs = gm2.hold((op) => op.op === 'createPage' && op.data.flags[MOD].evt?.type === 'decide');
+  const a = told(w.gm.executor.gmWithdraw('o1')), b = told(gm2.executor.gmResolve('o1', other, { note: 'Gone.' })); await Promise.all([mine.arrived, theirs.arrived]);
+  const [one, two] = first === 'withdrawal' ? [mine, theirs] : [theirs, mine]; one.release(); await w.settle(); two.release();
+  if (first === 'withdrawal') { assert.equal(await a, 'ok'); assert.match(await b, /already decided/); } else { assert.equal(await b, 'ok'); assert.match(await a, /decided first/); }
+  await w.settle(); const o = w.order('o1');
+  assert.equal(o.state, first === 'withdrawal' ? 'review' : other === 'manual' ? 'resolved' : 'refunding'); assert.equal(o.decisions, 2); assert.deepEqual(books(w), start); w.close();
+});
+test('withdrawal and another decision at every distance from each other: whatever a GM is told was done counted exactly once', async () => {
+  const seen = new Set();
+  for (const other of ['manual', 'refund']) for (let i = 0; i < 12; i++) {
+    const { w, gm2, start } = await heldRefund();
+    const [a, b] = await Promise.all([w.wait(i).then(() => told(w.gm.executor.gmWithdraw('o1'))), w.wait(11 - i).then(() => told(gm2.executor.gmResolve('o1', other, { note: 'Gone.' })))]); await w.settle();
+    // Close together one of the two is refused. Far enough apart the second GM has seen the first one's result and acts on that: then both count, in order.
+    const o = w.order('o1'), ok = (a === 'ok') + (b === 'ok'), at = `${other} ${i} ${o.state} ${a} / ${b}`; seen.add(ok);
+    assert.ok(ok >= 1, at); assert.equal(o.decisions, 1 + ok, at); assert.deepEqual(books(w), start, at);
+    if (ok === 1) assert.equal(o.state === 'review', a === 'ok', at); else assert.ok(['review', other === 'manual' ? 'resolved' : 'refunding'].includes(o.state), at);
+    w.close();
   }
+  assert.deepEqual([...seen].sort(), [1, 2]);
 });
 test('withdrawal is refused when an outcome is uncertain or the window is out of date', async () => {
   const w = await margin(); await w.gm.game.actors.get('IVARS').update({ 'system.wealth.value': 20 }); await w.gm.executor.gmResolve('o1', 'refund'); const old = w.gm.executor.assessOrder('o1').sig; await w.gm.executor.reconcile(); await w.settle();
@@ -183,7 +218,7 @@ test('crews: a buyer outside the Fixer\'s crew, or a character that is not their
   assert.equal(alex.store.visibleOrders().length, 2); assert.equal(w.peon.store.visibleOrders().length, 0); w.close();
 });
 for (const how of ['edit', 'delete']) for (const whose of ['request', 'fulfil']) test(`a player's ${how} of the ${whose} after paying hides nothing: refundable, not closable, not resumable`, async () => {
-  const w = await world(); await w.place('o1'); w.gm.executor.testing.failAfter = 'wallet'; await w.gm.executor.reconcile(); await w.settle(); await wait(80);
+  const w = await world(); await w.place('o1'); w.gm.executor.testing.failAfter = 'wallet'; await w.gm.executor.reconcile(); await w.settle(); await w.wait(80);
   const c = whose === 'request' ? w.peon : w.steven, page = [...c.store.outboxOf(c.userId).pages][0]; await (how === 'edit' ? page.update({ name: 'x' }) : page.delete()); await w.settle();
   await w.gm.executor.reconcile(); const o = w.order('o1'); assert.equal(o.state, 'attention'); assert.equal(w.gm.executor.assessOrder('o1').a.anything, true);
   assert.match(await told(w.gm.executor.gmDecide(o, 'close')), /already committed/); assert.match(await told(w.gm.executor.gmResolve('o1', 'resume')), /changed or removed/);
@@ -245,4 +280,15 @@ test('Fixer desk: someone the Fixer is lent to gets no desk, is never chosen as 
   await w.steven.store.append('fulfil', 'o1', { total: 500, rev: 0, hours: 5 }); await lend(w, 'IVARS', { steven: 0 }); await w.gm.executor.reconcile(); await w.settle();
   assert.equal(w.order('o1').waiting.kind, 'identity'); assert.match(w.order('o1').waiting.private.gm, /no longer owned/); assert.equal((await w.steven.ui.openFixer({ tab: 'desk' })._prepareContext()).tab, 'desk'); assert.equal(w.peon.store.visibleOrders()[0].waiting.private, null);
   await lend(w, 'IVARS', { steven: 3 }); await w.gm.executor.reconcile(); await w.settle(); assert.equal(w.order('o1').state, 'delivered'); w.close();
+});
+
+/* ---------------- 0.5.4: what the shop says matches what the player can do ---------------- */
+test('shop guidance: no character → look only, nothing to buy with; no Fixer → retail only; a Fixer → both', async () => {
+  const w = await world(); const shop = async (c, pick) => { const app = c.ui.openFixer({ tab: 'shop' }); app.picked = pick ?? null; return app._prepareContext(); };
+  let c = await shop(w.peon); assert.equal(c.noShopper, false); assert.match(c.hint, /buy yourself; your crew's Fixer can get more/);
+  await w.gm.send({ op: 'user', id: 'peon', changes: { character: null } }); await w.gm.send({ op: 'setting', key: 'groups', value: [] }); await w.settle();
+  c = await shop(w.peon, KEVLAR.uuid); assert.equal(c.noShopper, true); assert.ok(c.rows.length > 0); assert.match(c.hint, /look around/); assert.equal(/buy yourself|Pick something on the left/.test(c.hint), false);
+  assert.equal(c.detail.price, '50eb'); assert.equal(c.detail.button, null);
+  await w.gm.send({ op: 'user', id: 'peon', changes: { character: 'RONIN' } }); await w.settle();
+  c = await shop(w.peon, KEVLAR.uuid); assert.equal(c.noShopper, false); assert.match(c.hint, /none is set up yet/); assert.match(c.detail.button, /^Buy/); w.close();
 });

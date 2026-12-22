@@ -6,15 +6,17 @@
  * Foundry 13.351, docs/FIXER_DESIGN.md section 1): one operation at a time, a second document with an id that exists is refused,
  * stamps are the server's, every client hears about every change in the same order, and a client's own request
  * answers only after everything the server did before it has arrived.
+ * Time is simulated too (clock.mjs), for the server, the network and the module's own `Date.now()`.
  * It is a simulation. It proves the logic and the races we can think of, not Foundry itself.
  */
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { SimClock } from './clock.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const GLOBALS = ['game', 'foundry', 'CONST', 'Hooks', 'Actor', 'JournalEntry', 'JournalEntryPage', 'Folder', 'fromUuid', 'console', 'setTimeout', 'clearTimeout'];
+const GLOBALS = ['game', 'foundry', 'CONST', 'Hooks', 'Actor', 'JournalEntry', 'JournalEntryPage', 'Folder', 'fromUuid', 'console', 'setTimeout', 'clearTimeout', 'Date'];
 const clone = (x) => (x === undefined ? undefined : structuredClone(x));
 const plain = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const merge = (t, s) => { for (const [k, v] of Object.entries(s)) { if (plain(v) && plain(t[k])) merge(t[k], v); else t[k] = clone(v); } return t; };
@@ -37,10 +39,10 @@ const newId = () => `id${String(++seq).padStart(14, '0')}`;
 
 export class Server {
   constructor({ skew = 5000, products = [] } = {}) {
-    this.skew = skew; this.clients = []; this.products = products; this.log = []; this.refused = 0;
+    this.clock = new SimClock(); this.skew = skew; this.clients = []; this.products = products; this.log = []; this.refused = 0;
     this.world = { actors: {}, journals: {}, folders: {}, settings: {}, crew: {}, combats: [], users: {}, registry: null };
   }
-  now() { return Date.now() + this.skew; }
+  now() { return this.clock.now() + this.skew; }
   /** One operation, start to finish; then everyone is told, in the same order. */
   run(user, op) {
     const events = this.#exec(user, op);
@@ -121,7 +123,7 @@ export class Client {
   async #pump() {
     if (this.busy) return; this.busy = true;
     while (this.inbox.length) {
-      await new Promise((r) => setTimeout(r, this.latency()));
+      await this.server.clock.sleep(this.latency());
       while (this.pausedIn) await this.pausedIn.promise;
       const { events, done } = this.inbox.shift();
       for (const ev of events ?? []) { this.#apply(ev); for (const h of this.hooks) h(ev); }
@@ -146,7 +148,7 @@ export class Client {
   /** Send one operation; answers after everything that happened on the server before it has reached this client. */
   async send(op) {
     if (!this.open) return new Promise(() => {}); // a closed browser never answers
-    await new Promise((r) => setTimeout(r, this.latency()));
+    await this.server.clock.sleep(this.latency());
     for (const g of [...this.gates]) if (g.match(op)) { this.gates.splice(this.gates.indexOf(g), 1); g.reached(); await g.promise; }
     if (!this.open) return new Promise(() => {});
     let err = null;
@@ -197,7 +199,7 @@ export class Client {
       JournalEntry: { create: (data) => self.send({ op: 'createJournal', data }) }, Folder: { create: (data) => self.send({ op: 'createFolder', data }) },
       JournalEntryPage: { create: async (data, { parent }) => { await self.send({ op: 'createPage', parent: parent.id, data }); return journal(parent.id).pages.get(data._id); } },
       // Timers of the module are switched off: a test decides when a client reconciles, so every race is on purpose.
-      setTimeout: () => 0, clearTimeout: () => {},
+      setTimeout: () => 0, clearTimeout: () => {}, Date: { now: () => S.clock.now() },
       fromUuid: async (uuid) => { const p = S.products.find((x) => x.uuid === uuid); return p ? productDoc(p) : null; },
       console: { ...console, info: (...a) => self.notices.push(a.join(' ')), warn: (...a) => self.notices.push(a.map((x) => x?.message ?? x).join(' ')) } };
     // The real files, copied once per client with this client's globals put in front, so each client has its own module state.
@@ -211,6 +213,6 @@ export class Client {
   }
 }
 /** Join: the client starts from the server's world as it is now. */
-export async function connect(server, userId, opts) { const c = new Client(server, userId, opts); server.clients.push(c); await c.load(); return c; }
+export async function connect(server, userId, opts) { const c = new Client(server, userId, opts); server.clients.push(c); await server.clock.hold(() => c.load()); return c; }
 /** Wait until nothing is on its way to anyone. */
-export async function settle(server, ms = 25) { let quiet = 0; while (quiet < ms) { const busy = server.clients.some((c) => c.open && c.inbox.length && !c.pausedIn); quiet = busy ? 0 : quiet + 5; await new Promise((r) => setTimeout(r, 5)); } }
+export async function settle(server, ms = 25) { let quiet = 0; while (quiet < ms) { const busy = server.clients.some((c) => c.open && c.inbox.length && !c.pausedIn); quiet = busy ? 0 : quiet + 5; await server.clock.sleep(5); } }

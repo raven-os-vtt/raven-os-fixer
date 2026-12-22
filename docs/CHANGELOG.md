@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.4 (2026-12-22)
+From Orrin's review of 0.5.3. No change to who may trade, or to how money, hours or items move.
+- A player with no character that can shop is no longer invited to buy. The catalogue stays open to browse; picking something shows what it is and what it costs, and says why it can't be ordered. The hint for players without a Fixer says so too.
+- Tests: the simulated Foundry has its own clock, so results no longer depend on the computer's timers (0.5.3's suite failed on Windows). Races are forced both ways on purpose; the random stress is five batches of 60 with fixed seeds (`RFX_SEED`, `RFX_BATCHES` for more).
+
 ## 0.5.3 (2026-12-22)
 - A refund that carried on after an interruption showed the GM a harmless red "_id already exists" error. It no longer asks the server for a record it can already see.
 - Restart kit: the browser that sets the test up no longer finishes the interrupted refund itself before the restart.

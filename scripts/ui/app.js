@@ -79,7 +79,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     const liveHere = isGM ? setting('liveMode') : liveAllowed([actor?.id]);
     const ctx = { tab: this.tab, tabs, isGM, simulated: !liveHere, liveNote: isGM && liveHere, status: this.status, busy: this.busy, online,
-      noRecord: !isGM && !hasRecord(), actor: actor ? { id: actor.id, name: actor.name, wealth: eb(actor.system?.wealth?.value ?? 0) } : null,
+      noRecord: !isGM && !hasRecord(), noShopper: !isGM && !actor, actor: actor ? { id: actor.id, name: actor.name, wealth: eb(actor.system?.wealth?.value ?? 0) } : null,
       chars: chars.length > 1 ? chars.map((a) => ({ id: a.id, name: a.name, sel: a.id === actor?.id })) : null,
       mine, desk: { todo, rest: desk.filter((o) => !o.can.fulfil) }, queue, all: isGM ? orders.map(view).map((x) => (queue.some((q) => q.id === x.id) ? { ...x, panel: null, can: { ...x.can, review: false, resolve: false } } : x)) : [], legacy: isGM ? legacyCommitted(orders).map(view) : [],
       groupSource: { fixer: 'this module\'s commerce groups', 'interface-core': 'the shared crew registry', hq: 'HQ Extension crews', none: 'none set' }[groups().source] };
@@ -130,7 +130,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const cat = Number.isSafeInteger(p.price) ? categoryOf(p.price, tiers) : null;
       const fixer = offer?.fixerActorId ? fixers.find((f) => f.actorId === offer.fixerActorId) : null;
       const hours = offer ? (fixer ? fixerSourcingHours(cat) : retailHours()) : null;
-      detail = { name: p.name, img: p.img, uuid: p.uuid, source: p.source, pack: p.packLabel, category: cat ? TIER_LABELS[cat] : null,
+      detail = { name: p.name, price: row.price, img: p.img, uuid: p.uuid, source: p.source, pack: p.packLabel, category: cat ? TIER_LABELS[cat] : null,
         unit: unit.size > 1 ? `Sold as a ${unit.label}` : 'Sold singly', gets: this.qty * unit.size, qty: this.qty, reason: row.av.reason,
         routes: offers.map((o) => ({ id: o.routeId, label: o.kind === 'retail' ? 'Retail' : `${o.label} (Operator ${fixers.find((f) => f.actorId === o.fixerActorId)?.rank ?? '?'})`, on: o.routeId === offer?.routeId })),
         total: total === null ? null : eb(total), needsApproval: !!row.av.needsApproval,
@@ -140,9 +140,13 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
         fixerName: fixer?.name ?? null };
     }
     this._rows = rows;
-    return { rows: rows.map(({ av, p, ...r }) => r), count: rows.length, detail, search: this.search,
+    const noFixers = !fixers.length, pairing = !!actor && noFixers && needsPairing(user.id, actor.id);
+    // What this player can really do here, said before anything is picked.
+    const hint = !actor ? 'You can look around: pick something to see what it is and what it costs. Ordering has to wait until one of your characters is set up to shop.'
+      : `Pick something on the left. Anything up to 100eb you can buy yourself${!noFixers ? '; your crew\'s Fixer can get more.' : pairing ? '. For more, your GM first has to say which of your characters is in the crew.' : '. For more you need a Fixer in your crew, and none is set up yet.'}`;
+    return { rows: rows.map(({ av, p, ...r }) => r), count: rows.length, detail, hint, search: this.search,
       types: [{ id: 'all', label: 'Everything', sel: this.type === 'all' }, ...SELLABLE.map((t) => ({ id: t, label: TYPE_LABEL[t], sel: this.type === t }))],
-      noShopper: !actor && !user.isGM, noFixers: !fixers.length, needsPairing: !!actor && !fixers.length && needsPairing(user.id, actor.id) };
+      noFixers, needsPairing: pairing };
   }
 
   #orderView(o, { online, isGM }) {

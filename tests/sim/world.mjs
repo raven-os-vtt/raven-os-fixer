@@ -17,7 +17,7 @@ export async function world({ buyer = 500, fixer = 600, days = 1, stuckMs = 60, 
   const gm = await join('gm'); await gm.store.provision(); await settle(s);
   const peon = await join('peon'), steven = await join('steven');
   const A = (id) => s.world.actors[id];
-  return { s, gm, peon, steven, join, A, settle: () => settle(s),
+  return { s, gm, peon, steven, join, A, wait: (ms) => s.clock.sleep(ms), settle: () => settle(s),
     eb: (id) => A(id).system.wealth.value, bank: (id) => A(id).flags[MOD]?.hours?.bank ?? 0, daysOf: (id) => s.world.crew[id].events.reduce((n, e) => n + (e.kind === 'award' ? e.days : -e.days), 0),
     items: (id, order) => A(id).items.filter((i) => i.flags?.[MOD]?.order === order).length,
     order: (id, c = gm) => c.store.allOrders().find((o) => o.id === id),
@@ -33,8 +33,8 @@ export async function world({ buyer = 500, fixer = 600, days = 1, stuckMs = 60, 
       await user.store.append('request', id, { customerActorId: actorId, fixerActorId: null, fixerUserId: null, routeId: 'retail', line: { uuid: product.uuid, name: product.name, img: '', type: product.type, unitPrice: product.price, qty, unitSize: 1 }, total: product.price * qty, delivery: { kind: 'inventory' }, live: true }); await settle(s);
     },
     /** A second GM client finds work left behind: it has to watch the till go quiet for the takeover delay first. */
-    async takeOver(c) { await c.executor.reconcile(); await new Promise((r) => setTimeout(r, stuckMs + 15)); await c.executor.reconcile(); await settle(s); },
+    async takeOver(c) { await c.executor.reconcile(); await s.clock.sleep(stuckMs + 15); await c.executor.reconcile(); await settle(s); },
     /** Settle until the given step, then stop as if the client had died there, and pause for review. */
-    async pausedAfter(id, step, opts) { await this.place(id, RIFLE, opts); gm.executor.testing.failAfter = step; await gm.executor.reconcile(); await settle(s); await gm.executor.gmReview(id); await new Promise((r) => setTimeout(r, stuckMs + 10)); await settle(s); },
+    async pausedAfter(id, step, opts) { await this.place(id, RIFLE, opts); gm.executor.testing.failAfter = step; await gm.executor.reconcile(); await settle(s); await gm.executor.gmReview(id); await s.clock.sleep(stuckMs + 10); await settle(s); },
     close: () => s.close() };
 }
