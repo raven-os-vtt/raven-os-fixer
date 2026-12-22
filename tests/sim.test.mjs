@@ -39,6 +39,7 @@ for (const at of ['gate', 'wallet', 'time']) test(`refund interrupted after "${a
   assert.match(await told(gm2.executor.gmWithdraw('o1')), /already begun/);
   assert.match(await told(gm2.executor.gmResolve('o1', 'resume')), /no longer waiting/);
   await w.takeOver(gm2); await gm2.executor.reconcile(); await w.settle();
+  assert.equal(w.s.refused, 0); // no pointless request that Foundry would show the GM as a red error
   assert.equal(w.order('o1', gm2).state, 'refunded'); assert.deepEqual(books(w), [start[0] + 500, start[1], 8, 0]);
   assert.equal(w.A('RONIN').system.wealth.transactions.filter((t) => /Refund/.test(t[1])).length, 1); w.close();
 });

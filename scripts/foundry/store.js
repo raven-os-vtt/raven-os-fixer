@@ -107,6 +107,9 @@ export async function append(type, orderId, payload = {}, rev = 0, summary = '')
   const parent = myRecord();
   if (!parent) throw new Error('Your Fixer record has not been set up yet. It is created the next time a GM is connected.');
   const evt = { v: 1, type, orderId, rev, ...payload };
+  // Already there: the answer is no. Asking the server would say the same, but Foundry shows its refusal as a red error.
+  // (When two clients ask in the same moment the server still decides, and the slower one still sees that message.)
+  if (parent.pages.get(eventId(orderId, type, rev))) return false;
   try {
     learn(await JournalEntryPage.create({ _id: eventId(orderId, type, rev), name: `${type} · ${orderId}`, type: 'text', text: { content: `<p>${foundry.utils.escapeHTML(summary || type)}</p>` }, flags: { [MOD]: { evt } } }, { parent, keepId: true }));
     return true;

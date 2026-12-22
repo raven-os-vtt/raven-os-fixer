@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3 (2026-12-22)
+- A refund that carried on after an interruption showed the GM a harmless red "_id already exists" error. It no longer asks the server for a record it can already see.
+- Restart kit: the browser that sets the test up no longer finishes the interrupted refund itself before the restart.
+
 ## 0.5.2 (2026-12-22)
 Found in the Foundry round on 0.5.1. No change to how money, hours or items move.
 - A request its author edited after the settlement had started was shown with the edited quantity and price. Everyone now sees the terms it was settled on.

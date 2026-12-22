@@ -37,7 +37,7 @@ const newId = () => `id${String(++seq).padStart(14, '0')}`;
 
 export class Server {
   constructor({ skew = 5000, products = [] } = {}) {
-    this.skew = skew; this.clients = []; this.products = products; this.log = [];
+    this.skew = skew; this.clients = []; this.products = products; this.log = []; this.refused = 0;
     this.world = { actors: {}, journals: {}, folders: {}, settings: {}, crew: {}, combats: [], users: {}, registry: null };
   }
   now() { return Date.now() + this.skew; }
@@ -62,7 +62,7 @@ export class Server {
         const j = w.journals[op.parent]; if (!j) throw new Error('No such journal');
         if (!u.isGM && j.ownership?.[user] !== 3) throw new Error('lacks permission');
         const id = op.data._id ?? newId();
-        if (j.pages[id]) throw new Error(`JournalEntryPage with _id ${id} already exists`);
+        if (j.pages[id]) { this.refused++; throw new Error(`JournalEntryPage with _id ${id} already exists`); }
         const d = clone({ ...op.data, _id: id }); stamp(d, true); j.pages[id] = d;
         return [{ e: 'page', parent: op.parent, d: clone(d) }];
       }
