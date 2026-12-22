@@ -29,6 +29,7 @@ import { MOD, setting, liveAllowed, log, warn } from './config.js';
 import { STATE } from '../core/orders.js';
 import { buildPlan, publicPlan, fundsShort } from '../core/settlement.js';
 import { resolveOverride } from '../core/overrides.js';
+import { DAY_HOURS } from '../core/hours.js';
 import { eligibleFixers } from '../core/groups.js';
 import { append, setWait, allOrders, allEvents, provision, acquireTill, releaseTill, tillMine, serverNow } from './store.js';
 import { resolveProduct, packOf, priceTiers } from './catalogue.js';
@@ -74,9 +75,13 @@ async function stepTime(order, plan) {
   if (!actor) throw new Error('The character who spends the time is missing.');
   const h = hoursOf(actor);
   if (h.tx[order.id] !== undefined) return; // already charged for this order
-  // Days come out of Crew Tools first (tagged, so they are found again); then our hours bank and the mark, together.
-  const spent = t.drawDays > 0 ? await spendDays(actor, t.drawDays, order.id, `${order.line.name} ×${order.line.qty}`) : (findSpend(actor.id, order.id)?.days ?? 0);
-  const bank = Math.round((h.bank + spent * 8 - t.hours) * 100) / 100;
+  // How many whole days to draw is worked out now, from the bank as it is now: the plan fixes the hours, and other
+  // orders may have drawn a day since it was made. Days come out of Crew Tools first (tagged, so they are found
+  // again after an interruption); then our hours bank and the mark, together.
+  const already = findSpend(actor.id, order.id)?.days ?? 0;
+  const draw = Math.max(0, Math.ceil((t.hours - h.bank - already * DAY_HOURS) / DAY_HOURS - 1e-9));
+  const spent = draw > 0 ? await spendDays(actor, draw, order.id, `${order.line.name} ×${order.line.qty}`) : already;
+  const bank = Math.round((h.bank + spent * DAY_HOURS - t.hours) * 100) / 100;
   if (bank < 0) throw new Error(`The hours do not add up (bank ${h.bank}h, drew ${spent} day(s), needs ${t.hours}h).`);
   await actor.update({ [`flags.${MOD}.hours`]: { bank, tx: { ...h.tx, [order.id]: t.hours } } }, { render: false });
 }

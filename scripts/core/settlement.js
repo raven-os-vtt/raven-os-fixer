@@ -70,7 +70,7 @@ export function buildPlan(order, facts) {
   if (t.kind === 'ok') {
     const spend = spendHours({ days: t.days, bank: t.bank ?? 0 }, hours);
     // Like a wallet, someone's downtime balance is theirs: the other side only learns that the order is waiting for it.
-    if (!spend.ok) return { ok: false, wait: 'downtime', problems: [`Waiting for ${whoName.toLowerCase()} to have the downtime.`],
+    if (!spend.ok) return { ok: false, wait: 'downtime', problems: [`Waiting for ${viaFixer ? 'the Fixer' : 'the buyer'} to have the downtime.`],
       private: { actorId: time.actorId, text: `You need ${hours}h of downtime for this and have ${t.days} day(s) and ${t.bank ?? 0}h.`, gm: `needs ${hours}h of downtime for this and has ${t.days} day(s) and ${t.bank ?? 0}h.` } };
     time = { ...time, charge: true, known: true, drawDays: spend.drawDays, daysAfter: spend.days, bankAfter: spend.bank };
   } else if (t.kind === 'off') {

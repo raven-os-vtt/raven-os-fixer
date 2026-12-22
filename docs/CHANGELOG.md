@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3 (2026-12-22)
+- A settlement taken over after an interruption works out how many downtime days to draw from the hours bank as it is then, so it no longer draws a day it does not need.
+- Wording: "Waiting for the Fixer to have the downtime." Adds the restart test (`docs/RESTART_TEST.md`, `docs/restart-test/`).
+
 ## 0.3.2 (2026-12-22)
 - Fix (found in testing 0.3.0/0.3.1): an interrupted settlement was never taken over, because the takeover delay was measured against Foundry's `game.time.serverTime`, which is not a wall clock. It is now measured against the server's own stamps on our records.
 - "Awaiting downtime" keeps the other side's balance private, like the funds waits. The GM sees who is short and by how much.
