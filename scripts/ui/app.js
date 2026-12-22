@@ -5,13 +5,14 @@
 import { MOD, setting, liveAllowed } from '../foundry/config.js';
 import { products, cached, TYPE_LABEL, SELLABLE, priceTiers } from '../foundry/catalogue.js';
 import { fixersFor, charactersOf, myFixers, groups, needsPairing } from '../foundry/crew.js';
-import { append, visibleOrders, hasRecord, serverNow } from '../foundry/store.js';
-import { executorOnline, gmDecide, scheduleReconcile, assessOrder, gmReview, gmResolve, gmAck, Stale } from '../foundry/executor.js';
+import { append, visibleOrders, hasRecord, serverNow, gmNotes } from '../foundry/store.js';
+import { executorOnline, gmDecide, scheduleReconcile, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, Stale } from '../foundry/executor.js';
 import { STEP_NAME } from '../core/recovery.js';
 import { availability } from '../core/routes.js';
 import { categoryOf, purchaseUnit, lineTotal, TIER_LABELS } from '../core/prices.js';
-import { fixerSourcingHours, retailHours } from '../core/hours.js';
-import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, gmQueue, legacyCommitted, stepsDone } from '../core/orders.js';
+import { fixerSourcingHours, retailHours, spendHours, potentialHours, DAY_HOURS } from '../core/hours.js';
+import { downtimeStatus } from '../foundry/downtime.js';
+import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, canWithdraw, gmQueue, legacyCommitted, stepsDone } from '../core/orders.js';
 import { registry } from '../foundry/registry.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
@@ -42,13 +43,13 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       cancel: FixerApp.#customer, accept: FixerApp.#customer, decline: FixerApp.#customer,
       fulfil: FixerApp.#fulfil, reprice: FixerApp.#reprice, refuse: FixerApp.#refuse,
       approve: FixerApp.#gm, reject: FixerApp.#gm, closeOrder: FixerApp.#gm, openItem: FixerApp.#openItem,
-      review: FixerApp.#panelOpen, resolve: FixerApp.#panelOpen, panelMode: FixerApp.#panelMode, panelGo: FixerApp.#panelGo, panelShut: FixerApp.#panelShut, ack: FixerApp.#ack,
+      review: FixerApp.#panelOpen, resolve: FixerApp.#panelOpen, withdraw: FixerApp.#panelOpen, panelMode: FixerApp.#panelMode, panelGo: FixerApp.#panelGo, panelShut: FixerApp.#panelShut, ack: FixerApp.#ack,
     },
   };
   static PARTS = { body: { template: `modules/${MOD}/templates/fixer.hbs`, scrollable: ['.rfx-list', '.rfx-orders'] } };
 
   tab = null; type = 'all'; search = ''; picked = null; qty = 1; routeId = null; actorId = null; status = ''; busy = false;
-  /** The one open recovery panel in the GM queue: { id, mode: 'review' | 'resolve' | 'refund' | 'manual', sig, note }. */
+  /** The one open recovery panel in the GM queue: { id, mode: 'review' | 'resolve' | 'refund' | 'manual' | 'withdraw', sig, note, gmNote, gmOpen }. */
   panel = null;
 
   #say(text) { this.status = text; this.render(); }
@@ -78,8 +79,25 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       chars: chars.length > 1 ? chars.map((a) => ({ id: a.id, name: a.name, sel: a.id === actor?.id })) : null,
       mine, desk: { todo, rest: desk.filter((o) => !o.can.fulfil) }, queue, all: isGM ? orders.map(view).map((x) => (queue.some((q) => q.id === x.id) ? { ...x, panel: null, can: { ...x.can, review: false, resolve: false } } : x)) : [], legacy: isGM ? legacyCommitted(orders).map(view) : [],
       groupSource: { fixer: 'this module\'s commerce groups', 'interface-core': 'the shared crew registry', hq: 'HQ Extension crews', none: 'none set' }[groups().source] };
+    if (this.tab === 'desk') ctx.accounts = fixerChars.map((f) => this.#account(game.actors.get(f.actorId))).filter(Boolean);
     if (this.tab === 'shop') Object.assign(ctx, await this.#shop(user, actor));
     return ctx;
+  }
+
+  /** One character's two balances, kept apart: whole Crew Tools days, and banked Fixer work hours. Own characters only. */
+  #account(actor) {
+    if (!actor?.isOwner) return null;
+    const t = downtimeStatus(actor);
+    if (t.kind === 'off') return null;
+    if (t.kind !== 'ok') return { name: actor.name, unknown: true };
+    return { name: actor.name, days: t.days, dayWord: t.days === 1 ? 'day' : 'days', reserved: t.reserved, bank: t.bank, potential: potentialHours(t), dayHours: DAY_HOURS, t };
+  }
+  /** What a job of `hours` would do to it, in words. Nothing is spent by showing this. */
+  #jobLine(account, hours) {
+    if (!account?.t || !(hours > 0)) return null;
+    const r = spendHours(account.t, hours), days = (n) => `${n} downtime day${n === 1 ? '' : 's'}`;
+    if (!r.ok) return `Not enough yet: the order waits until there is.`;
+    return r.drawDays ? `${account.t.bank > 0 ? 'Uses the bank first, then draws' : 'Draws'} ${days(r.drawDays)}. Leaves ${days(r.days)} and ${r.bank}h banked.` : `Comes out of the bank. Leaves ${days(r.days)} and ${r.bank}h banked.`;
   }
 
   async #shop(user, actor) {
@@ -112,7 +130,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
         unit: unit.size > 1 ? `Sold as a ${unit.label}` : 'Sold singly', gets: this.qty * unit.size, qty: this.qty, reason: row.av.reason,
         routes: offers.map((o) => ({ id: o.routeId, label: o.kind === 'retail' ? 'Retail' : `${o.label} (Operator ${fixers.find((f) => f.actorId === o.fixerActorId)?.rank ?? '?'})`, on: o.routeId === offer?.routeId })),
         total: total === null ? null : eb(total), needsApproval: !!row.av.needsApproval,
-        time: offer ? (fixer ? `${fixer.name} spends about ${hours}h of downtime` : `About ${hours}h of your downtime (online order)`) : null,
+        time: offer ? (fixer ? `${fixer.name} spends ${hours} work hours on this` : `Takes ${hours} of your own work hours (online order)`) : null,
+        account: offer && !fixer ? this.#account(actor) : null, job: offer && !fixer ? this.#jobLine(this.#account(actor), hours) : null,
         button: offer && actor ? (fixer ? `Request from ${fixer.name.split(' ')[0]} · ${eb(total)}` : `Buy · ${eb(total)}`) : null,
         fixerName: fixer?.name ?? null };
     }
@@ -143,9 +162,10 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.state === STATE.RECONCILE) { cls = 'attention'; note = isGM ? `${o.reconcile?.reason ?? ''} Choose Resolve.`.trim() : 'This order is waiting for a GM to sort it out. Nothing more happens until they decide.'; }
     if (o.state === STATE.ATTENTION && o.claim?.live && !isGM) note = 'This order is waiting for a GM to sort it out.';
     if (o.state === STATE.REFUNDING) { cls = 'waiting'; note = 'Being refunded now.'; }
+    if (o.tampered && isGM && o.state === STATE.ATTENTION && o.claim?.live) note = `${o.reason} What had already happened is on record: choose Resolve.`;
     if (o.state === STATE.REFUNDED) { cls = 'refunded';
       const line = (x) => (x.kind === 'eb' ? (isGM ? `${who(x.actorId)} ${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.amount > 0 ? `${eb(x.amount)} returned to you` : `${eb(-x.amount)} taken back from you`)
-        : (isGM ? `${who(x.actorId)} +${x.amount}h downtime` : `${x.amount}h of downtime given back to you`));
+        : (isGM ? `${who(x.actorId)} +${x.amount}h banked Fixer work hours` : `${x.amount}h put back in your banked Fixer work hours`));
       const lines = (o.refund?.adjust ?? []).filter((x) => isGM || mineActor(x.actorId)).map(line);
       note = `Refunded by the GM. ${lines.length ? `${lines.join('; ')}.` : (isGM ? 'Nothing had to be given back.' : 'Nothing of yours had been taken.')} Nothing was delivered.`; }
     if (o.state === STATE.RESOLVED) { cls = 'resolved';
@@ -153,11 +173,13 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.state === STATE.CANCELLED && o.legacyCommitted?.length) { label = 'Cancelled · resources committed'; cls = 'attention'; }
     if (o.state === STATE.SETTLING && o.paused && isGM) note += ' To stop it, use Pause for review.';
     const panel = isGM && this.panel?.id === o.id ? this.#panelView(o) : null;
+    const priv = isGM && o.state === STATE.RESOLVED ? gmNotes(o.id).map((n) => ({ text: n.text, by: game.users.get(n.by)?.name ?? 'a GM' })) : [];
+    const job = !isGM && can.fulfil && o.fixerActorId ? this.#jobLine(this.#account(game.actors.get(o.fixerActorId)), this.#hoursFor(o)) : null;
     if (o.state === STATE.REQUESTED && o.fixerUserId && o.fixerUserId !== game.user.id) note ||= `Waiting for ${game.actors.get(o.fixerActorId)?.name ?? 'the Fixer'}.`;
     const pend = o.pending ? { ...o.pending, was: eb(o.pending.original), now: eb(o.pending.total), delta: `${o.pending.delta >= 0 ? '+' : '−'}${eb(Math.abs(o.pending.delta))}` } : null;
     return { id: o.id, name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
       customer: game.actors.get(o.customerActorId)?.name ?? '?', fixer: o.fixerActorId ? (game.actors.get(o.fixerActorId)?.name ?? '?') : 'Retail',
-      label, cls, note, pend, can, live: o.live, parked: !!o.paused, panel, hours: o.fixerActorId ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
+      label, cls, note, pend, can, live: o.live, parked: !!o.paused, panel, priv: priv.length ? priv : null, job, hours: o.fixerActorId ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
       gmDetail: isGM && o.notes.length ? o.notes.join(' ') : null };
   }
   /** The recovery panel for one order: what is done, outstanding and uncertain, what is committed, and what each choice would do. */
@@ -168,25 +190,28 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const can = actionsFor(o, { userId: game.user.id, isGM: true });
     let moved = false;
     if (p.mode === 'review' && !can.includes('review')) { if (!can.includes('resolve')) { this.panel = null; return null; } p.mode = 'resolve'; moved = true; }
-    else if (p.mode !== 'review' && !can.includes('resolve')) { this.panel = null; return null; }
+    else if (p.mode === 'withdraw' && !can.includes('withdraw')) { if (!can.includes('resolve')) { this.panel = null; return null; } p.mode = 'resolve'; moved = true; }
+    else if (p.mode !== 'review' && p.mode !== 'withdraw' && !can.includes('resolve')) { this.panel = null; return null; }
     const changed = moved || (p.sig !== undefined && p.sig !== v.sig); // ask again on the new state
     p.sig = v.sig;
     const who = (id) => game.actors.get(id)?.name ?? 'a character that no longer exists';
     const c = v.a.committed, steps = (list) => list.map((s) => ({ name: STEP_NAME[s], text: v.a.steps[s].text }));
     const ebLines = c.eb.filter((e) => e.delta !== 0).map((e) => `${who(e.actorId)} ${e.delta < 0 ? `paid ${eb(-e.delta)}` : `received ${eb(e.delta)} net`}${e.refunded !== null ? ' (given back)' : ''}`);
     const refund = v.refund, live = o.state === STATE.SETTLING;
-    const adj = refund.adjust.map((x) => (x.kind === 'eb' ? `${who(x.actorId)} ${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : `${who(x.actorId)} +${x.amount}h of downtime (hours bank)`));
+    const adj = refund.adjust.map((x) => (x.kind === 'eb' ? `${who(x.actorId)} ${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : `${who(x.actorId)} +${x.amount}h banked Fixer work hours`));
     const short = refund.short.map((x) => `${who(x.actorId)} is ${eb(x.by)} short of the ${eb(x.needs)} to give back`);
-    const noResume = o.compensating ? 'A refund has already begun.' : !o.claim?.plan ? 'Nothing was started.' : v.a.uncertain.length ? 'An outcome is uncertain.' : null;
-    return { mode: p.mode, changed, note: p.note ?? '', busy: this.busy,
-      title: p.mode === 'review' ? 'Pause this settlement for review?' : p.mode === 'refund' ? 'Refund: what will change' : p.mode === 'manual' ? 'Resolve manually' : 'Resolve this order',
+    const noResume = o.compensating ? (canWithdraw(o) ? 'A refund was asked for. Withdraw that request first.' : 'A refund has already begun.') : o.tampered ? 'A record of this order was changed after it was sent.' : !o.claim?.plan ? 'Nothing was started.' : v.a.uncertain.length ? 'An outcome is uncertain.' : null;
+    return { mode: p.mode, changed, note: p.note ?? '', gmNote: p.gmNote ?? '', gmOpen: !!p.gmOpen, busy: this.busy,
+      asked: !!o.compensating, canWithdraw: v.withdraw.ok, withdrawWhy: v.withdraw.reasons,
+      title: p.mode === 'review' ? 'Pause this settlement for review?' : p.mode === 'refund' ? 'Refund: what will change' : p.mode === 'manual' ? 'Resolve manually' : p.mode === 'withdraw' ? 'Withdraw the refund request?' : 'Resolve this order',
       done: steps(v.a.done), outstanding: steps(v.a.outstanding), uncertain: steps(v.a.uncertain),
       characters: `${who(o.customerActorId)} (customer)${o.fixerActorId ? `, ${who(o.fixerActorId)} (Fixer)` : ''}`,
-      eb: ebLines.join('; ') || 'None', hours: c.hours ? `${who(c.hours.actorId)}: ${c.hours.hours}h${c.hours.refunded !== null ? ' (given back)' : ''}` : 'None',
+      eb: ebLines.join('; ') || 'None', hours: c.hours ? `${who(c.hours.actorId)}: ${c.hours.hours} work hours${c.hours.refunded !== null ? ' (given back)' : ''}` : 'None',
       items: c.items?.delivered ? `${c.items.amount} × ${c.items.name} delivered to ${who(c.items.actorId)}` : c.items?.have ? `${c.items.have} of ${c.items.want} items found (uncertain)` : 'Nothing delivered',
       consequence: p.mode === 'review' ? `Nothing is undone. ${live ? 'The settlement stops where it is: it' : 'It'} no longer continues by itself, the players cannot cancel it, and it stays in this queue until you choose Resume, Refund or Resolve manually. Other orders carry on as usual.`
-        : p.mode === 'manual' ? 'Everything above stays exactly as it is, on purpose: money, downtime and merchandise are neither returned nor completed. The order is closed, your explanation is kept with it, and it is never processed again.'
-        : p.mode === 'refund' ? (refund.blocked.length ? '' : `${adj.length ? 'Only what each character\'s own record confirms is reversed, from balances as they are now.' : 'Nothing has to be given back.'} After this the order can no longer be resumed.`)
+        : p.mode === 'manual' ? 'Everything above stays exactly as it is, on purpose: money, work hours and merchandise are neither returned nor completed. The order is closed, your explanation is kept with it, and it is never processed again.'
+        : p.mode === 'refund' ? (refund.blocked.length ? '' : `${adj.length ? 'Only what each character\'s own record confirms is reversed, from balances as they are now.' : 'Nothing has to be given back.'} Once the refund has begun, the order can no longer be resumed.`)
+        : p.mode === 'withdraw' ? 'The order goes back to "Paused for review" and nothing on the characters changes. This only goes through while nothing has been given back and nothing is under way: the executor checks that again first.'
         : 'Nothing has been changed by opening this.',
       adjust: adj, short, blocked: refund.blocked, canRefund: !refund.blocked.length, noResume, noneLeft: v.a.uncertain.length ? 'Nothing else.' : 'Nothing but the receipt.',
       resumeText: noResume ? null : `Carries on from ${v.a.outstanding.length ? v.a.outstanding.map((s) => STEP_NAME[s].toLowerCase()).join(', then ') : 'the receipt'}. Finished steps are not repeated.` };
@@ -204,7 +229,12 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     root.querySelector('.rfx-type')?.addEventListener('change', (ev) => { this.type = ev.target.value; this.render(); });
     root.querySelector('.rfx-char')?.addEventListener('change', (ev) => { this.actorId = ev.target.value; this.render(); });
-    const why = root.querySelector('.rfx-panel textarea');
+    const priv = root.querySelector('.rfx-panel textarea[name="gmNote"]');
+    if (priv) {
+      priv.addEventListener('input', () => { if (this.panel) this.panel.gmNote = priv.value; });
+      priv.closest('details').addEventListener('toggle', (ev) => { if (this.panel) this.panel.gmOpen = ev.target.open; });
+    }
+    const why = root.querySelector('.rfx-panel textarea[name="note"]');
     if (why) { why.addEventListener('input', () => { if (this.panel) this.panel.note = why.value; }); if (this._whyFocus) { why.focus(); why.setSelectionRange(why.value.length, why.value.length); } }
     this._whyFocus = false;
   }
@@ -291,9 +321,9 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   /* ---- recovery panel (GM queue) ---- */
   static #panelOpen(ev, el) {
-    const o = this.#order(el.dataset.id), mode = el.dataset.action; // 'review' or 'resolve'
+    const o = this.#order(el.dataset.id), mode = el.dataset.action; // 'review', 'resolve' or 'withdraw'
     if (!o || !actionsFor(o, { userId: game.user.id, isGM: game.user.isGM }).includes(mode)) return this.#say('That order has changed.');
-    this.panel = { id: o.id, mode, note: '' }; this.status = ''; this.render();
+    this.panel = { id: o.id, mode, note: '', gmNote: '' }; this.status = ''; this.render();
   }
   static #panelMode(ev, el) { if (!this.panel) return; this.panel.mode = el.dataset.mode; this._whyFocus = el.dataset.mode === 'manual'; this.render(); }
   static #panelShut() { this.panel = null; this.status = 'Nothing was changed.'; this.render(); }
@@ -305,11 +335,13 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!o) { this.panel = null; return this.#say('That order no longer exists.'); }
     this.busy = true;
     try {
-      if (go === 'review') { await gmReview(o.id, p.sig); this.panel = { id: o.id, mode: 'resolve', note: '' }; this.status = `${o.line.name} is paused for review. Nothing was undone.`; }
+      if (go === 'review') { await gmReview(o.id, p.sig); this.panel = { id: o.id, mode: 'resolve', note: '', gmNote: '' }; this.status = `${o.line.name} is paused for review. Nothing was undone.`; }
+      else if (go === 'withdraw') { await gmWithdraw(o.id, p.sig); this.panel = { id: o.id, mode: 'resolve', note: '', gmNote: '' }; this.status = `${o.line.name}: refund request withdrawn. Paused for review again; nothing had been given back.`; }
       else {
-        await gmResolve(o.id, go, { sig: p.sig, note: p.note });
+        const done = await gmResolve(o.id, go, { sig: p.sig, note: p.note, gmNote: p.gmNote });
         this.panel = null;
         this.status = { resume: `${o.line.name}: resumed. It carries on from the first step that is not done.`, refund: `${o.line.name}: refund started. The result shows on the order.`, manual: `${o.line.name}: resolved manually. Nothing was changed on the characters.` }[go];
+        if (done?.noteLost) this.status += ` Your private note could NOT be saved (${done.noteLost}). It said: “${p.gmNote}”`;
       }
     } catch (e) {
       if (e instanceof Stale) { if (!this.#order(p.id)) this.panel = null; else if (this.panel) this.panel.sig = undefined; }

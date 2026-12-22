@@ -5,8 +5,8 @@
  *   customer:  request · accept · decline · cancel
  *   fixer:     revise · fulfil · refuse
  *   executor:  settling · step · pause · resume · released · settled · hold · wait   (GM ledger, written automatically)
- *              rstep · refunded · reconcile   (recovery: compensation steps, its receipt, "this needs a GM")
- *   GM:        approve · reject · close · review · decide · ack   (GM ledger, written only by an explicit GM click)
+ *              rgate · rstep · refunded · reconcile   (recovery: refund gate, compensation steps, its receipt, "this needs a GM")
+ *   GM:        approve · reject · close · review · decide · ack · gmnote   (GM ledger, written only by an explicit GM click)
  *
  * Recovery (0.4.0). A live settlement that has started can be taken out of automatic processing by a GM:
  *   review   -> "Paused for review": nothing continues by itself, players cannot cancel, it stays in the GM queue.
@@ -18,6 +18,14 @@
  *               cannot be paid). Stays in the GM queue until a GM decides again.
  * Once a refund has been chosen, an ordinary resume is no longer accepted. Step records that arrive after a
  * pause are still counted: they are evidence of what really happened.
+ *   rgate    -> one record per refund round, which the server accepts once. The executor must win it ("begin")
+ *               before it gives anything back; a GM must win the same record ("withdraw") to take the request back.
+ *               So exactly one of the two happens, whichever client or stale worker tries.
+ * Private GM notes (`gmnote`) are never put on an order at all: store.js reads them for GMs only.
+ *
+ * Players own their outbox, so they can edit or delete their own records at any time. From the claim on, the ledger
+ * is what counts: the claim carries the terms it was made on, and an order whose player records change afterwards
+ * keeps its claim and its evidence ("tampered") and waits for a GM. It can be refunded or resolved, not resumed.
  * "Awaiting authority" is not a stored state: it is a Ready order while no executor is connected, and it
  * settles by itself when one connects. "Awaiting GM approval" IS a stored state and stays until a GM decides.
  * The Foundry adapter supplies, for each event: author (server-stamped user id), time (server-stamped),
@@ -40,7 +48,7 @@ export const CHOICES = Object.freeze(['resume', 'refund', 'manual']);
 const OPEN = new Set([STATE.REQUESTED, STATE.REVISED, STATE.READY, STATE.APPROVAL]);
 const CUSTOMER = new Set(['request', 'accept', 'decline', 'cancel']);
 const FIXER = new Set(['revise', 'fulfil', 'refuse']);
-const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'step', 'resume', 'pause', 'review', 'decide', 'rstep', 'refunded', 'reconcile', 'ack']);
+const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'step', 'resume', 'pause', 'review', 'decide', 'rgate', 'rstep', 'refunded', 'reconcile', 'ack']);
 /**
  * Why an order is not settling yet. `gm: true` kinds need a GM to change something; the others clear by themselves.
  * A wait may carry `private: { actorId, text }`: detail for that character's player only (a shortfall, never shown to the other side).
@@ -51,7 +59,7 @@ export const WAIT = Object.freeze({
   'downtime-setup': { label: 'Awaiting GM: downtime not set up', gm: true }, 'live-off': { label: 'Awaiting GM: live settlement is off', gm: true },
 });
 const waitOf = (e) => (WAIT[e.kind] ? { kind: e.kind, reason: e.reason || WAIT[e.kind].label, private: e.private ?? null } : null);
-export const STEP_LABEL = Object.freeze({ time: 'downtime spent', wallet: 'payment made', item: 'item delivered' });
+export const STEP_LABEL = Object.freeze({ time: 'work hours spent', wallet: 'payment made', item: 'item delivered' });
 export const stepsDone = (o) => ['time', 'wallet', 'item'].filter((s) => o.steps?.[s]).map((s) => STEP_LABEL[s]);
 const whole = (n) => Number.isSafeInteger(n) && n >= 0;
 
@@ -64,7 +72,8 @@ export function validRequest(e) {
 /** Replay one order's events. Returns null when there is no valid request. */
 export function foldOrder(events) {
   const sorted = [...events].sort((a, b) => (a.time - b.time) || String(a.type).localeCompare(String(b.type)));
-  const req = sorted.find((e) => e.type === 'request' && e.role === 'customer');
+  const found = sorted.find((e) => e.type === 'request' && e.role === 'customer');
+  const req = found ?? fromClaim(sorted);
   if (!req) return null;
   const notes = [];
   const o = {
@@ -76,16 +85,31 @@ export function foldOrder(events) {
     pending: null, charge: null, state: STATE.REQUESTED, reason: null, result: null, notes, updated: req.time,
     approved: false, held: null, live: req.live === true, waiting: null, attempt: 0, steps: {}, resumes: 0, claim: null, paused: null, releasedKind: null,
     reviews: 0, decisions: 0, review: null, path: null, compensating: false, rsteps: {}, refund: null, reconcile: null, resolution: null, legacyCommitted: null, acked: false,
+    began: false, withdrawn: null, tampered: false,
   };
   const attention = (why) => { o.state = STATE.ATTENTION; o.reason = why; };
-  if (req.edited) attention('The request was changed after it was sent.');
+  const tampered = (why) => { o.tampered = true; attention(why); };
+  const takeClaim = (e) => { o.claim = { live: e.live === true, plan: e.plan ?? null }; o.attempt = e.rev ?? 0; o.steps = {}; o.claimedBy = e.author; o.claimedAt = e.time; if (e.terms) o.charge = e.terms.charge ?? o.charge; };
+  let loose = null; // a claim that no longer fits the player records in front of it (one of them may have been removed)
+  if (!found) tampered('The request was removed after its settlement had started.');
+  else if (req.edited) tampered('The request was changed after it was sent.');
   else if (!validRequest(req)) attention('The request is incomplete or its total does not match its price.');
   else if (!o.fixerActorId) { o.state = STATE.READY; o.charge = o.authorizedTotal; } // direct retail needs no Fixer step
 
   for (const e of sorted) {
     if (e === req) continue;
+    if (e.type === 'gmnote') continue; // private to GMs: never part of an order
+    // Player records were removed: the claim did not fit, yet the settlement really ran. Believe the ledger.
+    if (loose && o.state !== STATE.SETTLING && e.role === 'executor' && !e.edited && ((e.type === 'step' && e.attempt === (loose.rev ?? 0)) || (e.type === 'settled' && e.ok))) {
+      tampered('A record this settlement was based on was removed after it had started.'); takeClaim(loose); loose = null;
+    }
     // Only an explicit GM decision moves an order out of the exception queue. A live settlement that was isolated
     // may still be resolved (decide), and late step records still count as evidence.
+    if (o.state === STATE.ATTENTION && o.tampered && e.role === 'executor' && !e.edited) {
+      if (e.type === 'settling') { takeClaim(e); continue; }
+      if (e.type === 'released' && o.claim && e.attempt === o.attempt && !Object.keys(o.steps).length) { o.claim = null; o.attempt += 1; continue; }
+      if (e.type === 'settled' && e.ok && o.claim) { o.state = STATE.DELIVERED; o.result = e.result ?? null; o.reason = null; o.updated = e.time; notes.push('A record of this order was changed or removed by its author. The settlement itself is unchanged.'); continue; }
+    }
     if (o.state === STATE.ATTENTION && !(o.claim?.live && (e.type === 'decide' || e.type === 'step'))) {
       if (e.type === 'close' && e.role === 'executor' && !e.edited) { o.state = STATE.CANCELLED; o.reason = e.reason || 'Closed by the GM.'; o.charge = null; o.updated = e.time; }
       continue;
@@ -95,7 +119,9 @@ export function foldOrder(events) {
     if (!need) { notes.push(`Ignored unknown record "${e.type}".`); continue; }
     const rightAuthor = need === 'customer' ? e.author === o.customerUserId : need === 'fixer' ? e.author === o.fixerUserId : true;
     if (e.role !== need || !rightAuthor) { notes.push(`Ignored "${e.type}" from someone not entitled to send it.`); continue; }
-    if (e.edited) { attention(`A "${e.type}" record was changed after it was sent.`); continue; }
+    // After the claim (or once an order is over) nothing a player writes counts any more, edited or not.
+    if (e.edited && need !== 'executor' && (o.claim || !(OPEN.has(o.state)))) { notes.push(`Ignored a "${e.type}" record that was changed after it was sent.`); continue; }
+    if (e.edited) { tampered(`A "${e.type}" record was changed after it was sent.`); if (e.type === 'settling') takeClaim(e); continue; }
     o.updated = e.time;
     switch (e.type) {
       case 'cancel':
@@ -153,6 +179,7 @@ export function foldOrder(events) {
         break;
       case 'settling': // the claim. Its payload is the plan that will be carried out, so a recovery never recomputes it.
         if (o.state === STATE.READY && (e.rev ?? 0) === o.attempt) { o.state = STATE.SETTLING; o.claimedBy = e.author; o.claimedAt = e.time; o.waiting = null; o.steps = {}; o.claim = { live: e.live === true, plan: e.plan ?? null }; }
+        else loose = e; // normally a cancel that got in first (then nothing follows)
         break;
       case 'step': // also counted while paused or isolated: a step that finished a moment after the GM's click still happened
         if ((o.state === STATE.SETTLING || RECOVERY.has(o.state) || o.state === STATE.ATTENTION) && e.attempt === o.attempt) o.steps[e.step] = true;
@@ -167,14 +194,23 @@ export function foldOrder(events) {
         if (!open || (e.rev ?? 0) !== o.decisions || !CHOICES.includes(e.choice)) { notes.push('Ignored a GM decision that no longer applied.'); break; }
         if (e.choice === 'resume' && o.compensating) { notes.push('Ignored a resume after a refund had begun.'); break; }
         if (e.choice === 'manual' && !String(e.note ?? '').trim()) { notes.push('Ignored a manual resolution without an explanation.'); break; }
-        o.decisions += 1; o.path = e.choice; o.reconcile = null; o.reason = null; o.decidedBy = e.author;
+        o.decisions += 1; o.path = e.choice; o.reconcile = null; o.decidedBy = e.author;
+        if (e.choice === 'resume' && o.tampered) { attention(o.reason ?? 'A record of this order was changed after it was sent.'); break; } // never carried on from records that changed
+        o.reason = null;
         if (e.choice === 'resume') { o.state = STATE.SETTLING; o.paused = null; o.claimedAt = 0; o.result = null; } // due at once
         else if (e.choice === 'refund') { o.state = STATE.REFUNDING; o.compensating = true; }
         else { o.state = STATE.RESOLVED; o.resolution = { note: String(e.note).trim(), by: e.author, at: e.time, kept: e.kept ?? [], outstanding: e.outstanding ?? [], uncertain: e.uncertain ?? [] }; }
         break;
       }
-      case 'rstep': // executor: one compensation step done
-        if (o.compensating) o.rsteps[e.step] = true;
+      case 'rgate': // the refund gate: one record per round, so either the refund begins or the request is withdrawn
+        if (e.go === 'begin') { o.began = true; strayCompensation(o); break; }
+        if (e.go === 'withdraw' && o.compensating && !o.began && !Object.keys(o.rsteps).length && (e.rev ?? 0) === o.decisions && (o.state === STATE.REFUNDING || o.state === STATE.RECONCILE)) {
+          o.state = STATE.REVIEW; o.compensating = false; o.path = null; o.reconcile = null; o.decisions += 1; o.withdrawn = { by: e.author, at: e.time };
+          o.review ??= { by: e.author, at: e.time, was: null };
+        } else notes.push('Ignored a withdrawal that no longer applied.');
+        break;
+      case 'rstep': // executor: one compensation step done. Always counted: it is evidence that something was given back.
+        o.rsteps[e.step] = true; o.began = true; strayCompensation(o);
         break;
       case 'refunded': // executor: the refund's receipt
         if (o.state === STATE.REFUNDING) { o.state = STATE.REFUNDED; o.refund = { adjust: e.adjust ?? [], at: e.time }; }
@@ -206,6 +242,35 @@ export function foldOrder(events) {
   return o;
 }
 
+/** Compensation showed up on an order that was not being refunded: nothing may carry on by itself until a GM has looked. */
+function strayCompensation(o) {
+  if (o.state === STATE.REVIEW || o.state === STATE.SETTLING) { o.state = STATE.RECONCILE; o.compensating = true; o.paused = null; o.reconcile = { reason: 'A refund step was recorded although no refund was open. Check both wallets.', from: 'refund' }; }
+  else if (o.state === STATE.RESOLVED) o.notes.push('A refund step was recorded after this order was resolved. Check both wallets.');
+}
+/** The terms a claim is made on, kept in the ledger with it. */
+export const termsOf = (o) => ({ created: o.created, customerUserId: o.customerUserId, customerActorId: o.customerActorId, fixerUserId: o.fixerUserId, fixerActorId: o.fixerActorId, routeId: o.routeId,
+  line: { ...o.line }, delivery: o.delivery, total: o.authorizedTotal, charge: o.charge });
+/** The request is gone, but a live settlement was started on it: rebuild the order from the claim's own terms. */
+function fromClaim(sorted) {
+  const c = sorted.find((e) => e.type === 'settling' && e.role === 'executor' && e.live && e.terms);
+  if (!c) return null;
+  const { created, customerUserId, charge, ...t } = c.terms;
+  return { ...t, type: 'request', role: 'customer', orderId: c.orderId, v: 1, author: customerUserId, time: created, live: true, edited: false };
+}
+/**
+ * What one player may be handed of an order they are part of. The window only shows this much already; doing it here
+ * as well means no player screen, receipt or `api.orders()` call can show the GM's side by accident.
+ */
+export function forPlayer(o, userId) {
+  const own = (actorId) => (actorId === o.customerActorId && o.customerUserId === userId) || (!!actorId && actorId === o.fixerActorId && o.fixerUserId === userId);
+  const wait = (w) => (w ? { ...w, private: w.private && own(w.private.actorId) ? { actorId: w.private.actorId, text: w.private.text } : null } : w);
+  const isolated = o.claim?.live && (o.state === STATE.ATTENTION || o.state === STATE.RECONCILE);
+  return { ...o, notes: [], waiting: wait(o.waiting), paused: wait(o.paused), claim: o.claim ? { live: o.claim.live } : null, review: null, withdrawn: null, decidedBy: null,
+    reason: isolated ? null : o.reason, result: isolated ? null : o.result, reconcile: null,
+    refund: o.refund ? { ...o.refund, adjust: o.refund.adjust.filter((x) => own(x.actorId)) } : null,
+    resolution: o.resolution ? { note: o.resolution.note, at: o.resolution.at } : null };
+}
+
 /** Group a flat event list by order and fold each. */
 export function foldAll(events) {
   const by = new Map();
@@ -228,9 +293,12 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
   // Recovery: a started live settlement is never closed outright. It is paused for review, then resolved.
   if (isGM && order.state === STATE.SETTLING && order.claim?.live) a.push('review');
   if (isGM && (RECOVERY.has(order.state) || (order.state === STATE.ATTENTION && order.claim?.live))) a.push('resolve');
+  if (isGM && canWithdraw(order)) a.push('withdraw');
   if (isGM && order.state === STATE.CANCELLED && order.legacyCommitted?.length && !order.acked) a.push('ack');
   return a;
 }
+/** A refund was asked for and, as far as the records say, nothing has been started. The executor still has to prove it (recovery.js). */
+export const canWithdraw = (o) => (o.state === STATE.REFUNDING || o.state === STATE.RECONCILE) && o.compensating && !o.began && !Object.keys(o.rsteps).length;
 /** The GM exception queue: explicit approvals, anything isolated for review, and settlements that never finished. */
 export function gmQueue(orders, { now = Date.now(), stuckMs = 60000 } = {}) {
   return orders.filter((o) => o.state === STATE.APPROVAL || o.state === STATE.ATTENTION || RECOVERY.has(o.state)

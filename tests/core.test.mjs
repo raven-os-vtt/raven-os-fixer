@@ -4,9 +4,10 @@ import { categoryOf, purchaseUnit, lineTotal, reviewFlags } from '../scripts/cor
 import { operatorCap } from '../scripts/core/reach.js';
 import { resolveOverride } from '../scripts/core/overrides.js';
 import { baselineRegistry, availability, RouteRegistry, retailProvider } from '../scripts/core/routes.js';
-import { fixerSourcingHours, spendHours, stockHours } from '../scripts/core/hours.js';
-import { foldOrder, foldAll, actionsFor, canSee, gmQueue, legacyCommitted, stepsDone, STATE } from '../scripts/core/orders.js';
-import { assess, refundPlan, signature } from '../scripts/core/recovery.js';
+import { fixerSourcingHours, spendHours, stockHours, potentialHours, retailHours } from '../scripts/core/hours.js';
+import { foldOrder, foldAll, actionsFor, canSee, canWithdraw, forPlayer, gmQueue, legacyCommitted, stepsDone, termsOf, STATE } from '../scripts/core/orders.js';
+import { crewToolsDays } from '../scripts/core/crewtools.js';
+import { assess, refundPlan, signature, withdrawal } from '../scripts/core/recovery.js';
 import { buildPlan, publicPlan, fundsShort } from '../scripts/core/settlement.js';
 import { eligibleFixers, normGroup, inGroup, settleGroups, resolveMember, unsettled } from '../scripts/core/groups.js';
 import { stableId, eventId } from '../scripts/core/ids.js';
@@ -224,7 +225,7 @@ test('ACCEPTANCE awaiting funds: two distinct waits, the shortfall goes to the a
   assert.equal(fundsShort({ customerActorId: 'A', fixerActorId: null }, { customer: 100 }, { charge: 100, supplierCost: 100 }), null);
   // Downtime is private in the same way: the customer learns that the Fixer's time is awaited, not how much the Fixer has.
   const d = buildPlan(o, facts({ fixer: { ...facts().fixer, time: { kind: 'ok', days: 0, bank: 2 } } }));
-  assert.equal(d.wait, 'downtime'); assert.equal(d.private.actorId, 'IVARS'); assert.match(d.private.text, /5h/); assert.doesNotMatch(d.problems.join(' '), /\d/);
+  assert.equal(d.wait, 'downtime'); assert.equal(d.private.actorId, 'IVARS'); assert.match(d.private.text, /5 work hours/); assert.doesNotMatch(d.problems.join(' '), /\d/);
   // The wait shows on a Ready order; both sides may still back out; it is not in the GM queue.
   const w = foldOrder([request(), ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 }), ev('wait', 'executor', 'gm', { kind: 'funds-customer', reason: c.problems[0], private: c.private })]);
   assert.equal(w.state, STATE.READY); assert.equal(w.waiting.kind, 'funds-customer'); assert.equal(w.waiting.private.actorId, 'RONIN');
@@ -238,7 +239,7 @@ test('ACCEPTANCE a settlement parked part-way keeps its progress, cannot be canc
   const time = ev('step', 'executor', 'gm', { attempt: 0, step: 'time' });
   const pause = ev('pause', 'executor', 'gm', { rev: 0, attempt: 0, kind: 'funds-customer', reason: 'Waiting for the customer to have the funds.', private: { actorId: 'RONIN', text: 'You need 500eb for this order and are 120eb short.' } });
   const p = foldOrder([...base, claim, time, pause]);
-  assert.equal(p.state, STATE.SETTLING); assert.equal(p.paused.kind, 'funds-customer'); assert.deepEqual(stepsDone(p), ['downtime spent']);
+  assert.equal(p.state, STATE.SETTLING); assert.equal(p.paused.kind, 'funds-customer'); assert.deepEqual(stepsDone(p), ['work hours spent']);
   assert.deepEqual(actionsFor(p, { userId: 'ronin' }), []); assert.deepEqual(actionsFor(p, { userId: 'kieran' }), []); // committed: no backing out
   assert.deepEqual(gmQueue([p], { now: clock + 10 ** 9 }), []);            // parked is not "stuck": no GM needed
   assert.deepEqual(actionsFor(p, { userId: 'gm', isGM: true }), ['review']); // 0.4.0: never closed outright, paused for review
@@ -251,7 +252,7 @@ test('ACCEPTANCE a settlement parked part-way keeps its progress, cannot be canc
   assert.equal(done.state, STATE.DELIVERED);
   // A close written by 0.3.x is still read (never reopened), and is listed for a look by hand until a GM marks it reviewed.
   const closed = foldOrder([...base, claim, time, pause, ev('close', 'executor', 'gm', {})]);
-  assert.equal(closed.state, STATE.CANCELLED); assert.match(closed.reason, /downtime spent/); assert.deepEqual(closed.legacyCommitted, ['downtime spent']);
+  assert.equal(closed.state, STATE.CANCELLED); assert.match(closed.reason, /work hours spent/); assert.deepEqual(closed.legacyCommitted, ['work hours spent']);
   assert.equal(legacyCommitted([closed]).length, 1); assert.deepEqual(actionsFor(closed, { userId: 'gm', isGM: true }), ['ack']);
   assert.equal(legacyCommitted([foldOrder([...base, claim, time, pause, ev('close', 'executor', 'gm', {}), ev('ack', 'executor', 'gm', {})])]).length, 0);
   // Claimed with nothing done and short of funds: handed back to Ready with the reason, where it can be cancelled.
@@ -294,7 +295,7 @@ test('ACCEPTANCE resolve: resume, refund and manual; one decision per round; no 
   const done = foldOrder([...rev, ev('decide', 'executor', 'gm', { rev: 0, choice: 'resume' }), ev('resume', 'executor', 'gm', { rev: 1 }), stepEv('item'), ev('settled', 'executor', 'gm', { ok: true, result: { ok: true } })]);
   assert.equal(done.state, STATE.DELIVERED);
   const refunding = foldOrder([...rev, ev('decide', 'executor', 'gm', { rev: 0, choice: 'refund' })]);
-  assert.equal(refunding.state, STATE.REFUNDING); assert.equal(refunding.compensating, true); assert.deepEqual(actionsFor(refunding, { userId: 'gm', isGM: true }), []);
+  assert.equal(refunding.state, STATE.REFUNDING); assert.equal(refunding.compensating, true); assert.deepEqual(actionsFor(refunding, { userId: 'gm', isGM: true }), ['withdraw']); // asked for, not begun
   const refunded = foldOrder([...rev, ev('decide', 'executor', 'gm', { rev: 0, choice: 'refund' }), ev('rstep', 'executor', 'gm', { step: 'wallet' }), ev('refunded', 'executor', 'gm', { adjust: [{ kind: 'eb', actorId: 'RONIN', amount: 500 }] })]);
   assert.equal(refunded.state, STATE.REFUNDED); assert.equal(refunded.refund.adjust[0].amount, 500); assert.equal(refunded.rsteps.wallet, true);
   // Two GM clients: both write decision 0; the server keeps one page, and a second decision with the same number is ignored anyway.
@@ -367,6 +368,101 @@ test('ACCEPTANCE merchandise protection and uncertain outcomes', () => {
   const p1 = proofs({ time: { charged: 5 }, wallets: paidWallets() }), p2 = proofs({ time: { charged: 5 }, wallets: paidWallets(), item: { have: 1 } });
   assert.notEqual(signature(o, assess(o, p1)), signature(o, assess(o, p2)));
   assert.equal(signature(o, assess(o, p1)), signature(o, assess(o, proofs({ time: { charged: 5 }, wallets: paidWallets(9999) })))); // a balance alone is not a change of state
+});
+
+/* ---------------- 0.5.0: work hours, withdrawal, private notes, tampering ---------------- */
+test('ACCEPTANCE work hours: 7 days could fund 56h but stay 7 days; a 5h job leaves 6 days + 3h; the bank has no limit and is used first', () => {
+  assert.equal(potentialHours({ days: 7, bank: 0 }), 56);
+  const a = spendHours({ days: 7, bank: 0 }, 5); assert.deepEqual([a.days, a.bank, a.drawDays], [6, 3, 1]);
+  const over = { days: a.days, bank: a.bank + 5 + 5 };                       // two refunds later: 13h banked
+  const b = spendHours(over, 5); assert.deepEqual([b.days, b.bank, b.drawDays], [6, 8, 0]);
+  const c = spendHours({ days: 0, bank: 21.5 }, 20); assert.deepEqual([c.ok, c.bank], [true, 1.5]);
+  assert.equal(retailHours(), 0.5);
+});
+test('ACCEPTANCE reserved and allocated Crew Tools days are not counted', () => {
+  const ev7 = (kind, days, actorId = 'A') => ({ kind, days, actorId });
+  const day = (o = {}) => ({ actorId: 'A', kind: 'medicalDay', status: 'active', details: { hours: 4, tasks: [] }, ...o });
+  assert.deepEqual(crewToolsDays({ events: [ev7('award', 7)] }, 'A'), { balance: 7, reserved: 0, available: 7 });
+  assert.deepEqual(crewToolsDays({ events: [ev7('award', 7)], activities: [day()] }, 'A'), { balance: 7, reserved: 1, available: 6 });
+  assert.equal(crewToolsDays({ events: [ev7('award', 7)], activities: [day({ status: 'done' })] }, 'A').reserved, 0);
+  assert.equal(crewToolsDays({ events: [ev7('award', 7)], activities: [day({ details: { hours: 0 } })] }, 'A').reserved, 0);
+  assert.equal(crewToolsDays({ events: [ev7('award', 7)], activities: [day({ actorId: 'B' })] }, 'A').reserved, 0);
+  assert.equal(crewToolsDays({ events: [ev7('award', 7), ev7('hustle', 5), ev7('rejected', 0), ev7('award', 9, 'B')] }, 'A').available, 2);
+  assert.equal(crewToolsDays({ events: [], activities: [day()] }, 'A').available, 0);
+});
+test('today, the time a job takes does not depend on the quantity (documented behaviour; bulk rules are still open)', () => {
+  const plan = (qty) => buildPlan(foldOrder([request({ total: 500 * qty, line: { uuid: rifle.uuid, name: rifle.name, unitPrice: 500, qty } }), ev('fulfil', 'fixer', 'kieran', { total: 500 * qty, rev: 0 })]),
+    { product: rifle, customer: { exists: true, ownedByAuthor: true, wealth: 99999 }, fixer: { exists: true, ownedByAuthor: true, sameGroup: true, wealth: 99999, rank: 6, time: { kind: 'ok', days: 7, bank: 0 } }, live: true, overrides: [] });
+  assert.deepEqual([1, 2, 50].map((q) => plan(q).time.hours), [5, 5, 5]);
+});
+const refundAsked = () => [...live(), stepEv('time'), stepEv('wallet'), ev('review', 'executor', 'gm', { rev: 0 }), ev('decide', 'executor', 'gm', { rev: 0, choice: 'refund' })];
+test('ACCEPTANCE withdrawing a refund request: back to Paused, only before it begins; the gate decides', () => {
+  const held = [...refundAsked(), ev('reconcile', 'executor', 'gm', { rev: 1, reason: 'short', from: 'refund' })];
+  assert.equal(canWithdraw(foldOrder(held)), true);
+  const back = foldOrder([...held, ev('rgate', 'executor', 'gm', { rev: 1, go: 'withdraw' })]);
+  assert.equal(back.state, STATE.REVIEW); assert.equal(back.compensating, false); assert.equal(back.decisions, 2); assert.equal(back.reconcile, null);
+  assert.deepEqual(actionsFor(back, { userId: 'gm', isGM: true }), ['resolve']); assert.deepEqual(actionsFor(back, { userId: 'ronin' }), []);
+  // Ordinary resume works again after a withdrawal, and only then. So does asking for the refund once more.
+  const again = [...held, ev('rgate', 'executor', 'gm', { rev: 1, go: 'withdraw' })];
+  assert.equal(foldOrder([...again, ev('decide', 'executor', 'gm', { rev: 2, choice: 'resume' })]).state, STATE.SETTLING);
+  assert.equal(foldOrder([...again, ev('decide', 'executor', 'gm', { rev: 2, choice: 'refund' })]).state, STATE.REFUNDING);
+  assert.equal(foldOrder([...again, ev('decide', 'executor', 'gm2', { rev: 1, choice: 'manual', note: 'late' })]).state, STATE.REVIEW); // decided on what was shown before
+  // Begun: no withdrawal, no resume, also after the refund was held again.
+  const begun = [...refundAsked(), ev('rgate', 'executor', 'gm', { rev: 1, go: 'begin' })];
+  assert.equal(canWithdraw(foldOrder(begun)), false);
+  assert.equal(foldOrder([...begun, ev('rgate', 'executor', 'gm', { rev: 1, go: 'withdraw' })]).state, STATE.REFUNDING);
+  const stuck = foldOrder([...begun, ev('reconcile', 'executor', 'gm', { rev: 1, reason: 'x', from: 'refund' })]); assert.equal(stuck.state, STATE.RECONCILE); assert.equal(canWithdraw(stuck), false);
+  // A refund step that turns up on an order that is not being refunded is never ignored: a GM has to look.
+  assert.equal(foldOrder([...again, ev('rstep', 'executor', 'gm', { step: 'wallet' })]).state, STATE.RECONCILE);
+});
+test('withdrawal needs positive proof: any mark, any uncertainty, or a started gate refuses it', () => {
+  const o = foldOrder(refundAsked()), can = (order, p) => withdrawal(order, assess(order, p), p);
+  o.claim.plan = { ok: true };
+  const clean = proofs({ time: { charged: 5 }, wallets: paidWallets() });
+  assert.equal(can(o, clean).ok, true);
+  assert.match(can(o, proofs({ time: { charged: 5 }, wallets: paidWallets().map((w, i) => (i ? w : { ...w, refunded: 500 })) })).reasons[0], /already given back/);
+  assert.equal(can(o, proofs({ time: { charged: 5, refunded: 5 }, wallets: paidWallets() })).ok, false);
+  assert.match(can(o, proofs({ time: { charged: 5 } })).reasons[0], /uncertain/);                        // the record says paid, the wallets do not
+  assert.match(can(o, proofs({ time: { charged: 5 }, wallets: paidWallets(), item: { want: 3, have: 1, amount: 3 } })).reasons[0], /uncertain/);
+  assert.equal(can({ ...o, began: true }, clean).ok, false); assert.equal(can({ ...o, rsteps: { wallet: true } }, clean).ok, false); assert.equal(can({ ...o, compensating: false }, clean).ok, false);
+  assert.notEqual(signature(o, assess(o, clean)), signature({ ...o, began: true }, assess(o, clean)));     // an open window notices
+});
+test('ACCEPTANCE a private GM note never becomes part of an order', () => {
+  const base = [...live(), stepEv('time'), ev('review', 'executor', 'gm', { rev: 0 }), ev('decide', 'executor', 'gm', { rev: 0, choice: 'manual', note: 'Lost on the way.', kept: ['IVARS spent 5 work hours'] })];
+  const o = foldOrder([...base, ev('gmnote', 'executor', 'gm', { rev: 1, note: 'SECRET' })]);
+  assert.equal(o.state, STATE.RESOLVED); assert.equal(JSON.stringify(o).includes('SECRET'), false);
+  assert.equal(foldOrder([...base, ev('gmnote', 'executor', 'gm', { rev: 1, note: 'SECRET', edited: true })]).state, STATE.RESOLVED); // a GM correcting a note breaks nothing
+});
+test('what a player is handed: own refund lines and shortfalls only; no plan, log, breakdown or other side', () => {
+  const o = foldOrder([...refundAsked(), ev('refunded', 'executor', 'gm', { adjust: [{ kind: 'eb', actorId: 'RONIN', amount: 500 }, { kind: 'eb', actorId: 'IVARS', amount: -50 }] })]);
+  assert.deepEqual(forPlayer(o, 'ronin').refund.adjust.map((x) => x.actorId), ['RONIN']); assert.deepEqual(forPlayer(o, 'kieran').refund.adjust.map((x) => x.actorId), ['IVARS']);
+  assert.deepEqual(forPlayer(o, 'ronin').claim, { live: true });
+  const w = foldOrder([...live(), ev('pause', 'executor', 'gm', { attempt: 0, kind: 'funds-fixer', reason: 'Waiting for the Fixer', private: { actorId: 'IVARS', text: 'You are 150eb short.', gm: 'is 150eb short' } })]);
+  assert.equal(forPlayer(w, 'ronin').paused.private, null); assert.deepEqual(forPlayer(w, 'kieran').paused.private, { actorId: 'IVARS', text: 'You are 150eb short.' });
+  const m = foldOrder([...live(), ev('review', 'executor', 'gm', { rev: 0 }), ev('decide', 'executor', 'gm', { rev: 0, choice: 'manual', note: 'Gone.', kept: ['IVARS received 50eb net'] })]);
+  assert.deepEqual(Object.keys(forPlayer(m, 'ronin').resolution), ['note', 'at']);
+});
+test('ACCEPTANCE player records changed or removed after the claim never hide what was committed', () => {
+  const req = request({ live: true }), ful = ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 });
+  const terms = termsOf(foldOrder([req, ful])), claim = ev('settling', 'executor', 'gm', { rev: 0, live: true, plan: { ok: true }, terms });
+  const paid = [claim, stepEv('time'), stepEv('wallet')];
+  const gm = { userId: 'gm', isGM: true };
+  for (const [name, list] of Object.entries({ edited: [{ ...req, edited: true }, ful, ...paid], 'fulfil edited': [req, { ...ful, edited: true }, ...paid], 'request removed': [ful, ...paid], 'fulfil removed': [req, ...paid] })) {
+    const o = foldOrder(list);
+    assert.equal(o?.state, STATE.ATTENTION, name); assert.equal(o.claim.live, true, name); assert.deepEqual(o.steps, { time: true, wallet: true }, name); assert.equal(o.customerActorId, req.customerActorId, name); assert.equal(o.tampered, true, name);
+    assert.ok(actionsFor(o, gm).includes('resolve'), name); assert.equal(gmQueue([o]).length, 1, name);
+    // It can be refunded; it is never carried on from records that changed.
+    assert.equal(foldOrder([...list, ev('decide', 'executor', 'gm', { rev: 0, choice: 'refund' })]).state, STATE.REFUNDING, name);
+    assert.equal(foldOrder([...list, ev('decide', 'executor', 'gm', { rev: 0, choice: 'resume' })]).state, STATE.ATTENTION, name);
+    // A settlement that had finished before the change stays finished.
+    assert.equal(foldOrder([...list, stepEv('item'), ev('settled', 'executor', 'gm', { ok: true, result: { ok: true } })]).state, STATE.DELIVERED, name);
+  }
+  // After the claim a player's own late, edited record means nothing: it cannot stop a settlement or a refund.
+  const junk = ev('cancel', 'customer', 'ronin', { edited: true });
+  assert.equal(foldOrder([req, ful, ...paid, junk]).state, STATE.SETTLING);
+  // A request that was removed before anything was claimed is simply gone; a cancel that got in before the claim still wins.
+  assert.equal(foldOrder([ful]), null);
+  assert.equal(foldOrder([req, ful, ev('cancel', 'customer', 'ronin'), ev('settling', 'executor', 'gm', { rev: 0, live: true, plan: { ok: true }, terms })]).state, STATE.CANCELLED);
 });
 
 /* ---------------- groups and ids ---------------- */

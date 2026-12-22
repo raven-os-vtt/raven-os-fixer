@@ -1,9 +1,11 @@
 <div class="ros-row rfx-order {{cls}}">
   <div class="top"><span class="nm"><img class="ros-ico" src="{{img}}" alt="" onerror="this.style.display='none'"><a data-action="openItem" data-uuid="{{uuid}}">{{name}}</a> ×{{qty}}</span>
     {{#if live}}<span class="rfx-chip attention">Live</span>{{/if}}<span class="rfx-chip state {{cls}}">{{label}}</span><span class="rfx-price">{{#if charge}}{{charge}}{{else}}{{total}}{{/if}}</span></div>
-  <small>{{#if (eq side "customer")}}From {{fixer}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}} · approved up to {{total}}{{#if hours}} · about {{hours}}h{{/if}}{{/if}}</small>
+  <small>{{#if (eq side "customer")}}From {{fixer}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}} · approved up to {{total}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}</small>
   {{#if pend}}<div class="rfx-rev"><span>Revised offer: <s>{{pend.was}}</s> → <b>{{pend.now}}</b> ({{pend.delta}})</span>{{#if pend.reason}}<span class="why">“{{pend.reason}}”</span>{{/if}}</div>{{/if}}
   {{#if note}}<div class="over note">{{note}}</div>{{/if}}
+  {{#if job}}<div class="over note">{{job}}</div>{{/if}}
+  {{#if (eq side "gm")}}{{#if priv}}<details class="rfx-priv"><summary>Private GM note</summary>{{#each priv}}<p>{{text}} <i>({{by}})</i></p>{{/each}}</details>{{/if}}{{/if}}
   {{#if gmDetail}}<div class="over note">Log: {{gmDetail}}</div>{{/if}}
   <div class="rfx-acts">
     {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" data-action="fulfil" data-id="{{id}}">Fulfil · {{total}}</button>{{/if}}
@@ -16,6 +18,7 @@
     {{#if can.reject}}<button type="button" class="ros-mini bad" data-action="reject" data-id="{{id}}">Don't approve</button>{{/if}}
     {{#if (eq side "gm")}}{{#unless panel}}
     {{#if can.resolve}}<button type="button" class="ros-btn small rfx-go" data-action="resolve" data-id="{{id}}">Resolve…</button>{{/if}}
+    {{#if can.withdraw}}{{#unless can.resolve}}<button type="button" class="ros-mini cyan" data-action="withdraw" data-id="{{id}}">Withdraw refund request…</button>{{/unless}}{{/if}}
     {{#if can.review}}<button type="button" class="ros-mini cyan" data-action="review" data-id="{{id}}">Pause for review…</button>{{/if}}
     {{#if can.ack}}<button type="button" class="ros-mini cyan" data-action="ack" data-id="{{id}}">Mark as reviewed</button>{{/if}}
     {{/unless}}{{/if}}
@@ -31,7 +34,7 @@
       {{#if panel.uncertain.length}}<div class="bad"><b>Uncertain</b><span>{{#each panel.uncertain}}<i>{{name}}:</i> {{text}} {{/each}}</span></div>{{/if}}
       <div><b>Characters</b><span>{{panel.characters}}</span></div>
       <div><b>Eurobucks committed</b><span>{{panel.eb}}</span></div>
-      <div><b>Downtime committed</b><span>{{panel.hours}}</span></div>
+      <div><b>Work hours committed</b><span>{{panel.hours}}</span></div>
       <div><b>Merchandise</b><span>{{panel.items}}</span></div>
     </div>
     {{#if (eq panel.mode "review")}}
@@ -44,6 +47,8 @@
         <span>{{#if panel.noResume}}Not available: {{panel.noResume}}{{else}}{{panel.resumeText}}{{/if}}</span></div>
       <div class="rfx-choice"><button type="button" class="ros-btn small set" data-action="panelMode" data-mode="refund" {{#unless panel.canRefund}}disabled{{/unless}}>Refund…</button>
         <span>{{#if panel.canRefund}}Gives back what was taken. You see the exact changes first.{{else}}Not available: {{#each panel.blocked}}{{this}} {{/each}}{{/if}}</span></div>
+      {{#if panel.asked}}<div class="rfx-choice"><button type="button" class="ros-btn small" data-action="panelMode" data-mode="withdraw" {{#unless panel.canWithdraw}}disabled{{/unless}}>Withdraw…</button>
+        <span>{{#if panel.canWithdraw}}Takes the refund request back: "Paused for review" again. Nothing has been given back yet.{{else}}Not available: {{#each panel.withdrawWhy}}{{this}} {{/each}}{{/if}}</span></div>{{/if}}
       <div class="rfx-choice"><button type="button" class="ros-btn small" data-action="panelMode" data-mode="manual">Resolve manually…</button>
         <span>Close it on purpose and keep what happened (theft, confiscation, a deal gone wrong). Needs your explanation.</span></div>
       <div class="rfx-acts"><button type="button" class="ros-mini" data-action="panelShut">Not now</button></div>
@@ -57,9 +62,17 @@
     {{/if}}
     {{#if (eq panel.mode "manual")}}
       <p class="ros-note">{{panel.consequence}}</p>
-      <label class="rfx-why">Your explanation (kept with the order, shown to the players)<textarea rows="2" maxlength="400" placeholder="e.g. The shipment was hit on the way in. The eddies are gone.">{{panel.note}}</textarea></label>
+      <label class="rfx-why">Your explanation (kept with the order, shown to the players)<textarea name="note" rows="2" maxlength="400" placeholder="e.g. The shipment was hit on the way in. The eddies are gone.">{{panel.note}}</textarea></label>
+      <details class="rfx-priv" {{#if panel.gmOpen}}open{{/if}}><summary>Private GM note (optional)</summary>
+        <label class="rfx-why">Shown to GMs only, in this window. Not in the player's order, receipt or any message.<textarea name="gmNote" rows="2" maxlength="1000" placeholder="e.g. Maelstrom has it. Lead for next session.">{{panel.gmNote}}</textarea></label>
+        <p class="ros-note">Foundry sends every record to every connected browser. This keeps the note out of all player screens; it does not hide it from someone who digs through the browser console.</p></details>
       <div class="rfx-acts"><button type="button" class="ros-btn small rfx-go" data-action="panelGo" data-go="manual" {{#if panel.busy}}disabled{{/if}}>Resolve manually</button>
         <button type="button" class="ros-mini" data-action="panelMode" data-mode="resolve">Back</button></div>
+    {{/if}}
+    {{#if (eq panel.mode "withdraw")}}
+      <p class="ros-note">{{panel.consequence}}</p>
+      <div class="rfx-acts"><button type="button" class="ros-btn small rfx-go" data-action="panelGo" data-go="withdraw" {{#unless panel.canWithdraw}}disabled{{/unless}} {{#if panel.busy}}disabled{{/if}}>Withdraw request</button>
+        <button type="button" class="ros-mini" data-action="panelShut">Leave it</button></div>
     {{/if}}
   </div>
   {{/if}}

@@ -9,12 +9,12 @@
  *   - the server stamps who last wrote a page and when, and refuses a second page with the same id,
  *     so authorship can be checked and a double click or a second GM tab cannot record anything twice.
  * Privacy: these journals have permission None for everyone else and never appear in their UI, which is the
- * same protection Foundry gives another player's character sheet. Foundry sends every world document to every
+ * same protection Foundry gives another player's character sheet. Private GM notes are kept the same way. Foundry sends every world document to every
  * client, so this is not secrecy against someone reading data from the browser console.
  */
 import { MOD, warn } from './config.js';
 import { eventId, outboxId, stableId, LEDGER_ID, FOLDER_ID } from '../core/ids.js';
-import { foldAll, canSee } from '../core/orders.js';
+import { foldAll, canSee, forPlayer } from '../core/orders.js';
 
 const isDup = (e) => /already exists/i.test(e?.message ?? '');
 /**
@@ -22,9 +22,20 @@ const isDup = (e) => /already exists/i.test(e?.message ?? '');
  * measured against the server's clock, not this computer's. The difference is learned from the server's own stamp on
  * each record this client writes. (Foundry's game.time.serverTime is not a wall clock.)
  */
-let skew = 0;
-const learn = (doc) => { const t = doc?._stats?.createdTime; if (Number.isFinite(t)) skew = t - Date.now(); return doc; };
+let skew = 0, clockKnown = false; // nothing written yet: the server's clock is a guess
+const learn = (doc) => { const t = doc?._stats?.createdTime; if (Number.isFinite(t)) { skew = t - Date.now(); clockKnown = true; } return doc; };
 export const serverNow = () => Date.now() + skew;
+/**
+ * GM: make sure the server's clock is known before judging whether another client has gone quiet. A client that has not
+ * written anything yet would go by its own computer's clock, and one that runs fast would take a living settlement for a
+ * dead one. One small write to the ledger per session. Returns false if it could not be learned (then nobody is relieved).
+ */
+export async function learnClock() {
+  if (clockKnown) return true;
+  try { await ledger().update({ [`flags.${MOD}.clock`]: SESSION }); const t = ledger()?._stats?.modifiedTime; if (Number.isFinite(t)) { skew = t - Date.now(); clockKnown = true; } } catch { /* next time */ }
+  return clockKnown;
+}
+const SESSION = foundry.utils.randomID();
 export const outboxOf = (userId) => game.journal.get(outboxId(userId));
 export const ledger = () => game.journal.get(LEDGER_ID);
 export const myRecord = () => (game.user.isGM ? ledger() : outboxOf(game.user.id));
@@ -64,18 +75,28 @@ export async function setWait(orderId, wait) {
  * (the server accepts one); a client that dies holding it is relieved after `staleMs`.
  */
 const TILL_ID = stableId('till', 'live');
-const SESSION = foundry.utils.randomID();
 const tillPage = () => ledger()?.pages.get(TILL_ID);
 export const tillMine = () => tillPage()?.flags?.[MOD]?.till?.session === SESSION;
 export async function acquireTill(orderId, staleMs = 30000) {
   const page = tillPage();
   if (page) {
     if (page.flags?.[MOD]?.till?.session === SESSION) return true;
-    if (serverNow() - (page._stats?.modifiedTime ?? 0) < staleMs) return false;
+    if (!(await learnClock()) || serverNow() - (page._stats?.modifiedTime ?? 0) < staleMs) return false; // still alive, or we cannot tell
     try { await page.delete(); } catch { /* someone else relieved it first */ }
   }
   try { learn(await JournalEntryPage.create({ _id: TILL_ID, name: 'till', type: 'text', text: { content: `<p>Settling ${foundry.utils.escapeHTML(orderId)}</p>` }, flags: { [MOD]: { till: { session: SESSION, orderId, by: game.user.id } } } }, { parent: ledger(), keepId: true })); return true; }
   catch (e) { if (isDup(e)) return false; throw e; }
+}
+/**
+ * "Do I still hold the till, as the server sees it?" Touching the page makes the server answer after everything it did
+ * before, so a client that stalled hears that it was relieved before it writes anything. It also keeps a slow but living
+ * settlement from being taken for a dead one. (A write that is already on its way cannot be called back.)
+ */
+let beat = 0;
+export async function holdTill() {
+  if (!tillMine()) return false;
+  try { await tillPage().update({ [`flags.${MOD}.till.beat`]: ++beat }); } catch { return false; } // the page is gone: someone relieved us
+  return tillMine();
 }
 export async function releaseTill() {
   const page = tillPage();
@@ -117,5 +138,9 @@ export function allEvents() {
   return out;
 }
 export const allOrders = () => foldAll(allEvents());
-export const visibleOrders = () => allOrders().filter((o) => canSee(o, game.user.id, game.user.isGM));
+/** GMs get the orders as they are. A player gets only the orders they are part of, without the GM's side (core/orders.js, forPlayer). */
+export const visibleOrders = () => allOrders().filter((o) => canSee(o, game.user.id, game.user.isGM)).map((o) => (game.user.isGM ? o : forPlayer(o, game.user.id)));
+/** Private GM notes of one order. For GMs only; never part of an order, a receipt or a player's window. */
+export const gmNotes = (orderId) => (game.user.isGM ? allEvents().filter((e) => e.type === 'gmnote' && e.orderId === orderId && e.role === 'executor')
+  .sort((a, b) => a.time - b.time).map((e) => ({ text: String(e.note ?? ''), by: e.author, at: e.time })) : []);
 export const hasRecord = () => !!myRecord();

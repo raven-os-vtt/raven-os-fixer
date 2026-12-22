@@ -1,19 +1,20 @@
 /**
- * RAVEN//OS — Fixer 0.4.2 — entry point.
+ * RAVEN//OS — Fixer 0.5.0 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
 import { products, clearCatalogue, priceTiers } from './foundry/catalogue.js';
 import { groups, fixersFor, fixerCandidates } from './foundry/crew.js';
 import { isOurs, allOrders, visibleOrders, provision } from './foundry/store.js';
-import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmAck } from './foundry/executor.js';
+import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck } from './foundry/executor.js';
 import { registry } from './foundry/registry.js';
-import { DEFAULT_ACTIVITIES, DAY_HOURS, spendHours, fixerSourcingHours } from './core/hours.js';
+import { DEFAULT_ACTIVITIES, DAY_HOURS, spendHours, fixerSourcingHours, potentialHours } from './core/hours.js';
+import { downtimeStatus } from './foundry/downtime.js';
 import { STATUSES } from './core/overrides.js';
 import { openFixer, refreshFixer } from './ui/app.js';
 
 Hooks.once('init', () => {
-  foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs` });
+  foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs` });
   registerSettings(() => { clearCatalogue(); refreshFixer(); scheduleReconcile('settings'); });
 });
 
@@ -28,9 +29,11 @@ Hooks.once('ready', async () => {
     routes: Object.freeze({ register: (p) => { registry.register(p); refreshFixer(); }, unregister: (id) => { registry.unregister(id); refreshFixer(); }, ids: () => registry.ids }),
     groups: Object.freeze({ current: groups, fixersFor, candidates: fixerCandidates, set: gmOnly((list) => game.settings.set(MOD, 'groups', list ?? [])) }),
     overrides: Object.freeze({ statuses: STATUSES, get: () => foundry.utils.deepClone(setting('overrides')), set: gmOnly((rules) => game.settings.set(MOD, 'overrides', rules ?? [])) }),
-    hours: Object.freeze({ dayHours: DAY_HOURS, activities: DEFAULT_ACTIVITIES, spend: spendHours, fixerSourcing: fixerSourcingHours }),
+    hours: Object.freeze({ dayHours: DAY_HOURS, activities: DEFAULT_ACTIVITIES, spend: spendHours, fixerSourcing: fixerSourcingHours, potential: potentialHours,
+      /** { kind, days (whole, available), reserved, bank } of a character you own. Read only. */
+      account: (actorId) => { const a = game.actors.get(actorId); if (!a?.isOwner) throw new Error('Not your character.'); return downtimeStatus(a); } }),
     executor: Object.freeze({ online: executorOnline, reconcile: gmOnly(() => reconcile('api')), provision: gmOnly(provision), allOrders: gmOnly(allOrders), testing,
-      assess: gmOnly(assessOrder), review: gmOnly(gmReview), resolve: gmOnly(gmResolve), ack: gmOnly(gmAck) }),
+      assess: gmOnly(assessOrder), review: gmOnly(gmReview), resolve: gmOnly(gmResolve), withdraw: gmOnly(gmWithdraw), ack: gmOnly(gmAck) }),
   });
   priceTiers();
   if (game.user.isGM) await reconcile('ready');

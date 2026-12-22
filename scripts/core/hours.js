@@ -1,7 +1,11 @@
 /**
  * core/hours.js (pure). The RAVEN//OS working-hours framework: house rules, all adjustable.
- * Pneuma Crew Tools keeps whole downtime days; we convert a day into hours only when work needs it,
- * keep the unused part of that day, and never touch world time or the calendar.
+ * Two different things, never mixed up:
+ *   Crew Tools downtime      whole days, owned by Pneuma Crew Tools. They stay whole days until one is needed.
+ *   Banked Fixer work hours  hours left over from days already drawn, plus hours a refund gave back. No upper limit.
+ * One available day, once spent on work, funds DAY_HOURS (8) work hours. That is a work allowance, not eight hours
+ * on the clock: nothing here reads or moves world time or the calendar.
+ * Nothing in this file knows about Fixer orders or Foundry, so it can move into a shared service unchanged.
  */
 export const DAY_HOURS = 8;
 export const DEFAULT_ACTIVITIES = Object.freeze({
@@ -34,3 +38,8 @@ export function spendHours(account, hours, dayHours = DAY_HOURS) {
   return { ok: true, drawDays, days: days - drawDays, bank: Math.round((bank + drawDays * dayHours - hours) * 100) / 100 };
 }
 export const hoursLabel = (h) => `${h}h`;
+/**
+ * What an account could fund if every available day were spent on work: 7 days and 0h -> 56.
+ * For display only. The days are not converted and stay whole until spendHours draws one.
+ */
+export const potentialHours = ({ days = 0, bank = 0 } = {}, dayHours = DAY_HOURS) => Math.round((Math.max(0, days) * dayHours + bank) * 100) / 100;

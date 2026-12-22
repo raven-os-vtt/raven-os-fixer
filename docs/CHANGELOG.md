@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0 (2026-12-22) — Phase 1 release candidate (not yet run in Foundry)
+**Approved refinements**
+- Work hours: "Crew Tools downtime" (whole days) and "Banked Fixer work hours" are shown as two separate things, for a player's own characters, with what a job would draw and leave. One downtime day funds 8 work hours; it is an amount of work, never time on the clock. The bank has no upper limit and is used first; whole days are drawn only when needed.
+- A day Crew Tools has reserved for a Medtech workday is no longer counted as available. The order waits straight away instead of being claimed, refused by Crew Tools and handed back.
+- Private GM note: optional, folded away, beside the explanation players see. It is a record of its own and is never part of an order, a receipt or a player's window. (Foundry still sends every record to every browser: see the note under the field.)
+- A refund request can be withdrawn (back to "Paused for review") while nothing has been given back, nothing is under way and nothing is uncertain. It runs in the executor's line under the till, and it competes with the refund for one single-use record, so exactly one of the two can happen.
+- Refunds stay all or nothing, and manual resolution stays a recorded acknowledgement.
+
+**Fixed (found in the Phase 1 review)**
+- A refund worker that had stalled and been relieved could still write its old figures over later changes. Before every write, settlements and refunds now ask the server whether they still hold the till.
+- A GM client that had just connected judged "that client is dead" by its own computer's clock, so a clock more than 30 s fast could take over a living settlement. It now learns the server's clock first (one small write per session).
+- If a player edited or deleted their request or approval after money had moved, the order lost its settlement evidence: it could be closed as if nothing had happened, or vanish. The claim now carries its own terms, the evidence stays, and the GM can refund it or resolve it. It is never resumed from changed records.
+- Two GMs deciding in the same moment: the one whose decision did not count is now told so.
+- `api.orders()` and the window hand players a trimmed copy: no plan, supplier figures, log, breakdown or the other side's amounts.
+- Long notes in an order row are no longer cut off.
+
 ## 0.4.2 (2026-12-22)
 - Wording only: the resolved-order note, the "outstanding" line when a step is uncertain, and the message when Resume is refused.
 

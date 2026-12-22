@@ -11,7 +11,7 @@ import { fixerSourcingHours, retailHours, spendHours } from './hours.js';
 /**
  * facts: { product | null, customer: {exists, ownedByAuthor, wealth, inCombat, time}, fixer?: {exists, ownedByAuthor, wealth, rank, sameGroup, time},
  *          overrides, reach, tiers, activities, options, live }
- * time: { kind: 'ok', days, bank } | { kind: 'off' } (GM switched the downtime requirement off)
+ * time: { kind: 'ok', days (available, reserved ones already taken off), reserved, bank } | { kind: 'off' } (GM switched the downtime requirement off)
  *     | { kind: 'no-crewtools' } | { kind: 'no-account' }
  * A result with `wait` means "not yet": the order stays Ready and nothing moves.
  */
@@ -71,7 +71,7 @@ export function buildPlan(order, facts) {
     const spend = spendHours({ days: t.days, bank: t.bank ?? 0 }, hours);
     // Like a wallet, someone's downtime balance is theirs: the other side only learns that the order is waiting for it.
     if (!spend.ok) return { ok: false, wait: 'downtime', problems: [`Waiting for ${viaFixer ? 'the Fixer' : 'the buyer'} to have the downtime.`],
-      private: { actorId: time.actorId, text: `You need ${hours}h of downtime for this and have ${t.days} day(s) and ${t.bank ?? 0}h.`, gm: `needs ${hours}h of downtime for this and has ${t.days} day(s) and ${t.bank ?? 0}h.` } };
+      private: { actorId: time.actorId, text: `You need ${hours} work hours for this. You have ${accountText(t)}.`, gm: `needs ${hours} work hours for this and has ${accountText(t)}.` } };
     time = { ...time, charge: true, known: true, drawDays: spend.drawDays, daysAfter: spend.days, bankAfter: spend.bank };
   } else if (t.kind === 'off') {
     time = { ...time, hours: 0, known: true };
@@ -92,6 +92,9 @@ export function buildPlan(order, facts) {
     lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [finalCharge, `Customer payment, order ${order.id}`]] });
   return plan;
 }
+
+/** "2 available Crew Tools downtime days (1 more is reserved) and 3h of banked Fixer work hours" */
+export const accountText = ({ days = 0, reserved = 0, bank = 0 }) => `${days} available Crew Tools downtime day${days === 1 ? '' : 's'}${reserved ? ` (${reserved} more is reserved for Medtech work)` : ''} and ${bank}h of banked Fixer work hours`;
 
 /**
  * Can both wallets cover this order right now? The customer must hold the charge; a Fixer must hold the supplier

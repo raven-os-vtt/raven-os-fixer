@@ -14,17 +14,17 @@
 import { DAY_HOURS } from './hours.js';
 
 export const STEPS = Object.freeze(['time', 'wallet', 'item']);
-export const STEP_NAME = Object.freeze({ time: 'Downtime', wallet: 'Payment', item: 'Delivery' });
+export const STEP_NAME = Object.freeze({ time: 'Work hours', wallet: 'Payment', item: 'Delivery' });
 
 export function assess(order, proofs) {
   const mark = order.steps ?? {}, steps = {};
   const t = proofs.time;
-  if (!t?.applies) steps.time = { status: 'na', text: 'No downtime is charged for this order.' };
+  if (!t?.applies) steps.time = { status: 'na', text: 'No work hours are charged for this order.' };
   else if (!t.exists) steps.time = { status: 'uncertain', text: 'The character who spends the time no longer exists.' };
-  else if (t.charged !== null) steps.time = { status: 'done', text: `${t.charged}h of downtime spent.` };
-  else if (t.spendDays) steps.time = { status: 'done', partial: true, text: `${t.spendDays} downtime day(s) drawn from Crew Tools; the hours were not booked yet.` };
-  else if (mark.time) steps.time = { status: 'uncertain', text: 'The record says downtime was spent, but the character shows no charge for this order.' };
-  else steps.time = { status: 'outstanding', text: 'No downtime spent yet.' };
+  else if (t.charged !== null) steps.time = { status: 'done', text: `${t.charged} work hours spent.` };
+  else if (t.spendDays) steps.time = { status: 'done', partial: true, text: `${t.spendDays} Crew Tools downtime day(s) drawn (${t.spendDays * DAY_HOURS} work hours); the hours were not booked yet.` };
+  else if (mark.time) steps.time = { status: 'uncertain', text: 'The record says work hours were spent, but the character shows no charge for this order.' };
+  else steps.time = { status: 'outstanding', text: 'No work hours spent yet.' };
 
   const w = proofs.wallets ?? [], paid = w.filter((x) => x.paid !== null);
   if (w.some((x) => !x.exists)) steps.wallet = { status: 'uncertain', text: 'A character in this order no longer exists.' };
@@ -74,6 +74,23 @@ export function refundPlan(order, a, proofs) {
   return { ok: !blocked.length && !short.length, blocked, adjust, short, nothing: !adjust.length };
 }
 
+/** Has anything already been given back for this order? Judged from the characters' own marks. */
+export const compensated = (proofs) => (proofs.time?.refunded ?? null) !== null || (proofs.wallets ?? []).some((x) => (x.refunded ?? null) !== null);
+/**
+ * May a refund request be withdrawn (back to "Paused for review")? Only with positive proof that nothing was given
+ * back, nothing has been started and no outcome is uncertain. Everything else stays with reconciliation.
+ * This is the evidence half. The other half is the gate (orders.js, `rgate`): the executor must win the same
+ * single-use record to begin a refund, so a withdrawal and a refund can never both go through.
+ */
+export function withdrawal(order, a, proofs) {
+  const reasons = [];
+  if (!order.compensating || !order.claim?.plan) reasons.push('There is no refund request to withdraw.');
+  if (order.began || Object.keys(order.rsteps ?? {}).length) reasons.push('The refund has already begun.');
+  else if (compensated(proofs)) reasons.push('Something was already given back for this order.');
+  if (a.uncertain.length) reasons.push(`An outcome is uncertain. ${a.uncertain.map((s) => `${STEP_NAME[s]}: ${a.steps[s].text}`).join(' ')}`);
+  return { ok: !reasons.length, reasons };
+}
+
 /** A fingerprint of everything a GM was shown. If it differs when they confirm, they are shown the new state first. */
-export const signature = (order, a) => JSON.stringify([order.state, order.attempt, order.resumes, order.reviews, order.decisions, order.paused?.kind ?? null,
+export const signature = (order, a) => JSON.stringify([order.state, order.attempt, order.resumes, order.reviews, order.decisions, !!order.compensating, !!order.began, order.paused?.kind ?? null,
   STEPS.map((s) => [!!order.steps?.[s], a.steps[s].status, !!a.steps[s].partial]), a.committed.eb.map((e) => [e.actorId, e.delta, e.refunded]), a.committed.hours && [a.committed.hours.hours, a.committed.hours.refunded], a.committed.items?.have ?? null]);

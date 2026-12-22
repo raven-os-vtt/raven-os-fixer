@@ -72,3 +72,13 @@
 .rfx .rfx-choice .ros-btn:disabled { opacity: .35; }
 .rfx .rfx-why { display: block; margin: 4px 0; font-size: 12px; color: var(--soft, #e8c9cd); }
 .rfx .rfx-why textarea { display: block; width: 100%; margin-top: 4px; min-height: 44px; background: #0b0608; border: 1px solid var(--red-dim, #7a2531); color: var(--text, #f5e9ea); font: 13px/1.35 Inter, system-ui, sans-serif; border-radius: 0; resize: vertical; }
+
+/* ---- work hours and private GM note (0.5.0) ---- */
+.rfx .rfx-order .over.note { white-space: normal; overflow: visible; }
+.rfx .rfx-account { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--cyan-dim, #145a63); background: #08090b; font-size: 12px; color: var(--soft, #e8c9cd); }
+.rfx .rfx-account .who { color: var(--text, #f5e9ea); font-weight: 600; } .rfx .rfx-account b { color: var(--cyan, #5ef6ff); } .rfx .rfx-account i { font-style: normal; color: var(--muted, #c98d96); }
+.rfx .rfx-account details { flex-basis: 100%; }
+.rfx .rfx-account summary, .rfx .rfx-priv summary { cursor: pointer; font-size: 11px; color: var(--muted, #c98d96); }
+.rfx .rfx-account p { margin: 4px 0 0; }
+.rfx .rfx-priv { margin: 4px 0 6px; font-size: 12px; color: var(--soft, #e8c9cd); } .rfx .rfx-order > .rfx-priv { margin-left: 24px; }
+.rfx .rfx-priv summary { color: var(--purple, #c79bff); } .rfx .rfx-priv p { margin: 4px 0; } .rfx .rfx-priv i { font-style: normal; color: var(--muted, #c98d96); }

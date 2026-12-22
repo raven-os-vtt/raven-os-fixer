@@ -1,8 +1,8 @@
 /** RAVEN//OS — Fixer · settings and constants. */
 export const MOD = 'raven-os-fixer';
 /**
- * Live settlement really changes wallets, inventories and downtime. It is off unless a GM switches it on, and in
- * 0.2.x it additionally applies only to characters on the `liveActors` test list (disposable test characters).
+ * Live settlement really changes wallets, inventories and downtime. It is off unless a GM switches it on, and for
+ * now it additionally applies only to characters on the `liveActors` test list (disposable test characters).
  * An order is live only if it was requested as live; orders made as previews stay previews for ever.
  */
 export const TEST_LIST_REQUIRED = true;

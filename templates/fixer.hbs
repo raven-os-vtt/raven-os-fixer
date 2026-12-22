@@ -40,7 +40,8 @@
         <div class="rfx-line"><span>You get</span><b>{{detail.gets}} × {{detail.name}}</b></div>
         <div class="rfx-line"><span>For</span><b>{{#if actor}}{{actor.name}}{{else}}—{{/if}}</b></div>
         <div class="rfx-line total"><span>Total, all in</span><b>{{detail.total}}</b></div>
-        {{#if detail.time}}<p class="ros-note">{{detail.time}}.</p>{{/if}}
+        {{#if detail.time}}<p class="ros-note">{{detail.time}}.{{#if detail.job}} {{detail.job}}{{/if}}</p>{{/if}}
+        {{#if detail.account}}{{> rfxAccount detail.account}}{{/if}}
         {{#if detail.needsApproval}}<p class="rfx-warn">Restricted: this order waits for the GM's approval before anything moves.</p>{{/if}}
         {{#if detail.fixerName}}<p class="ros-note">One click approves exactly this item and quantity, up to this total. {{detail.fixerName}} can deliver at this price or less without asking you again. A higher price comes back to you first.</p>{{/if}}
         {{#unless actor}}<p class="rfx-warn">You need a character of your own to buy.</p>{{/unless}}
@@ -63,6 +64,7 @@
 
   {{#if (eq tab "desk")}}
   <div class="rfx-orders ros-scroll ros-pad">
+    {{#each accounts}}{{> rfxAccount this}}{{/each}}
     <h3 class="ros-hd">To fulfil · {{desk.todo.length}}</h3>
     {{#each desk.todo}}{{> rfxOrder this side="fixer"}}{{else}}<p class="ros-empty">Nothing waiting for you.</p>{{/each}}
     {{#if desk.rest.length}}<h3 class="ros-hd cyan">Other jobs</h3>{{#each desk.rest}}{{> rfxOrder this side="fixer"}}{{/each}}{{/if}}
