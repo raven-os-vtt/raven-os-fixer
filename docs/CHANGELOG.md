@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.2 (2026-12-22)
+- Shop rows: names left, access chip and price in a right-hand column (they were centred).
+
 ## 0.1.1 (2026-12-22)
 - Fix: the GM's "Close order" button closed the window instead of the order (its action name clashed with Foundry's own window close).
 - The Fixer desk no longer says "Waiting for <yourself>".

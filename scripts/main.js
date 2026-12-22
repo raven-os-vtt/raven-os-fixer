@@ -1,5 +1,5 @@
 /**
- * RAVEN//OS — Fixer 0.1.1 — entry point.
+ * RAVEN//OS — Fixer 0.1.2 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, SIMULATED, registerSettings, setting, log, warn } from './foundry/config.js';
