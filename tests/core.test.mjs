@@ -458,6 +458,10 @@ test('ACCEPTANCE player records changed or removed after the claim never hide wh
     // A settlement that had finished before the change stays finished.
     assert.equal(foldOrder([...list, stepEv('item'), ev('settled', 'executor', 'gm', { ok: true, result: { ok: true } })]).state, STATE.DELIVERED, name);
   }
+  // Everyone keeps seeing the terms it was settled on, not the edited ones, and once something was committed "Close" is not offered.
+  const bent = foldOrder([{ ...req, line: { ...req.line, qty: 5 }, total: 1, customerActorId: 'SOMEONE', edited: true }, ful, ...paid]);
+  assert.deepEqual([bent.line.qty, bent.authorizedTotal, bent.customerActorId, bent.charge], [req.line.qty, req.total, req.customerActorId, 500]);
+  assert.deepEqual(actionsFor(bent, gm), ['resolve']);
   // After the claim a player's own late, edited record means nothing: it cannot stop a settlement or a refund.
   const junk = ev('cancel', 'customer', 'ronin', { edited: true });
   assert.equal(foldOrder([req, ful, ...paid, junk]).state, STATE.SETTLING);

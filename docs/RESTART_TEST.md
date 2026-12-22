@@ -1,48 +1,48 @@
 # Full server restart test (V13 test copy only)
 
-Checks that orders, part-finished settlements and waits survive a complete stop and start of the Foundry server
-process, and that nothing is charged, delivered or spent twice. It uses two disposable characters ("ZZR Buyer",
-"ZZR Broke") owned by Peon Claude. No campaign character is touched. World time is never changed.
+For Fixer **0.5.1 and newer** (it checks). Shows that orders, part-finished settlements, a part-finished refund and waits
+survive a complete stop and start of the Foundry server process, and that nothing is charged, delivered, refunded or spent
+twice. It uses three disposable characters for Peon Claude: "ZZR Buyer" (made his assigned character), "ZZR Broke" (paired
+with him in a test crew) and "ZZR Lent" (only owned, like a sheet lent for a session). No campaign character is touched.
+World time is never changed.
 
-**Who does what.** Kieran stops and starts the server window. Everything else is pasted into the browser console
-(F12), or Claude does it in the built-in browser. Claude never restarts the server.
+**Who does what.** Kieran stops and starts the server window. Everything else is pasted into the browser console (F12), or
+Claude does it in the built-in browser. Claude never restarts the server.
 
 ## Before you start
 - Test copy only: http://localhost:30013, started with `CPRED\V13-Test-2-Start.bat`. The scripts refuse to run anywhere else.
-- Exactly one GM signed in (a second GM client would rescue the orders before the restart).
+- Exactly one GM signed in (a second GM client would rescue the orders before the restart), and no other players.
 - A second browser (or a private window) signed in as Peon Claude.
 
 ## Steps
-1. **GM:** paste `restart-test/1-gm-setup.js`. It makes the two characters (2,000eb and 0eb), gives them downtime
-   through Crew Tools' own window, switches live settlement on for those two only, and arms four interruption points.
-2. **Peon Claude:** paste `restart-test/2-player-orders.js`. It places six retail orders for one Agent (100eb) each,
-   five seconds apart. It ends with a table:
+1. **GM:** paste `1-gm-setup.js`.
+2. **Peon Claude:** paste `2-player-orders.js`. It places eight orders for one Agent (100eb) and takes about 40 seconds.
 
-   | Order | Stopped | State before the restart | Already done |
-   |---|---|---|---|
-   | 1 | right after the claim | settling | nothing |
-   | 2 | after downtime | settling | time |
-   | 3 | after the wallet | settling | time, wallet |
-   | 4 | after the item, before the receipt | settling | time, wallet, item |
-   | 5 | not stopped | delivered | everything |
-   | 6 | no money (ZZR Broke) | ready, awaiting customer funds | nothing |
+   | Order | Stopped | State before the restart | Already done | After the restart |
+   |---|---|---|---|---|
+   | 1 | right after the claim | settling | nothing | delivered |
+   | 2 | after downtime | settling | time | delivered |
+   | 3 | after the wallet | settling | time, wallet | delivered |
+   | 4 | after the item, before the receipt | settling | time, wallet, item | delivered |
+   | 5 | not stopped | delivered | everything | unchanged |
+   | 6 | refund, after the money came back but not the hours | refunding | time, wallet; money returned | refunded |
+   | 7 | no money (ZZR Broke) | ready, awaiting customer funds | nothing | unchanged |
+   | 8 | character only lent (ZZR Lent) | ready, on hold: character not confirmed | nothing | unchanged |
 
-3. **GM:** paste `restart-test/3-gm-verify.js`. Expected before the restart: ZZR Buyer 1,700eb, 2 Agents, 1 day and
-   6h of downtime, 1 Crew Tools spend, 3 ledger lines.
-4. **Kieran:** close the Foundry server window (the black window the .bat opened). Start `V13-Test-2-Start.bat`
-   again, launch the world, sign in as the GM. Sign Peon Claude in again if you want to watch from the player side.
+3. **GM:** paste `3-gm-verify.js`. It must say "BEFORE the restart: as expected" (ZZR Buyer 1,700eb, 2 Agents, 1 day + 5.5h).
+4. **Kieran:** close the Foundry server window (the black window the .bat opened). Start `V13-Test-2-Start.bat` again,
+   launch the world, sign in as the GM.
 5. Wait one minute. Nobody clicks anything.
-6. **GM:** paste `restart-test/3-gm-verify.js` again. Expected after: orders 1 to 5 delivered, each with exactly one
-   claim, one receipt, one payment and one Agent; ZZR Buyer 1,500eb, 5 Agents, 1 day and 5.5h, still 1 Crew Tools
-   spend, 5 ledger lines. Order 6 still waiting.
-7. **GM:** open ZZR Broke's sheet and set its eurobucks to 100. Order 6 delivers by itself within a few seconds.
-8. **GM:** paste `restart-test/4-gm-cleanup.js` and confirm. It removes the test characters, their records and Crew
-   Tools journals, and puts the live settings back.
+6. **GM:** paste `3-gm-verify.js` again. It must say "AFTER the restart: as expected" (1,500eb, 5 Agents, 1 day + 5.5h,
+   still one Crew Tools spend, one claim and at most one receipt per order).
+7. **GM:** set ZZR Broke's eurobucks to 100. Order 7 delivers by itself within a few seconds; order 8 stays on hold.
+8. **GM:** paste `4-gm-cleanup.js` and confirm. It removes the characters, the crew, their records and Crew Tools journals,
+   and puts Peon Claude's assigned character and the live settings back.
 
 ## If something is not as expected
 Don't clean up. Note what step 6 printed (or screenshot it) and tell Claude: the records stay in the "RAVEN//OS Fixer
 records" journal folder and say exactly what was and wasn't done for each order.
 
 ## What this does not cover
-A restart while a GM approval is pending, or while a settlement is parked part-way for funds or combat. Those states
-are stored the same way (ledger pages) and were tested across a world relaunch, not across a server restart.
+A restart while a GM approval is pending, or while a settlement is parked part-way for funds or combat. Those states are
+stored the same way (ledger pages).

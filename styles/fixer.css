@@ -44,6 +44,10 @@
 .rfx .rfx-order { display: block; margin: 0 0 6px; padding: 7px 10px; cursor: default; }
 .rfx .rfx-order small { display: block; margin-left: 24px; }
 .rfx .rfx-order .over.note { margin: 3px 0 0 24px; font-size: 11px; color: var(--muted, #c98d96); }
+/* A GM's reason for a hold can be long: show all of it. */
+.ros.rfx .rfx-order .over.note { white-space: normal; }
+/* Visual Tools' themes recolour every active button in every window (dark text on dark for some themes). Keep our tab readable. */
+.ros.rfx .ros-tabs .ros-tab.active { background: transparent !important; color: var(--cyan, #5ef6ff) !important; }
 .rfx .rfx-rev { margin: 5px 0 0 24px; padding: 4px 8px; border-left: 2px solid var(--yellow, #fcee0a); background: #1c1a05; color: var(--text, #f5e9ea); font-size: 12px; }
 .rfx .rfx-rev b { color: var(--yellow, #fcee0a); } .rfx .rfx-rev .why { display: block; color: var(--soft, #e8c9cd); }
 .rfx .rfx-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0 24px; }

@@ -90,7 +90,9 @@ export function foldOrder(events) {
   };
   const attention = (why) => { o.state = STATE.ATTENTION; o.reason = why; };
   const tampered = (why) => { o.tampered = true; attention(why); };
-  const takeClaim = (e) => { o.claim = { live: e.live === true, plan: e.plan ?? null }; o.attempt = e.rev ?? 0; o.steps = {}; o.claimedBy = e.author; o.claimedAt = e.time; if (e.terms) o.charge = e.terms.charge ?? o.charge; };
+  const takeClaim = (e) => { o.claim = { live: e.live === true, plan: e.plan ?? null }; o.attempt = e.rev ?? 0; o.steps = {}; o.claimedBy = e.author; o.claimedAt = e.time; if (e.terms) o.charge = e.terms.charge ?? o.charge;
+    // A request edited afterwards must not change what anyone is shown either: put back the terms the settlement was made on.
+    if (e.terms && req.edited) { const { customerActorId, fixerActorId, fixerUserId, routeId, line, delivery, total } = e.terms; Object.assign(o, { customerActorId, fixerActorId, fixerUserId, routeId, line: { ...line }, delivery, authorizedTotal: total }); } };
   let loose = null; // a claim that no longer fits the player records in front of it (one of them may have been removed)
   if (!found) tampered('The request was removed after its settlement had started.');
   else if (req.edited) tampered('The request was changed after it was sent.');
@@ -290,7 +292,7 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
   if (fixer && order.state === STATE.APPROVAL && order.held?.state === STATE.REQUESTED) a.push('fulfil', 'refuse');
   if (fixer && order.state === STATE.READY && order.waiting) a.push('refuse'); // nothing is committed while it waits: the Fixer may still withdraw
   if (isGM && order.state === STATE.APPROVAL) a.push('approve', 'reject');
-  if (isGM && (order.state === STATE.ATTENTION || (order.state === STATE.READY && order.waiting && WAIT[order.waiting.kind]?.gm))) a.push('close');
+  if (isGM && ((order.state === STATE.ATTENTION && !(order.claim?.live && Object.keys(order.steps).length)) || (order.state === STATE.READY && order.waiting && WAIT[order.waiting.kind]?.gm))) a.push('close');
   // Recovery: a started live settlement is never closed outright. It is paused for review, then resolved.
   if (isGM && order.state === STATE.SETTLING && order.claim?.live) a.push('review');
   if (isGM && (RECOVERY.has(order.state) || (order.state === STATE.ATTENTION && order.claim?.live))) a.push('resolve');

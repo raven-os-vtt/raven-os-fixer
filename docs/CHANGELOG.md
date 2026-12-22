@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2 (2026-12-22)
+Found in the Foundry round on 0.5.1. No change to how money, hours or items move.
+- A request its author edited after the settlement had started was shown with the edited quantity and price. Everyone now sees the terms it was settled on.
+- "Close order" is no longer offered for an order that has committed something (it was refused when clicked). Only Resolve is.
+- Long hold and GM notes wrap instead of being cut off.
+- The active tab stays readable under Visual Tools' themes.
+- The server restart kit matches the new identity rule, and also covers a part-finished refund and a lent character.
+
 ## 0.5.1 (2026-12-22)
 - **Who may trade as whom.** A character can shop, or work as a Fixer, only for a player who has owner access to it AND whose assigned character it is, or who is explicitly paired with it in Interface Core's crew registry. Ownership alone is not enough any more (it is lent out when someone misses a session, and party sheets have many owners), and other owners do not matter. A membership the registry worked out by itself is not a pairing.
 - The same rule is applied in the character list, when a request is sent, when a GM client checks an order, and again before work hours are spent and before money moves. Crew membership for sourced purchases is unchanged; an assigned character can always buy retail, with or without crews.

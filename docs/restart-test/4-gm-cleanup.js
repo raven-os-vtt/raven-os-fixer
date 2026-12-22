@@ -1,6 +1,6 @@
 // RAVEN//OS Fixer — restart test, step 4. Paste into the console as the GM when the test is done.
-// Removes the two disposable characters, their order records and their Crew Tools journals, and puts the live
-// settings back as they were. It asks before deleting.
+// Removes the three disposable characters, the test crew, their order records and their Crew Tools journals, and puts
+// Peon Claude's assigned character and the live settings back as they were. It asks before deleting.
 (async () => {
   if (!location.host.startsWith('localhost:30013')) throw new Error('This is not the V13 test copy. Stopping.');
   const MOD = 'raven-os-fixer', fx = game.modules.get(MOD).api, z = JSON.parse(localStorage.getItem('zzr') ?? '{}');
@@ -10,6 +10,9 @@
   const journals = game.journal.filter((j) => /^Crew Tools — ZZR /.test(j.name));
   const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: 'Remove the restart test data?' }, content: `<p>Delete ${actors.length} character(s) (${actors.map((a) => a.name).join(', ')}), ${pages.length} order record(s) and ${journals.length} Crew Tools journal(s)?</p>`, rejectClose: false });
   if (!ok) return;
+  const crews = game.modules.get('raven-os-interface-core')?.api?.crews, player = game.users.getName('Peon Claude');
+  if (z.crew && crews?.get(z.crew)) await crews.remove(z.crew);
+  if (z.before && player) await player.update({ character: z.before.character ?? null });
   for (const p of pages) await p.delete();
   // Crew Tools lists every character's downtime account in its directory page: take the test characters out of it.
   for (const page of game.journal.contents.flatMap((j) => j.pages.contents)) {
