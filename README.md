@@ -2,7 +2,7 @@
 
 Procurement for Cyberpunk RED crews on Foundry VTT 13. Players request gear, the crew's Fixer fulfils it, and a GM client settles it without GM clicks. It works in a world with no shops, markets or stashes.
 
-**0.1.x is a preview build:** orders are real and saved, but settlement is simulated. No eurobucks, items or downtime move.
+**Development build, not released.** Settlement is a preview (nothing moves) unless a GM switches on live settlement, which in 0.2.x applies only to characters on a GM test list. This repository is private; there is no install manifest yet.
 
 Requires [RAVEN//OS — Interface Core](https://github.com/raven-os-vtt/raven-os-interface-core). Recommended: Pneuma's Crew Tools (HUD button, downtime) and the HQ Extension (crews).
 

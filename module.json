@@ -15,5 +15,7 @@
       { "id": "raven-crew-hq", "type": "module", "reason": "Its crews are used as commerce groups." }
     ]
   },
+  "url": "https://github.com/raven-os-vtt/raven-os-fixer",
+  "bugs": "https://github.com/raven-os-vtt/raven-os-fixer/issues",
   "license": "LICENSE"
 }
