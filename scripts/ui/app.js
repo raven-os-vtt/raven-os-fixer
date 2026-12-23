@@ -319,7 +319,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const o = this.#order(el.dataset.id), side = el.dataset.side === 'fixer' ? 'fixer' : 'customer';
     if (!o || !actionsFor(o, { userId: game.user.id }).includes('confirm')) return this.#say('That order has changed. Nothing was sent.');
     if (!this.#mayAct(o, side)) return;
-    try { await append('confirm', o.id, { side }, o.suspended.rev, `${side === 'fixer' ? 'The Fixer' : 'The buyer'} confirmed ${o.line.name} again.`); this.#say(`Confirmed ${o.line.name} again. ${executorOnline() ? 'It carries on.' : 'It carries on when a GM is connected.'}`); } catch (e) { this.#say(e.message); }
+    try { await append('confirm', o.id, { side }, o.suspended.rev, `${side === 'fixer' ? 'The Fixer' : 'The buyer'} confirmed ${o.line.name} again.`); const rest = Object.entries(o.suspended?.sides ?? {}).some(([k, x]) => k !== side && !x.confirmed);
+      this.#say(`Confirmed ${o.line.name} again. ${rest ? 'It carries on once the other player has confirmed too.' : executorOnline() ? 'It carries on.' : 'It carries on when a GM is connected.'}`); } catch (e) { this.#say(e.message); }
   }
   static #characters() { service().api?.openManager?.(); }
 
