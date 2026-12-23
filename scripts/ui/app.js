@@ -314,27 +314,31 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     await this.#sendFulfil(o, o.authorizedTotal);
   }
   async #sendFulfil(o, total) {
+    if (this.busy) return; // a second click while the first is on its way does nothing
+    this.busy = true;
     try {
       await append('fulfil', o.id, { total, rev: o.authorizedRev, hours: this.#hoursFor(o), supplyRoute: 'abstract' }, o.authorizedRev, `Fulfilled ${o.line.name} ×${o.line.qty} at ${eb(total)}.`);
       this.#say(`Fulfilled ${o.line.name} for ${game.actors.get(o.customerActorId)?.name} at ${eb(total)}. ${executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.'}`);
-    } catch (e) { this.#say(e.message); }
+    } catch (e) { this.#say(e.message); } finally { this.busy = false; }
   }
 
   /** NPC offer: agree to the terms. Nothing is bought, spent or paid yet. */
   static async #take(ev, el) {
     const o = this.#order(el.dataset.id);
     if (!o || !actionsFor(o, { userId: game.user.id }).includes('take')) return this.#say('That offer has changed. Nothing was sent.');
-    try { await append('take', o.id, {}, 0, `Accepted ${o.npc.name}'s offer for ${o.line.name} ×${o.line.qty}.`); this.#say(`You took ${o.npc.name}'s job. Nothing has moved yet: source the goods when you're ready.`); } catch (e) { this.#say(e.message); }
+    if (this.busy) return; this.busy = true;
+    try { await append('take', o.id, {}, 0, `Accepted ${o.npc.name}'s offer for ${o.line.name} ×${o.line.qty}.`); this.#say(`You took ${o.npc.name}'s job. Nothing has moved yet: source the goods when you're ready.`); } catch (e) { this.#say(e.message); } finally { this.busy = false; }
   }
   /** NPC offer: buy the goods and hand them over, in the way chosen. This is the click that spends. */
   static async #handover(ev, el) {
     const o = this.#order(el.dataset.id), handoff = el.dataset.handoff;
     if (!o || !actionsFor(o, { userId: game.user.id }).includes('handover') || !handoffsOf(o.npc).includes(handoff)) return this.#say('That job has changed. Nothing was sent.');
     const total = npcTotal(o, handoff), delivery = handoff === 'delivery';
+    if (this.busy) return; this.busy = true;
     try {
       await append('fulfil', o.id, { total, rev: 0, handoff, hours: fixerSourcingHours(categoryOf(o.line.unitPrice), { delivery }), supplyRoute: 'abstract' }, 0, `${delivery ? 'Delivers' : 'Hands over'} ${o.line.name} ×${o.line.qty} to ${o.npc.name} for ${eb(total)}.`);
       this.#say(`${o.line.name} ×${o.line.qty} for ${o.npc.name}: ${eb(total)}. ${executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.'}`);
-    } catch (e) { this.#say(e.message); }
+    } catch (e) { this.#say(e.message); } finally { this.busy = false; }
   }
   static async #npcOffer() {
     if (!game.user.isGM || this.busy) return;
