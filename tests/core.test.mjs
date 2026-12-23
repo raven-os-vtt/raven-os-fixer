@@ -9,8 +9,8 @@ import { foldOrder, foldAll, actionsFor, canSee, canWithdraw, forPlayer, gmQueue
 import { crewToolsDays } from '../scripts/core/crewtools.js';
 import { assess, refundPlan, signature, withdrawal } from '../scripts/core/recovery.js';
 import { buildPlan, publicPlan, fundsShort } from '../scripts/core/settlement.js';
-import { tradesAs, explicitPairs } from '../scripts/core/identity.js';
-import { eligibleFixers, normGroup, inGroup, settleGroups, resolveMember, unsettled } from '../scripts/core/groups.js';
+import { newlyLost, ownText, gmText } from '../scripts/core/identity.js';
+import { eligibleFixers, normGroup, asScopes } from '../scripts/core/groups.js';
 import { stableId, eventId } from '../scripts/core/ids.js';
 
 const P = (o) => ({ uuid: 'Compendium.x.Item.' + o.name, pack: 'x', type: 'gear', hasSource: true, isSystemPack: true, ...o });
@@ -470,90 +470,50 @@ test('ACCEPTANCE player records changed or removed after the claim never hide wh
   assert.equal(foldOrder([req, ful, ev('cancel', 'customer', 'ronin'), ev('settling', 'executor', 'gm', { rev: 0, live: true, plan: { ok: true }, terms })]).state, STATE.CANCELLED);
 });
 
-/* ---------------- 0.5.1: who may trade as whom ---------------- */
-test('ACCEPTANCE eligibility: a character, OWNER, and assigned or explicitly paired; other owners never matter', () => {
-  const own = { kieran: ['IVARS', 'REDLINE', 'PARTY', 'LENT'], dylan: ['PARTY', 'IVARS'] };
-  const ctx = (o = {}) => ({ character: (a) => !['STASH', 'GONE'].includes(a), owns: (u, a) => (own[u] ?? []).includes(a), assigned: (u) => ({ kieran: 'IVARS' })[u] ?? null, pairs: [{ userId: 'kieran', actorId: 'REDLINE' }], ...o });
-  const t = (u, a, o) => { const r = tradesAs(u, a, ctx(o)); return r.ok ? r.how : r.why; };
-  assert.equal(t('kieran', 'IVARS'), 'assigned');                       // Dylan owning him as well changes nothing
-  assert.equal(t('dylan', 'IVARS'), 'not-theirs');                      // lent for a session
-  assert.equal(t('kieran', 'REDLINE'), 'paired'); assert.equal(t('kieran', 'REDLINE', { pairs: [] }), 'not-theirs');
-  assert.equal(t('kieran', 'PARTY'), 'not-theirs'); assert.equal(t('kieran', 'LENT'), 'not-theirs');
-  assert.equal(t('kieran', 'STASH', { owns: () => true, assigned: () => 'STASH' }), 'missing');
-  assert.equal(t('kieran', 'IVARS', { owns: () => false }), 'not-owner'); // a pairing or assignment without ownership is not enough
-  assert.equal(t('kieran', 'REDLINE', { owns: () => false }), 'not-owner'); assert.equal(t(null, 'IVARS'), 'missing');
-});
-test('only what a GM chose counts as a pairing; an automatic membership, no registry and an empty one give none', () => {
-  assert.deepEqual(explicitPairs([{ members: [{ userId: 'a', actorId: null, character: 'X', how: 'only' }, { userId: 'b', actorId: 'Y', character: null, problem: 'not-owner' }] }]), [{ userId: 'b', actorId: 'Y' }]);
-  for (const none of [undefined, null, [], [{}], [{ userIds: ['a'] }]]) assert.deepEqual(explicitPairs(none), []);
-});
-test('an unconfirmed character is a wait on either side, shown to that player and the GM only', () => {
+/* ---------------- who may trade as whom: Interface Core decides (its own tests, and tests/identity.test.mjs here) ---------------- */
+test('a side that was not positively confirmed never settles; the reason goes to that player and the GM only', () => {
   const o = foldOrder([request(), ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 })]);
-  const c = buildPlan(o, facts({ customer: { exists: true, identity: { ok: false, why: 'not-owner' }, wealth: 800 } })); assert.equal(c.wait, 'identity'); assert.equal(c.private.actorId, o.customerActorId);
-  const f = buildPlan(o, facts({ fixer: { ...facts().fixer, identity: { ok: false, why: 'not-theirs' }, sameGroup: false } })); assert.equal(f.wait, 'identity'); assert.equal(f.private.actorId, o.fixerActorId); assert.match(f.private.gm, /nor paired/);
+  const c = buildPlan(o, facts({ customer: { exists: true, identity: { ok: false, code: 'not-owner' }, wealth: 800 } })); assert.equal(c.wait, 'identity'); assert.equal(c.private.actorId, o.customerActorId); assert.equal(c.private.text, ownText('not-owner'));
+  const f = buildPlan(o, facts({ fixer: { ...facts().fixer, identity: { ok: false, code: 'not-yours' }, sameGroup: false } })); assert.equal(f.side, 'fixer'); assert.equal(f.private.gm, gmText('not-yours'));
   assert.equal(buildPlan(o, facts({ customer: { exists: true, wealth: 800 } })).wait, 'identity'); // never assumed
-  const parked = foldOrder([...live(), stepEv('time'), ev('pause', 'executor', 'gm', { attempt: 0, kind: 'identity', reason: 'x' })]); assert.equal(gmQueue([parked]).length, 1); // needs a look, unlike a funds wait
+});
+const inOrder = (l) => l.map((e, i) => ({ ...e, time: 5000 + i })), fold = (l) => foldOrder(inOrder(l));
+const held = (sides, rev = 0) => ev('suspend', 'executor', 'gm', { rev, sides });
+test('ACCEPTANCE a held order: nothing new is agreed on it, both may back out, only the side that lost its right confirms, and only this hold', () => {
+  const ful = ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 }), base = [request(), ful, held({ customer: 'not-owner' })];
+  let o = fold(base); assert.equal(o.state, STATE.READY); assert.deepEqual(o.suspended.sides, { customer: { code: 'not-owner', confirmed: false } });
+  assert.deepEqual(actionsFor(o, { userId: 'ronin' }), ['cancel', 'confirm']); assert.deepEqual(actionsFor(o, { userId: 'kieran' }), ['refuse']); assert.deepEqual(actionsFor(o, { userId: 'gm', isGM: true }), ['close']);
+  assert.equal(fold([...base, ev('confirm', 'fixer', 'kieran', { side: 'fixer', rev: 0 })]).suspended.sides.customer.confirmed, false);   // the other side cannot say it for them
+  assert.equal(fold([...base, ev('confirm', 'customer', 'kieran', { side: 'customer', rev: 0 })]).suspended.sides.customer.confirmed, false); // nor someone else
+  assert.equal(fold([...base, ev('confirm', 'customer', 'ronin', { side: 'customer', rev: 3 })]).suspended.rev, 0);
+  o = fold([...base, ev('confirm', 'customer', 'ronin', { side: 'customer', rev: 0 })]); assert.equal(o.suspended, null); assert.equal(o.state, STATE.READY); assert.equal(o.holds, 1);
+  assert.equal(fold([...base, ev('cancel', 'customer', 'ronin')]).state, STATE.CANCELLED); assert.equal(fold([...base, ev('refuse', 'fixer', 'kieran')]).state, STATE.DECLINED);
+  o = fold([request(), held({ fixer: 'user' }), ful]); assert.equal(o.state, STATE.REQUESTED); assert.match(o.notes[0], /on hold/); // fulfilled while held: does not count
+  o = fold([...base, held({ fixer: 'not-owner' }, 1), ev('confirm', 'customer', 'ronin', { side: 'customer', rev: 1 })]); assert.equal(o.suspended.sides.customer.confirmed, true); assert.equal(o.suspended.sides.fixer.confirmed, false); // both sides, one after the other
+  assert.deepEqual(newlyLost(o, { customer: 'user', fixer: 'user' }), { customer: 'user' }); assert.equal(newlyLost(o, { fixer: 'user' }), null);
+});
+test('a hold and a claim that cross: whichever the server had first counts, and neither blocks the other for good', () => {
+  const ful = ev('fulfil', 'fixer', 'kieran', { total: 500, rev: 0 }), claim = (rev) => ev('settling', 'executor', 'gm', { rev, live: true, plan: { ok: true } }), yes = ev('confirm', 'customer', 'ronin', { side: 'customer', rev: 0 });
+  let o = fold([request(), ful, held({ customer: 'user' }), claim(0)]); assert.equal(o.state, STATE.READY); assert.equal(o.attempt, 1); // the claim's number is used up
+  o = fold([request(), ful, held({ customer: 'user' }), claim(0), yes, claim(1)]); assert.equal(o.state, STATE.SETTLING);
+  o = fold([request(), ful, claim(0), held({ customer: 'user' })]); assert.equal(o.state, STATE.SETTLING); assert.equal(o.suspended, null); assert.equal(o.holds, 1); // so a later hold gets a number of its own
+});
+test('who is bound to an order stays on record, and a player sees only the crew and their own reason', () => {
+  const b = ev('bind', 'executor', 'gm', { rev: 0, scopeId: 'c', buyer: { userId: 'ronin', actorId: 'RONIN', basis: 'loan', grantId: 'g1', revision: 7 }, provider: { userId: 'kieran', actorId: 'IVARS', basis: 'home' } });
+  const o = fold([request(), b, held({ customer: 'loan-expired', fixer: 'user' })]); assert.equal(o.scopeId, 'c'); assert.equal(o.bound.buyer.grantId, 'g1'); assert.equal(o.binds, 1);
+  const p = forPlayer(o, 'kieran'); assert.deepEqual(p.bound, { scopeId: 'c' }); assert.deepEqual(p.suspended.sides, { customer: { confirmed: false, code: null }, fixer: { confirmed: false, code: 'user' } });
+  assert.equal(fold([request(), { ...b, author: 'ronin', role: 'customer' }]).bound, null); // only the executor binds
 });
 
 /* ---------------- groups and ids ---------------- */
-const OWNER = { RONIN: 'ronin', IVARS: 'kieran', JAY: 'jason', NEON: 'jason', ALEX: 'alex' };
-const world = ({ assigned = {} } = {}) => ({ exists: (a) => a in OWNER, owns: (u, a) => OWNER[a] === u, assigned: (u) => assigned[u] ?? null, owned: (u) => Object.keys(OWNER).filter((a) => OWNER[a] === u) });
-const WORLD = world();
-test('ACCEPTANCE one user, two characters, two campaigns: no access or Fixers leak through the shared user', () => {
-  // Jason plays NEON (a Fixer) in campaign B and JAY in campaign A. Kieran's Ivars is A's Fixer.
-  const groups = settleGroups([
-    { id: 'a', name: 'Unlucky', members: [{ userId: 'ronin', actorId: 'RONIN' }, { userId: 'kieran', actorId: 'IVARS' }, { userId: 'jason', actorId: 'JAY' }] },
-    { id: 'b', name: 'CyberRats', members: [{ userId: 'jason', actorId: 'NEON' }, { userId: 'alex', actorId: 'ALEX' }] },
-  ], WORLD);
-  const cands = [{ actorId: 'IVARS', name: 'Ivars', rank: 6, ownerUserIds: ['kieran'] }, { actorId: 'NEON', name: 'NeonMeow', rank: 4, ownerUserIds: ['jason'] }];
-  const ids = (who) => eligibleFixers(who, groups, cands).map((f) => f.actorId);
-  assert.deepEqual(ids({ userId: 'jason', actorId: 'JAY' }), ['IVARS']);      // as JAY: campaign A's Fixer only, not his own NEON
-  assert.deepEqual(ids({ userId: 'jason', actorId: 'NEON' }), ['NEON']);      // as NEON: campaign B only, not Ivars
-  assert.deepEqual(ids({ userId: 'alex', actorId: 'ALEX' }), ['NEON']);
-  assert.deepEqual(ids({ userId: 'ronin', actorId: 'RONIN' }), ['IVARS']);    // NEON is not offered to campaign A through Jason
-  assert.deepEqual(ids({ userId: 'kieran', actorId: 'IVARS' }), ['IVARS']);
-  assert.deepEqual(ids({ userId: 'stranger', actorId: 'X' }), []);
-  assert.deepEqual(ids({ userId: 'ronin', actorId: 'RONIN-ALT' }), []);       // a character not in the crew gets nothing
-  assert.equal(inGroup(groups[0], 'jason', 'NEON'), false); assert.equal(inGroup(groups[1], 'jason', 'NEON'), true);
+test('Fixers offered: by rank, never the buyer\'s own player, a loan apart from the character\'s own player', () => {
+  const row = (userId, actorId, rank, basis = 'home') => ({ scopeId: 'a', userId, actorId, basis, name: actorId, rank });
+  const got = eligibleFixers({ userId: 'jason', actorId: 'JAY' }, [row('kieran', 'IVARS', 6), row('jason', 'NEON', 9), row('dylan', 'IVARS', 6, 'loan'), row('x', 'JAY', 5), row('alex', 'ALEX', 0), row('kieran', 'IVARS', 6), row('paul', 'BIG', 8)]);
+  assert.deepEqual(got.map((f) => f.routeId), ['fixer:BIG', 'fixer:IVARS', 'fixer:IVARS:dylan']); assert.deepEqual(got.map((f) => f.fixerUserId), ['paul', 'kieran', 'dylan']);
 });
-test('old user-only crews: a member means their assigned character, never "any character"; GM exceptions still work', () => {
-  const raw = [{ id: 'a', name: 'A', userIds: ['ronin', 'kieran', 'jason'], fixerActorIds: [] }];
-  const cands = [{ actorId: 'IVARS', name: 'Ivars', rank: 6, ownerUserIds: ['kieran'] }, { actorId: 'NEON', name: 'NeonMeow', rank: 4, ownerUserIds: ['jason'] }];
-  const g = settleGroups(raw, world({ assigned: { ronin: 'RONIN', kieran: 'IVARS', jason: 'JAY' } }));
-  assert.deepEqual(eligibleFixers({ userId: 'ronin', actorId: 'RONIN' }, g, cands).map((f) => f.actorId), ['IVARS']); // Jason's NEON is not his assigned character here
-  assert.deepEqual(eligibleFixers({ userId: 'jason', actorId: 'NEON' }, g, cands).map((f) => f.actorId), ['NEON']);   // NEON is outside the crew: itself only
-  // Nobody assigned. Kieran and Ronin own one character each, so that one is meant; Jason owns two, so neither is.
-  const none = settleGroups(raw, world());
-  assert.deepEqual(eligibleFixers({ userId: 'ronin', actorId: 'RONIN' }, none, cands).map((f) => f.actorId), ['IVARS']);
-  assert.deepEqual(eligibleFixers({ userId: 'jason', actorId: 'JAY' }, none, cands).map((f) => f.actorId), []);
-  assert.equal(unsettled({ userId: 'jason', actorId: 'JAY' }, none), true); assert.equal(unsettled({ userId: 'ronin', actorId: 'RONIN' }, none), false);
-  const ex = settleGroups([{ id: 'b', name: 'B', members: [{ userId: 'alex', actorId: 'ALEX' }], fixerActorIds: ['IVARS'] }], WORLD);
-  assert.deepEqual(eligibleFixers({ userId: 'alex', actorId: 'ALEX' }, ex, cands).map((f) => [f.actorId, f.fixerUserId]), [['IVARS', 'kieran']]);
-});
-test('ambiguous membership grants nothing: several crews without pairings, a deleted pairing, someone else\'s character', () => {
-  const cands = [{ actorId: 'IVARS', name: 'Ivars', rank: 6, ownerUserIds: ['kieran'] }, { actorId: 'NEON', name: 'NeonMeow', rank: 4, ownerUserIds: ['jason'] }];
-  const w = world({ assigned: { jason: 'JAY', kieran: 'IVARS', alex: 'ALEX', ronin: 'RONIN' } });
-  // Jason is in both crews with no pairing: his assigned JAY must not get campaign B's access as well, so he gets neither.
-  const two = settleGroups([{ id: 'a', name: 'A', userIds: ['jason', 'kieran'] }, { id: 'b', name: 'B', userIds: ['jason', 'alex'] }], w);
-  assert.deepEqual(eligibleFixers({ userId: 'jason', actorId: 'JAY' }, two, cands).map((f) => f.actorId), []);
-  assert.deepEqual(eligibleFixers({ userId: 'alex', actorId: 'ALEX' }, two, cands).map((f) => f.actorId), []); // and his NEON reaches nobody
-  assert.equal(unsettled({ userId: 'jason', actorId: 'JAY' }, two), true);
-  // Pairing one of the two is not enough for the other.
-  const half = settleGroups([{ id: 'a', name: 'A', members: [{ userId: 'jason', actorId: 'JAY' }, { userId: 'kieran' }] }, { id: 'b', name: 'B', userIds: ['jason', 'alex'] }], w);
-  assert.deepEqual(eligibleFixers({ userId: 'jason', actorId: 'JAY' }, half, cands).map((f) => f.actorId), ['IVARS']);
-  assert.deepEqual(eligibleFixers({ userId: 'alex', actorId: 'ALEX' }, half, cands).map((f) => f.actorId), []);
-  // A pairing whose character was deleted, or belongs to someone else, means nobody. It does not fall back to the assigned character.
-  assert.equal(resolveMember({ userId: 'jason', actorId: 'GONE' }, w), null);
-  assert.equal(resolveMember({ userId: 'jason', actorId: 'IVARS' }, w), null);
-  assert.equal(resolveMember({ userId: 'nobody', actorId: null }, w), null); // no character at all
-  // A membership the shared registry already settled is taken as given, null included.
-  const given = settleGroups([{ id: 'a', name: 'A', members: [{ userId: 'jason', actorId: null, character: null }, { userId: 'kieran', actorId: null, character: 'IVARS' }] }], w);
-  assert.deepEqual(given[0].members, [{ userId: 'jason', actorId: null }, { userId: 'kieran', actorId: 'IVARS' }]);
-  assert.equal(inGroup(given[0], 'jason', undefined), false); assert.equal(inGroup(given[0], 'jason', null), false);
-  // "Your GM has to choose" is only said when a membership is really open, not for a spare character of a player who is settled elsewhere.
-  assert.equal(unsettled({ userId: 'jason', actorId: 'NEON' }, half), true);   // crew b is still open for Jason
-  const done = settleGroups([{ id: 'a', name: 'A', members: [{ userId: 'jason', actorId: 'JAY' }] }], w);
-  assert.equal(unsettled({ userId: 'jason', actorId: 'NEON' }, done), false);  // NEON is simply not in a crew
+test('our own groups as the identity service gets them: pairs as they are, old user lists without, a GM exception may only fulfil', () => {
+  assert.deepEqual(asScopes([{ id: 'a', name: 'A', members: [{ userId: 'x', actorId: 'X' }, { userId: 'y' }], fixerActorIds: ['F', 'X2', 'NOBODY'] }], (a) => ({ F: 'f', X2: 'x' })[a] ?? null), [{ id: 'a', name: 'A', members: [{ userId: 'x', actorId: 'X' }, { userId: 'y', actorId: null }, { userId: 'f', actorId: 'F', only: ['fulfil'] }] }]);
+  assert.deepEqual(normGroup({ id: 'b', name: 'B', userIds: ['p', 'p'] }).members, [{ userId: 'p', actorId: null }, { userId: 'p', actorId: null }]);
 });
 test('stable ids are 16 alphanumeric characters and repeatable', () => {
   const a = eventId('O1', 'settling'); assert.match(a, /^[A-Za-z0-9]{16}$/); assert.equal(a, eventId('O1', 'settling'));

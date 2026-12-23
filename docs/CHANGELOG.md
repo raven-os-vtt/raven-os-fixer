@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 (2026-12-22) — character identity (Q-01, RAVEN_Q01_Identity.md rev 1.0)
+Needs Interface Core **0.10.0** for new orders. With an older one the Fixer still loads: everybody can look around, and a GM can refund or resolve what had already started, but nothing new can be ordered.
+- **Interface Core now decides who may trade as whom**, for the shop, the Fixer desk, every order record and the executor. The old rule "assigned character, or paired" is gone: owner access and picking a sheet as your Foundry character no longer unlock anything. Players add alternates and switch their primary themselves (Manage characters); a GM can allow a lent character for one crew until a campaign date.
+- **An order is tied to its two players, their characters and its crew.** The executor writes down on which grounds (`bind`). Switching primary changes nothing about orders already placed.
+- **A right that is lost before anything is committed holds the order** ("On hold: confirm again"), even if it is back a moment later. It never continues by itself: the player concerned confirms afresh, or either side backs out. No GM work. This replaces 0.5.x, which went on by itself.
+- **After hours or money were committed it stops for a GM** (Awaiting reconciliation) with its evidence. This now also holds once the money has moved; 0.5.x delivered regardless. A refund goes to the original characters and needs no rights. Resume is refused until the right is back.
+- Nobody can be their own Fixer: not the same character, not another character of the same player.
+- No answer from the identity service (too old, switched off, damaged record) is a wait, never a refusal and never "an empty world".
+- Orders from 0.5.x: bound to the one crew that fits; if several fit a GM is asked once; one held then needs a fresh confirmation; one parked then goes to a GM.
+- API: `api.identity.service()`, `api.identity.authority(orderId)` (GM); `api.groups.tradesAs(userId, actorId, action, scopeId)`.
+- Tests run the real Interface Core as well (a copy in `tests/vendor`). Tests of the old rule are replaced by `tests/identity.test.mjs`.
+
 ## 0.5.4 (2026-12-22)
 From Orrin's review of 0.5.3. No change to who may trade, or to how money, hours or items move.
 - A player with no character that can shop is no longer invited to buy. The catalogue stays open to browse; picking something shows what it is and what it costs, and says why it can't be ordered. The hint for players without a Fixer says so too.

@@ -10,7 +10,7 @@ import { fixerSourcingHours, retailHours, spendHours } from './hours.js';
 import { identityWait } from './identity.js';
 
 /**
- * facts: { product | null, customer: {exists, identity (core/identity.js), wealth, inCombat, time}, fixer?: {exists, identity, wealth, rank, sameGroup, time},
+ * facts: { product | null, customer: {exists, identity (the identity service's answer), wealth, inCombat, time}, fixer?: {exists, identity, wealth, rank, sameGroup, time},
  *          overrides, reach, tiers, activities, options, live }
  * time: { kind: 'ok', days (available, reserved ones already taken off), reserved, bank } | { kind: 'off' } (GM switched the downtime requirement off)
  *     | { kind: 'no-crewtools' } | { kind: 'no-account' }
@@ -24,7 +24,7 @@ export function buildPlan(order, facts) {
   if (!customer?.exists) problems.push('The customer character is missing.');
   if (viaFixer && !fixer?.exists) problems.push('The Fixer character is missing.');
   if (problems.length) return { ok: false, problems };
-  // Each side has to be playing its own character. Not confirmed is a wait: access may only be gone for a session.
+  // Each side needs the right to trade with its character. The executor has asked already and holds the order if not; this never assumes it.
   if (!customer.identity?.ok) return identityWait('customer', order.customerActorId, customer.identity);
   if (viaFixer && !fixer.identity?.ok) return identityWait('fixer', order.fixerActorId, fixer.identity);
   if (viaFixer && !fixer.sameGroup) return { ok: false, problems: ['Customer and Fixer are not in the same commerce group.'] };

@@ -18,24 +18,27 @@
  * the order is isolated for the GM with a list of what did and did not happen.
  *
  * Everything that can run out is checked again at the last moment, while holding the till (store.js): funds,
- * downtime, combat, eligibility (both sides still playing their own characters), the item. Money or time that is not there is a wait, not a failure:
+ * downtime, combat, the item, and whether both sides still have the right to trade with their characters (Interface Core's
+ * identity service). Money or time that is not there is a wait, not a failure:
  *   before the claim, or claimed with nothing done -> the order goes back to Ready with the reason (it can still be cancelled);
  *   after an irreversible step                      -> the settlement is parked ("pause"), keeps its progress and
  *                                                      carries on by itself when the reason clears.
+ * A side that has lost that right is something else than a wait. Nothing committed yet: the order is held (`suspend`), and
+ * the player concerned has to confirm it afresh when the right is back. Something committed: it stops for a GM (`reconcile`),
+ * who can refund it to the original characters; nobody else ever takes a side over.
  * Orders are taken oldest first, so two orders after the same eurobucks or the same hours settle in that order
  * and the later one waits.
  */
 import { MOD, setting, liveAllowed, log, warn } from './config.js';
-import { STATE, RECOVERY, termsOf, canWithdraw } from '../core/orders.js';
+import { STATE, RECOVERY, termsOf, canWithdraw, isOpen } from '../core/orders.js';
 import { assess, refundPlan, signature, withdrawal, compensated, STEP_NAME } from '../core/recovery.js';
 import { buildPlan, publicPlan, fundsShort } from '../core/settlement.js';
 import { resolveOverride } from '../core/overrides.js';
 import { DAY_HOURS } from '../core/hours.js';
-import { eligibleFixers } from '../core/groups.js';
 import { append, setWait, allOrders, allEvents, provision, acquireTill, releaseTill, holdTill, learnClock, serverNow } from './store.js';
 import { resolveProduct, packOf, priceTiers } from './catalogue.js';
-import { groups, fixerCandidates, operatorRank, identity } from './crew.js';
-import { identityWait } from '../core/identity.js';
+import { operatorRank, authorityOf } from './crew.js';
+import { newlyLost, gmText } from '../core/identity.js';
 import { downtimeStatus, hoursOf, findSpend, spendDays } from './downtime.js';
 
 /** Test hooks (GM console only): stop dead after a step, as if the client had died; shorten the takeover delay. */
@@ -54,15 +57,13 @@ async function facts(order) {
   const product = await resolveProduct(order.line.uuid);
   const cActor = game.actors.get(order.customerActorId);
   const live = order.live && liveAllowed([order.customerActorId, order.fixerActorId]);
-  const customer = { exists: cActor?.type === 'character', identity: identity(order.customerUserId, order.customerActorId),
+  const right = authorityOf(order), side = (d, k) => (right.ok ? d : { ok: false, code: right.lost?.[k] ?? (right.service ? 'service' : 'confirm') });
+  const customer = { exists: cActor?.type === 'character', identity: side(right.buyer, 'customer'),
     wealth: Number(cActor?.system?.wealth?.value) || 0, inCombat: inCombat(order.customerActorId), time: cActor ? downtimeStatus(cActor) : null };
   let fixer;
   if (order.fixerActorId) {
     const fActor = game.actors.get(order.fixerActorId);
-    // Membership is judged for the buying CHARACTER and the Fixer CHARACTER, not just their users.
-    const ok = eligibleFixers({ userId: order.customerUserId, actorId: order.customerActorId }, groups().list, fixerCandidates())
-      .some((f) => f.actorId === order.fixerActorId && f.fixerUserId === order.fixerUserId);
-    fixer = { exists: fActor?.type === 'character', identity: identity(order.fixerUserId, order.fixerActorId), sameGroup: ok,
+    fixer = { exists: fActor?.type === 'character', identity: side(right.provider, 'fixer'), sameGroup: !!right.ok,
       wealth: Number(fActor?.system?.wealth?.value) || 0, rank: operatorRank(fActor), time: fActor ? downtimeStatus(fActor) : null };
   }
   return { product, customer, fixer, live, overrides: setting('overrides'), tiers: await priceTiers(), options: { requireSources: setting('requireSources') } };
@@ -107,12 +108,6 @@ function shortNow(order, plan) {
   return fundsShort({ customerActorId: order.customerActorId, fixerActorId: order.fixerActorId && unpaid(order.fixerActorId) ? order.fixerActorId : null },
     { customer: unpaid(order.customerActorId) ? wealth(order.customerActorId) : Infinity, fixer: order.fixerActorId ? wealth(order.fixerActorId) : 0 },
     { charge: plan.charge, supplierCost: plan.supplierCost });
-}
-/** Are both sides still playing their own characters? null, or the wait. Asked again before hours are spent and before money moves. */
-function unconfirmed(order) {
-  const c = identity(order.customerUserId, order.customerActorId); if (!c.ok) return identityWait('customer', order.customerActorId, c);
-  if (!order.fixerActorId) return null;
-  const f = identity(order.fixerUserId, order.fixerActorId); return f.ok ? null : identityWait('fixer', order.fixerActorId, f);
 }
 async function stepWallet(order, plan) {
   const updates = [];
@@ -167,16 +162,26 @@ async function runLive(order, plan, attempt, myResume) {
     if (any()) await append('pause', order.id, payload, myResume, `Waiting part-way: ${payload.reason}`);
     else await append('released', order.id, payload, attempt, `Released: ${payload.reason}`);
   };
+  /** Asked right before every irreversible step. true: both sides still have the right. Otherwise the order has been stopped the right way. */
+  const mayGoOn = async () => {
+    const right = authorityOf(order);
+    if (right.ok) return true;
+    if (right.service) await notNow({ wait: 'service', problems: [right.service] }); // no answer is not a "no": it carries on when there is one
+    else if (any()) await append('reconcile', order.id, { reason: lostText(order, right.lost ?? {}, 'after something had been committed'), from: 'identity', lost: right.lost ?? null }, order.decisions, 'Stopped: a side lost the right to its character after something had been committed.');
+    else { await append('released', order.id, { attempt, kind: 'identity', reason: 'A side lost the right to its character.' }, attempt, 'Released: a side lost the right to its character. Nothing had moved.'); await suspend(allOrders().find((o) => o.id === order.id), right.lost ?? {}); }
+    return false;
+  };
   const combat = { ok: false, wait: 'combat', problems: ['The buyer is in combat. Nothing more moves until it ends.'] };
   try {
     testStop('claim');
     if (!any()) { // last look before the first irreversible step
       await stillMine(order.id, myResume);
-      const who = unconfirmed(order); if (who) return await notNow(who);
+      if (!(await mayGoOn())) return;
       const short = shortNow(order, plan); if (short) return await notNow(short);
       if (inCombat(plan.deliver.to)) return await notNow(combat);
     }
     if (!done.time) {
+      if (any() && !(await mayGoOn())) return;
       try { await stillMine(order.id, myResume); await stepTime(order, plan); }
       catch (e) {
         if (e instanceof Interrupted) throw e;
@@ -191,14 +196,14 @@ async function runLive(order, plan, attempt, myResume) {
     if (!done.wallet) {
       await stillMine(order.id, myResume);
       if (testing.beforeWallet) { const fn = testing.beforeWallet; testing.beforeWallet = null; await fn(order); }
-      // After this the buyer has paid: from there on the goods are owed, and the order finishes whoever owns the sheet by then.
-      const who = unconfirmed(order); if (who) return await notNow(who);
+      if (!(await mayGoOn())) return;
       const short = shortNow(order, plan); if (short) return await notNow(short);
       await stepWallet(order, plan); await mark('wallet');
     }
     if (!done.item) {
       await stillMine(order.id, myResume);
       if (testing.beforeItem) { const fn = testing.beforeItem; testing.beforeItem = null; await fn(order); }
+      if (!(await mayGoOn())) return;
       if (inCombat(plan.deliver.to)) return await notNow(combat);
       await stepItem(order, plan); await mark('item');
     }
@@ -213,9 +218,63 @@ async function runLive(order, plan, attempt, myResume) {
   }
 }
 
+/* ---------------- the right to trade ---------------- */
+
+const lostText = (order, lost, when) => `${Object.entries(lost).map(([side, code]) => `${actorName(side === 'fixer' ? order.fixerActorId : order.customerActorId)} (${side === 'fixer' ? 'Fixer' : 'buyer'}): ${gmText(code)}`).join('; ')}, ${when}.`;
+/** Hold an order on which nothing is committed. `lost`: { customer?: code, fixer?: code }. */
+async function suspend(order, lost) {
+  const sides = order && isOpen(order) ? newlyLost(order, lost) : null; if (!sides) return;
+  await setWait(order.id, null);
+  await append('suspend', order.id, { sides }, order.holds, `On hold: ${lostText(order, sides, 'nothing has moved')} It needs a fresh confirmation once the right is back.`);
+}
+/**
+ * An open order, before anything else happens to it: do both sides have the right to it? Holds it if not. The first time (and
+ * again after a hold) the finding is written down: who trades as whom, in which crew, on which grounds. true: go on.
+ */
+async function guard(order) {
+  const right = authorityOf(order);
+  if (right.service) { if (order.state === STATE.READY && !order.suspended) await setWait(order.id, { kind: 'service', reason: right.service }); return false; }
+  if (right.ambiguous) { if (order.state !== STATE.APPROVAL && !order.suspended) await append('hold', order.id, { reason: `Placed before characters were tied to crews, and more than one crew fits (${right.ambiguous.join(', ')}). Approve it to go on with the first one.` }, 0, 'Held for a GM: more than one crew fits this older order.'); return false; }
+  const lost = { ...(right.lost ?? {}) };
+  // Held by 0.5.x for the same reason: the right may be back, but the player has not said yes again.
+  if (order.waiting?.kind === 'identity' && !order.suspended) { const side = order.waiting.private?.actorId === order.fixerActorId && order.fixerActorId ? 'fixer' : 'customer'; lost[side] ??= 'confirm'; }
+  if (Object.keys(lost).length) { await suspend(order, lost); return false; }
+  if (order.suspended) return false; // both have the right again; the confirmation is still missing
+  if (order.binds <= order.holds) {
+    const row = (d, userId, actorId) => (d ? { userId, actorId, basis: d.basis, how: d.how, role: d.role, grantId: d.grantId, revision: d.revision } : null);
+    await append('bind', order.id, { scopeId: right.scopeId, buyer: row(right.buyer, order.customerUserId, order.customerActorId), provider: row(right.provider, order.fixerUserId, order.fixerActorId) }, order.binds, 'Checked: both sides may trade with their characters.');
+  }
+  return true;
+}
+/**
+ * Who has just lost their right? Judged at once, on what is true at this moment, so that a right that is gone for a second is
+ * noticed too. Returns what to write down; recordLosses() does it (the first active GM at once, others only if nobody has).
+ */
+export function seeLosses() {
+  if (!isExecutor()) return [];
+  const out = [];
+  for (const o of allOrders()) {
+    const parked = o.state === STATE.SETTLING && o.claim?.live && o.paused && Object.keys(o.steps).length;
+    if (!isOpen(o) && !parked) continue;
+    const { lost } = authorityOf(o); if (lost && (parked || newlyLost(o, lost))) out.push({ id: o.id, lost, parked: !!parked });
+  }
+  return out;
+}
+export async function recordLosses(found) {
+  for (const { id, lost, parked } of found) {
+    const o = allOrders().find((x) => x.id === id); if (!o) continue;
+    try {
+      if (!parked) await suspend(o, lost);
+      else if (o.state === STATE.SETTLING && o.paused) await append('reconcile', id, { reason: lostText(o, lost, 'after something had been committed'), from: 'identity', lost }, o.decisions, 'Stopped: a side lost the right to its character after something had been committed.');
+    } catch (e) { warn(`order ${id}`, e); }
+  }
+}
+
 /* ---------------- one pass over one order ---------------- */
 
 async function previewFinish(order) {
+  const right = authorityOf(order);
+  if (right.lost) { await append('released', order.id, { attempt: order.attempt, kind: 'identity', reason: 'A side lost the right to its character.' }, order.attempt, 'Released: a side lost the right to its character.'); await suspend(allOrders().find((o) => o.id === order.id), right.lost); return; }
   let plan;
   try { plan = buildPlan(order, { ...(await facts(order)), live: false }); } catch (e) { plan = { ok: false, problems: [`Could not check this order: ${e.message}`] }; }
   if (plan.wait) { // something ran out between the look and the claim: back to Ready, where it waits like any other order
@@ -227,6 +286,10 @@ async function previewFinish(order) {
 }
 
 async function step(order) {
+  if (isOpen(order)) {
+    if (!(await guard(order))) return;
+    order = allOrders().find((o) => o.id === order.id) ?? order; // with the crew it is bound to now
+  }
   if ((order.state === STATE.REQUESTED || order.state === STATE.READY) && !order.approved) {
     const status = resolveOverride({ uuid: order.line.uuid, pack: packOf(order.line.uuid) }, setting('overrides')).status;
     if (status === 'restricted') { await append('hold', order.id, { reason: 'Restricted item: needs GM approval.' }, 0, `Held for GM approval: ${order.line.name}`); return; }
@@ -270,6 +333,9 @@ async function step(order) {
     const stuck = order.claimedAt === 0 || ((await learnClock()) && now() - (order.claimedAt ?? 0) > testing.stuckMs);
     if (!order.claim?.live) { if (stuck) await previewFinish(order); return; } // a preview has no side effects: just complete it
     if (!order.claim.plan) return;
+    if (order.paused?.kind === 'identity') { // parked by 0.5.x, which would have gone on by itself: a GM decides now
+      await append('reconcile', order.id, { reason: 'A side had lost the right to its character after something had been committed.', from: 'identity' }, order.decisions, 'Waits for a GM: a side had lost the right to its character after something had been committed.'); return;
+    }
     if (order.paused) { if (!pauseCleared(order)) return; } // parked: carry on as soon as the reason is gone
     else if (!stuck) return;                                 // someone is on it; take over only if they went quiet
     await withTill(order, async () => {
@@ -288,6 +354,7 @@ async function check(order) {
   if (order.live && !f.live) { await setWait(order.id, { kind: 'live-off', reason: 'This order was placed as a live order, and live settlement is now off for these characters.' }); return null; }
   let plan;
   try { plan = buildPlan(order, f); } catch (e) { plan = { ok: false, problems: [`Could not check this order: ${e.message}`] }; }
+  if (plan.wait === 'identity') { const right = authorityOf(order); if (right.lost) await suspend(order, right.lost); return null; } // gone since the look a moment ago
   if (plan.wait) { await setWait(order.id, { kind: plan.wait, reason: plan.problems.join(' '), private: plan.private ?? null }); return null; } // stays Ready; nothing moves
   if (plan.needsApproval) return null;
   return { f, plan };
@@ -296,7 +363,7 @@ async function check(order) {
 function pauseCleared(order) {
   const plan = order.claim.plan;
   if (order.paused.kind === 'combat') return !inCombat(plan.deliver.to);
-  if (order.paused.kind === 'identity') return !!order.steps.wallet || !unconfirmed(order);
+  if (order.paused.kind === 'service') return !authorityOf(order).service;
   if (order.paused.kind.startsWith('funds')) return !order.steps.wallet ? !shortNow(order, plan) : true;
   return true;
 }
@@ -402,6 +469,12 @@ export async function gmReview(orderId, sig) {
   if (!won || !(assessOrder(o.id)?.order.reviews > o.reviews)) throw new Stale('Another GM has already paused it, or it finished first.');
   scheduleReconcile('gm review');
 }
+/** Why a started settlement cannot be carried on for want of the right to a character; null when it can. Only the receipt left: nothing moves any more. */
+export function noRight(v) {
+  if (!v.a.outstanding.length) return null;
+  const right = authorityOf(v.order);
+  return right.service ? right.service : right.lost ? `${lostText(v.order, right.lost, 'so nothing more can move')} Give it back to resume, or refund or resolve the order.` : null;
+}
 /** GM: choose how a paused or isolated settlement ends. The choice is written first; the executor then acts on it. */
 export async function gmResolve(orderId, choice, { sig, note = '', gmNote = '' } = {}) {
   const v = fresh(orderId, sig), o = v.order;
@@ -414,6 +487,7 @@ export async function gmResolve(orderId, choice, { sig, note = '', gmNote = '' }
     if (o.tampered) throw new Error('A record of this order was changed or removed by its author after it was sent. It can be refunded or resolved manually, not resumed.');
     if (!o.claim?.plan) throw new Error('This order was refused before anything started. There is nothing to resume.');
     if (v.a.uncertain.length) throw new Error(`Not safe to resume: ${b.uncertain.join(' ')} Check it by hand, then resolve it manually.`);
+    const stop = noRight(v); if (stop) throw new Error(stop);
     summary = `Resume chosen by ${game.user.name}. Carries on from: ${v.a.outstanding.map((s) => STEP_NAME[s]).join(', ') || 'the receipt'}.`;
   } else if (choice === 'refund') {
     if (v.refund.blocked.length) throw new Error(v.refund.blocked.join(' '));
@@ -522,6 +596,7 @@ export async function gmDecide(order, decision, reason = '') {
   if (!game.user.isGM) throw new Error('Only a GM can do that.');
   const label = { approve: 'Approved', reject: 'Not approved', close: 'Closed' }[decision];
   if (!label) throw new Error('Unknown decision.');
+  if (decision === 'approve') { const right = authorityOf(order); if (order.suspended || right.lost) throw new Error('One side no longer has the right to its character. The order is on hold until that is back and confirmed.'); if (right.service) throw new Error(right.service); }
   if (decision === 'close') {
     if (order.claim?.live && assessOrder(order.id)?.a.anything) throw new Error('Something was already committed for this order. Use Resolve instead of Close.');
     // Whatever the records say: if any character still carries this order's mark, money, hours or goods moved.

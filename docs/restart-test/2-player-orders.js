@@ -10,7 +10,7 @@
   const order = async (actor) => {
     const id = foundry.utils.randomID(16), unit = purchaseUnit(agent);
     await append('request', id, { customerActorId: actor.id, fixerActorId: null, fixerUserId: null, routeId: 'retail',
-      line: { uuid: agent.uuid, name: agent.name, img: agent.img, type: agent.type, unitPrice: agent.price, qty: 1, unitSize: unit.size }, total: lineTotal(agent.price, 1), delivery: { kind: 'inventory' }, live: liveAllowed([actor.id]) }, 0, `Restart test: ${actor.name} orders ${agent.name}`);
+      line: { uuid: agent.uuid, name: agent.name, img: agent.img, type: agent.type, unitPrice: agent.price, qty: 1, unitSize: unit.size }, total: lineTotal(agent.price, 1), scopeId: null, delivery: { kind: 'inventory' }, live: liveAllowed([actor.id]) }, 0, `Restart test: ${actor.name} orders ${agent.name}`);
     return id;
   };
   const buyer = game.actors.getName('ZZR Buyer'), broke = game.actors.getName('ZZR Broke'), lent = game.actors.getName('ZZR Lent');
@@ -21,6 +21,6 @@
   ids.push(await order(lent));  // 8 is held: the window would not offer this character, so this is a request sent past it
   await wait(4000);
   const z = JSON.parse(localStorage.getItem('zzr') ?? '{}'); z.orders = ids; localStorage.setItem('zzr', JSON.stringify(z));
-  console.table(ids.map((id, i) => { const o = fx.orders().find((x) => x.id === id); return { order: i + 1, state: o?.state, waiting: o?.waiting?.kind ?? '', done: Object.keys(o?.steps ?? {}).join('+') }; }));
-  console.log('%cExpected: 1 settling (nothing), 2 settling (time), 3 settling (time+wallet), 4 settling (time+wallet+item), 5 delivered, 6 refunding (time+wallet), 7 ready / funds-customer, 8 ready / identity.\nNow run 3-gm-verify.js as the GM, then close the Foundry server window, start it again and launch the world.', 'color:#3fffa8');
+  console.table(ids.map((id, i) => { const o = fx.orders().find((x) => x.id === id); return { order: i + 1, state: o?.state, waiting: o?.suspended ? 'on hold' : o?.waiting?.kind ?? '', done: Object.keys(o?.steps ?? {}).join('+') }; }));
+  console.log('%cExpected: 1 settling (nothing), 2 settling (time), 3 settling (time+wallet), 4 settling (time+wallet+item), 5 delivered, 6 refunding (time+wallet), 7 ready / funds-customer, 8 ready / on hold.\nNow run 3-gm-verify.js as the GM, then close the Foundry server window, start it again and launch the world.', 'color:#3fffa8');
 })();

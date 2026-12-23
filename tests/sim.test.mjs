@@ -207,16 +207,6 @@ test('the window keeps whole days and banked work hours apart, for the player\'s
   await w.steven.store.append('fulfil', 'o1', { total: 500, rev: 0, hours: 5 }); await w.gm.executor.reconcile(); await w.settle(); c = await w.steven.ui.openFixer({ tab: 'desk' })._prepareContext(); assert.deepEqual([c.accounts[0].days, c.accounts[0].bank], [6, 3]);
   assert.equal(JSON.stringify(await w.peon.ui.openFixer({ tab: 'orders' })._prepareContext()).includes('banked'), false); w.close();
 });
-test('crews: a buyer outside the Fixer\'s crew, or a character that is not theirs, gets nothing settled', async () => {
-  const w = await world(); const alex = await w.join('alex');
-  const line = { uuid: KEVLAR.uuid, name: 'Kevlar', img: '', type: 'armor', unitPrice: 50, qty: 1, unitSize: 1 }, base = { line, total: 50, delivery: { kind: 'inventory' }, live: true };
-  await alex.store.append('request', 'x1', { ...base, customerActorId: 'ALEX', fixerActorId: 'IVARS', fixerUserId: 'steven', routeId: 'fixer:IVARS' }); await w.steven.store.append('fulfil', 'x1', { total: 50, rev: 0 });
-  await alex.store.append('request', 'x2', { ...base, customerActorId: 'RONIN', fixerActorId: null, fixerUserId: null, routeId: 'retail' });
-  assert.match(await told(alex.game.actors.get('RONIN').update({ 'system.wealth.value': 0 })), /permission/);
-  await w.gm.executor.reconcile(); await w.settle();
-  assert.match(w.order('x1').reason, /not in the same commerce group/); assert.equal(w.order('x2').state, 'ready'); assert.equal(w.order('x2').waiting.kind, 'identity'); assert.deepEqual([w.eb('RONIN'), w.eb('ALEX'), w.eb('IVARS')], [500, 900, 600]);
-  assert.equal(alex.store.visibleOrders().length, 2); assert.equal(w.peon.store.visibleOrders().length, 0); w.close();
-});
 for (const how of ['edit', 'delete']) for (const whose of ['request', 'fulfil']) test(`a player's ${how} of the ${whose} after paying hides nothing: refundable, not closable, not resumable`, async () => {
   const w = await world(); await w.place('o1'); w.gm.executor.testing.failAfter = 'wallet'; await w.gm.executor.reconcile(); await w.settle(); await w.wait(80);
   const c = whose === 'request' ? w.peon : w.steven, page = [...c.store.outboxOf(c.userId).pages][0]; await (how === 'edit' ? page.update({ name: 'x' }) : page.delete()); await w.settle();
@@ -229,66 +219,4 @@ test('other orders carry on while one is held', async () => {
   const w = await margin(); await w.gm.game.actors.get('IVARS').update({ 'system.wealth.value': 20 }); await w.gm.executor.gmResolve('o1', 'refund'); await w.gm.executor.reconcile();
   await w.gm.game.actors.get('RONIN').update({ 'system.wealth.value': 60 }); await w.retail('r1'); await w.gm.executor.reconcile(); await w.settle();
   assert.equal(w.order('r1').state, 'delivered'); assert.equal(w.order('o1').state, 'reconcile'); assert.equal(w.eb('RONIN'), 10); w.close();
-});
-
-/* ---------------- 0.5.1: who may trade as whom ---------------- */
-const lend = (w, actor, map) => w.gm.send({ op: 'updateActors', updates: [{ _id: actor, ...Object.fromEntries(Object.entries(map).map(([u, l]) => [`ownership.${u}`, l])) }] });
-const can = async (c, actorId) => { const ctx = await c.ui.openFixer({ tab: 'orders', actorId })._prepareContext(); return (ctx.chars ?? (ctx.actor ? [ctx.actor] : [])).map((x) => x.id).sort(); };
-const crew = (...members) => [{ id: 'c', name: 'C', members: members.map(([userId, actorId, character = actorId]) => ({ userId, actorId, character })) }];
-test('the shop offers the assigned character and paired alternates; not a lent sheet, not a party sheet, whoever else owns them', async () => {
-  const w = await world(); await lend(w, 'RONIN', { alex: 3, steven: 3 }); await lend(w, 'ALEX', { peon: 3 }); await w.settle();
-  assert.deepEqual(await can(w.peon), ['RONIN']);                                   // Alex' sheet is only lent; Ronin having three owners is fine
-  assert.deepEqual(await can(w.steven), ['IVARS']);
-  await w.gm.send({ op: 'world', key: 'registry', value: crew(['peon', null, 'ALEX']) }); assert.deepEqual(await can(w.peon), ['RONIN']); // worked out automatically: not a pairing
-  await w.gm.send({ op: 'world', key: 'registry', value: crew(['peon', 'ALEX']) }); assert.deepEqual(await can(w.peon), ['ALEX', 'RONIN']);
-  await lend(w, 'ALEX', { peon: 0 }); assert.deepEqual(await can(w.peon), ['RONIN']); // paired, but no longer owned
-  for (const reg of [null, []]) { await w.gm.send({ op: 'world', key: 'registry', value: reg }); assert.deepEqual(await can(w.peon), ['RONIN']); }
-  await w.gm.send({ op: 'user', id: 'peon', changes: { character: null } }); assert.deepEqual(await can(w.peon), []); w.close();
-});
-test('no crews, no groups, no registry: the assigned character still buys retail, and only retail', async () => {
-  const w = await world(); await w.gm.send({ op: 'setting', key: 'groups', value: [] }); await w.retail('r'); await w.place('f'); await w.gm.executor.reconcile(); await w.settle();
-  assert.equal(w.order('r').state, 'delivered'); assert.equal(w.order('f').state, 'attention'); assert.match(w.order('f').reason, /same commerce group/); w.close();
-});
-test('a request sent anyway for a lent character is held with nothing moved, and goes on once a GM pairs them', async () => {
-  const w = await world(); const alex = await w.join('alex'); await lend(w, 'RONIN', { alex: 3 }); await w.retail('x', KEVLAR, 1, alex); await w.gm.executor.reconcile(); await w.settle();
-  const o = w.order('x'); assert.equal(o.waiting.kind, 'identity'); assert.equal(o.attempt, 0); assert.equal(w.eb('RONIN'), 500); assert.ok(w.gm.orders.gmQueue([o]).length);
-  await w.gm.send({ op: 'world', key: 'registry', value: crew(['alex', 'RONIN']) }); await w.gm.executor.reconcile(); await w.settle(); assert.equal(w.order('x').state, 'delivered'); assert.equal(w.eb('RONIN'), 450); w.close();
-});
-test('access taken away while an order waits: held; given back: settles. Before the hours, before the money, and after it', async () => {
-  const w = await world({ buyer: 5000, days: 9 }); await w.place('a'); await lend(w, 'RONIN', { peon: 0 }); await w.gm.executor.reconcile(); await w.settle();
-  assert.equal(w.order('a').waiting.kind, 'identity'); assert.equal(w.eb('RONIN'), 5000); assert.equal(w.peon.store.visibleOrders().length, 1); // still sees their order
-  await lend(w, 'RONIN', { peon: 3 }); await w.gm.executor.reconcile(); await w.settle(); assert.equal(w.order('a').state, 'delivered');
-  // Hours spent, then access goes: parked for a GM, nothing paid; access back: carries on by itself, hours not charged twice.
-  await w.place('b'); w.gm.executor.testing.beforeWallet = () => lend(w, 'RONIN', { peon: 0 }); await w.gm.executor.reconcile(); await w.settle();
-  let o = w.order('b'); assert.equal(o.paused.kind, 'identity'); assert.deepEqual(o.steps, { time: true }); assert.equal(w.eb('RONIN'), 4500); assert.equal(w.gm.orders.gmQueue([o]).length, 1); const bank = [w.bank('IVARS'), w.daysOf('IVARS')];
-  await w.gm.executor.reconcile(); assert.equal(w.order('b').resumes, 0); await lend(w, 'RONIN', { peon: 3 }); await w.gm.executor.reconcile(); await w.settle();
-  assert.equal(w.order('b').state, 'delivered'); assert.equal(w.eb('RONIN'), 4000); assert.deepEqual([w.bank('IVARS'), w.daysOf('IVARS')], bank);
-  // Or the GM refunds it while access is gone.
-  await w.place('c'); w.gm.executor.testing.beforeWallet = () => lend(w, 'RONIN', { peon: 0 }); const before = w.bank('IVARS') + 8 * w.daysOf('IVARS'); await w.gm.executor.reconcile(); await w.settle(); await w.gm.executor.gmReview('c'); await w.gm.executor.gmResolve('c', 'refund'); await w.gm.executor.reconcile(); await w.settle();
-  assert.equal(w.order('c').state, 'refunded'); assert.equal(w.bank('IVARS') + 8 * w.daysOf('IVARS'), before);
-  // Paid, then access goes: the goods are owed and arrive.
-  await lend(w, 'RONIN', { peon: 3 }); await w.place('d'); w.gm.executor.testing.beforeItem = () => lend(w, 'RONIN', { peon: 0 }); await w.gm.executor.reconcile(); await w.settle();
-  o = w.order('d'); assert.equal(o.state, 'delivered'); assert.equal(w.items('RONIN', 'd'), 1); w.close();
-});
-test('Fixer desk: someone the Fixer is lent to gets no desk, is never chosen as the Fixer, and cannot fulfil; the real one is untouched', async () => {
-  const w = await world({ days: 5, buyer: 5000 }); const alex = await w.join('alex'); await lend(w, 'IVARS', { alex: 3 });
-  await w.gm.send({ op: 'setting', key: 'groups', value: [{ id: 'a', name: 'A', members: [{ userId: 'peon', actorId: 'RONIN' }], fixerActorIds: ['IVARS'] }] }); // a GM exception used to take the first owner found
-  assert.equal((await alex.ui.openFixer({ tab: 'desk' })._prepareContext()).tabs.some((t) => t.id === 'desk'), false);
-  const off = w.peon.ui.openFixer({ tab: 'shop' }); await off._prepareContext(); const via = off._rows.find((r) => r.name === 'Assault Rifle').av.offers; assert.deepEqual(via.map((x) => x.fixerActorId), ['IVARS']);
-  await w.request('o1'); await alex.store.append('fulfil', 'o1', { total: 500, rev: 0 }); await w.settle(); assert.equal(w.order('o1').state, 'requested');
-  // The Fixer loses access mid-job: held. The desk stays, so they can still see their job.
-  await w.steven.store.append('fulfil', 'o1', { total: 500, rev: 0, hours: 5 }); await lend(w, 'IVARS', { steven: 0 }); await w.gm.executor.reconcile(); await w.settle();
-  assert.equal(w.order('o1').waiting.kind, 'identity'); assert.match(w.order('o1').waiting.private.gm, /no longer owned/); assert.equal((await w.steven.ui.openFixer({ tab: 'desk' })._prepareContext()).tab, 'desk'); assert.equal(w.peon.store.visibleOrders()[0].waiting.private, null);
-  await lend(w, 'IVARS', { steven: 3 }); await w.gm.executor.reconcile(); await w.settle(); assert.equal(w.order('o1').state, 'delivered'); w.close();
-});
-
-/* ---------------- 0.5.4: what the shop says matches what the player can do ---------------- */
-test('shop guidance: no character → look only, nothing to buy with; no Fixer → retail only; a Fixer → both', async () => {
-  const w = await world(); const shop = async (c, pick) => { const app = c.ui.openFixer({ tab: 'shop' }); app.picked = pick ?? null; return app._prepareContext(); };
-  let c = await shop(w.peon); assert.equal(c.noShopper, false); assert.match(c.hint, /buy yourself; your crew's Fixer can get more/);
-  await w.gm.send({ op: 'user', id: 'peon', changes: { character: null } }); await w.gm.send({ op: 'setting', key: 'groups', value: [] }); await w.settle();
-  c = await shop(w.peon, KEVLAR.uuid); assert.equal(c.noShopper, true); assert.ok(c.rows.length > 0); assert.match(c.hint, /look around/); assert.equal(/buy yourself|Pick something on the left/.test(c.hint), false);
-  assert.equal(c.detail.price, '50eb'); assert.equal(c.detail.button, null);
-  await w.gm.send({ op: 'user', id: 'peon', changes: { character: 'RONIN' } }); await w.settle();
-  c = await shop(w.peon, KEVLAR.uuid); assert.equal(c.noShopper, false); assert.match(c.hint, /none is set up yet/); assert.match(c.detail.button, /^Buy/); w.close();
 });

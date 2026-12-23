@@ -134,7 +134,7 @@ export function allEvents() {
       const rightful = isLedger ? !!authorUser?.isGM : author === rec.userId;
       const note = isLedger && evt.type === 'wait'; // a rewritable note: dated by its last change, never "edited"
       const untouched = (note || st.createdTime === st.modifiedTime) && page.id === eventId(evt.orderId, evt.type, evt.rev ?? 0);
-      const role = isLedger ? 'executor' : (['request', 'accept', 'decline', 'cancel'].includes(evt.type) ? 'customer' : 'fixer');
+      const role = isLedger ? 'executor' : evt.type === 'confirm' ? (evt.side === 'fixer' ? 'fixer' : 'customer') : (['request', 'accept', 'decline', 'cancel'].includes(evt.type) ? 'customer' : 'fixer');
       out.push({ ...evt, role, author: isLedger ? author : rec.userId, time: (note ? st.modifiedTime : st.createdTime) ?? 0, edited: !(rightful && untouched), pageId: page.id });
     }
   }

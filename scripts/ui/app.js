@@ -4,15 +4,16 @@
  */
 import { MOD, setting, liveAllowed } from '../foundry/config.js';
 import { products, cached, TYPE_LABEL, SELLABLE, priceTiers } from '../foundry/catalogue.js';
-import { fixersFor, charactersOf, myFixers, groups, needsPairing, identity } from '../foundry/crew.js';
+import { fixersFor, charactersOf, myFixers, groups, identity, service, authorityOf } from '../foundry/crew.js';
+import { ownText, gmText } from '../core/identity.js';
 import { append, visibleOrders, hasRecord, serverNow, gmNotes } from '../foundry/store.js';
-import { executorOnline, gmDecide, scheduleReconcile, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, Stale } from '../foundry/executor.js';
+import { executorOnline, gmDecide, scheduleReconcile, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, noRight, Stale } from '../foundry/executor.js';
 import { STEP_NAME } from '../core/recovery.js';
 import { availability } from '../core/routes.js';
 import { categoryOf, purchaseUnit, lineTotal, TIER_LABELS } from '../core/prices.js';
 import { fixerSourcingHours, retailHours, spendHours, potentialHours, DAY_HOURS } from '../core/hours.js';
 import { downtimeStatus } from '../foundry/downtime.js';
-import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, canWithdraw, gmQueue, legacyCommitted, stepsDone } from '../core/orders.js';
+import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, canWithdraw, gmQueue, legacyCommitted, stepsDone, HOLD_LABEL } from '../core/orders.js';
 import { registry } from '../foundry/registry.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
@@ -25,7 +26,8 @@ export function openFixer(opts = {}) {
   if (opts.actorId) {
     app.actorId = opts.actorId;
     // Never quietly shop as someone else than the sheet it was opened from.
-    if (!game.user.isGM && !identity(game.user.id, opts.actorId).ok) app.status = `You can't trade as ${game.actors.get(opts.actorId)?.name ?? 'that character'}: it has to be your assigned character, or be paired with you in the crew editor.`;
+    const may = game.user.isGM ? { ok: true } : identity(game.user.id, opts.actorId);
+    if (!may.ok) app.status = `You can't trade as ${game.actors.get(opts.actorId)?.name ?? 'that character'}. ${may.text ?? ''}`;
   }
   if (opts.tab) app.tab = opts.tab;
   app.render({ force: true });
@@ -44,7 +46,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     position: { width: 920, height: 660 },
     actions: {
       view: FixerApp.#view, pick: FixerApp.#pick, qty: FixerApp.#qty, route: FixerApp.#route, request: FixerApp.#request,
-      cancel: FixerApp.#customer, accept: FixerApp.#customer, decline: FixerApp.#customer,
+      cancel: FixerApp.#customer, accept: FixerApp.#customer, decline: FixerApp.#customer, confirm: FixerApp.#confirm, characters: FixerApp.#characters,
       fulfil: FixerApp.#fulfil, reprice: FixerApp.#reprice, refuse: FixerApp.#refuse,
       approve: FixerApp.#gm, reject: FixerApp.#gm, closeOrder: FixerApp.#gm, openItem: FixerApp.#openItem,
       review: FixerApp.#panelOpen, resolve: FixerApp.#panelOpen, withdraw: FixerApp.#panelOpen, panelMode: FixerApp.#panelMode, panelGo: FixerApp.#panelGo, panelShut: FixerApp.#panelShut, ack: FixerApp.#ack,
@@ -61,7 +63,11 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _prepareContext() {
     const user = game.user, isGM = user.isGM;
-    const chars = charactersOf(user), actor = chars.find((a) => a.id === this.actorId) ?? chars[0] ?? null;
+    const svc = service(), rows = charactersOf(user), chars = rows.map((c) => c.actor);
+    // The character chosen under Manage characters, here or there. A choice of the window: every order keeps the one it was made with.
+    const chosen = svc.api?.activeCharacter?.() ?? null;
+    if (chosen !== this._chosen) { this._chosen = chosen; if (chars.some((a) => a.id === chosen)) this.actorId = chosen; }
+    const actor = chars.find((a) => a.id === this.actorId) ?? chars[0] ?? null, row = rows.find((c) => c.actor === actor);
     this.actorId = actor?.id ?? null;
     const fixerChars = myFixers(user);
     const tabs = [];
@@ -79,8 +85,9 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     const liveHere = isGM ? setting('liveMode') : liveAllowed([actor?.id]);
     const ctx = { tab: this.tab, tabs, isGM, simulated: !liveHere, liveNote: isGM && liveHere, status: this.status, busy: this.busy, online,
-      noRecord: !isGM && !hasRecord(), noShopper: !isGM && !actor, actor: actor ? { id: actor.id, name: actor.name, wealth: eb(actor.system?.wealth?.value ?? 0) } : null,
-      chars: chars.length > 1 ? chars.map((a) => ({ id: a.id, name: a.name, sel: a.id === actor?.id })) : null,
+      noRecord: !isGM && !hasRecord(), blocked: svc.state === 'ready' ? null : svc.text, noShopper: !isGM && !actor, manage: !isGM && !!svc.api?.openManager, actor: actor ? { id: actor.id, name: actor.name, wealth: eb(actor.system?.wealth?.value ?? 0) } : null,
+      chars: rows.length > 1 ? rows.map((c) => ({ id: c.actor.id, name: `${c.actor.name}${c.role === 'primary' ? '' : c.role === 'loan' ? ' · on loan' : ' · alternate'}`, sel: c.actor === actor })) : null,
+      forWhom: actor ? `${actor.name}${row.where.length ? ` · ${row.where.join(', ')}` : ''}${row.role === 'loan' ? ' · on loan to you' : ''}` : null,
       mine, desk: { todo, rest: desk.filter((o) => !o.can.fulfil) }, queue, all: isGM ? orders.map(view).map((x) => (queue.some((q) => q.id === x.id) ? { ...x, panel: null, can: { ...x.can, review: false, resolve: false } } : x)) : [], legacy: isGM ? legacyCommitted(orders).map(view) : [],
       groupSource: { fixer: 'this module\'s commerce groups', 'interface-core': 'the shared crew registry', hq: 'HQ Extension crews', none: 'none set' }[groups().source] };
     if (this.tab === 'desk') ctx.accounts = fixerChars.map((f) => this.#account(game.actors.get(f.actorId))).filter(Boolean);
@@ -124,15 +131,15 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const row = rows.find((r) => r.sel) ?? null;
     if (row) {
       const p = row.p, unit = purchaseUnit(p), offers = row.av.offers;
-      const offer = offers.find((o) => o.routeId === this.routeId) ?? offers[0] ?? null;
+      const offer = offers.find((o) => o.routeId === this.routeId) ?? offers[0] ?? null, fixerOf = (o) => fixers.find((f) => f.actorId === o?.fixerActorId && (!o.fixerUserId || f.fixerUserId === o.fixerUserId));
       this.routeId = offer?.routeId ?? null;
       const total = offer ? lineTotal(offer.unitPrice, this.qty) : null;
       const cat = Number.isSafeInteger(p.price) ? categoryOf(p.price, tiers) : null;
-      const fixer = offer?.fixerActorId ? fixers.find((f) => f.actorId === offer.fixerActorId) : null;
+      const fixer = offer?.fixerActorId ? fixerOf(offer) : null;
       const hours = offer ? (fixer ? fixerSourcingHours(cat) : retailHours()) : null;
       detail = { name: p.name, price: row.price, img: p.img, uuid: p.uuid, source: p.source, pack: p.packLabel, category: cat ? TIER_LABELS[cat] : null,
         unit: unit.size > 1 ? `Sold as a ${unit.label}` : 'Sold singly', gets: this.qty * unit.size, qty: this.qty, reason: row.av.reason,
-        routes: offers.map((o) => ({ id: o.routeId, label: o.kind === 'retail' ? 'Retail' : `${o.label} (Operator ${fixers.find((f) => f.actorId === o.fixerActorId)?.rank ?? '?'})`, on: o.routeId === offer?.routeId })),
+        routes: offers.map((o) => ({ id: o.routeId, label: o.kind === 'retail' ? 'Retail' : `${o.label} (Operator ${fixerOf(o)?.rank ?? '?'}${fixerOf(o)?.basis === 'loan' ? `, played by ${game.users.get(o.fixerUserId)?.name ?? '?'}` : ''})`, on: o.routeId === offer?.routeId })),
         total: total === null ? null : eb(total), needsApproval: !!row.av.needsApproval,
         time: offer ? (fixer ? `${fixer.name} spends ${hours} work hours on this` : `Takes ${hours} of your own work hours (online order)`) : null,
         account: offer && !fixer ? this.#account(actor) : null, job: offer && !fixer ? this.#jobLine(this.#account(actor), hours) : null,
@@ -140,13 +147,13 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
         fixerName: fixer?.name ?? null };
     }
     this._rows = rows;
-    const noFixers = !fixers.length, pairing = !!actor && noFixers && needsPairing(user.id, actor.id);
+    const noFixers = !fixers.length;
     // What this player can really do here, said before anything is picked.
-    const hint = !actor ? 'You can look around: pick something to see what it is and what it costs. Ordering has to wait until one of your characters is set up to shop.'
-      : `Pick something on the left. Anything up to 100eb you can buy yourself${!noFixers ? '; your crew\'s Fixer can get more.' : pairing ? '. For more, your GM first has to say which of your characters is in the crew.' : '. For more you need a Fixer in your crew, and none is set up yet.'}`;
+    const hint = !actor ? `You can look around: pick something to see what it is and what it costs. ${service().state === 'ready' ? 'Ordering has to wait until one of your characters is set up to shop.' : 'Nothing can be ordered right now.'}`
+      : `Pick something on the left. Anything up to 100eb you can buy yourself${!noFixers ? '; your crew\'s Fixer can get more.' : '. For more you need a Fixer in your crew, and none is set up yet.'}`;
     return { rows: rows.map(({ av, p, ...r }) => r), count: rows.length, detail, hint, search: this.search,
       types: [{ id: 'all', label: 'Everything', sel: this.type === 'all' }, ...SELLABLE.map((t) => ({ id: t, label: TYPE_LABEL[t], sel: this.type === t }))],
-      noFixers, needsPairing: pairing };
+      noFixers };
   }
 
   #orderView(o, { online, isGM }) {
@@ -163,6 +170,19 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.state === STATE.SETTLING && o.claim?.live) note = 'Being settled now.';
     if (o.state === STATE.SETTLING && o.paused) { const done = stepsDone(o); label = `Part-settled · ${(WAIT[o.paused.kind]?.label ?? 'waiting').toLowerCase()}`; cls = 'waiting';
       note = `${why(o.paused)} Already done: ${done.length ? done.join(', ') : 'nothing'}. That is kept, and the rest follows by itself when this clears.`; }
+    if (o.suspended) { // held before anything was committed: who has to do what
+      label = HOLD_LABEL; cls = 'waiting';
+      const parts = Object.entries(o.suspended.sides).map(([side, s]) => {
+        const userId = side === 'fixer' ? o.fixerUserId : o.customerUserId, name = game.actors.get(side === 'fixer' ? o.fixerActorId : o.customerActorId)?.name ?? 'A deleted character';
+        if (s.confirmed) return `${name}: confirmed.`;
+        if (isGM) return `${name} (${side === 'fixer' ? 'Fixer' : 'buyer'}): ${gmText(s.code)}.`;
+        if (userId !== game.user.id) return `Waiting for ${name}'s player.`;
+        const now = authorityOf(o); if (now.lost?.[side]) { can.confirm = false; return ownText(now.lost[side]); }
+        if (now.service) { can.confirm = false; return now.service; }
+        return `You can trade as ${name} again. Confirm to go on with this order, or ${side === 'fixer' ? 'turn it down' : 'cancel it'}.`;
+      });
+      note = `${parts.join(' ')} Nothing has moved, and nothing will without a fresh confirmation.`;
+    }
     // Recovery states. Players get one plain line; the breakdown, with the other side's money, is the GM's.
     const who = (id) => game.actors.get(id)?.name ?? 'a character that no longer exists';
     const mineActor = (id) => userOf(id) === game.user.id;
@@ -188,7 +208,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return { id: o.id, name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
       customer: game.actors.get(o.customerActorId)?.name ?? '?', fixer: o.fixerActorId ? (game.actors.get(o.fixerActorId)?.name ?? '?') : 'Retail',
       label, cls, note, pend, can, live: o.live, parked: !!o.paused, panel, priv: priv.length ? priv : null, job, hours: o.fixerActorId ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
-      gmDetail: isGM && o.notes.length ? o.notes.join(' ') : null };
+      gmDetail: isGM && o.notes.length ? o.notes.join(' ') : null, asWho: !isGM && o.customerUserId === game.user.id ? (game.actors.get(o.customerActorId)?.name ?? null) : null };
   }
   /** The recovery panel for one order: what is done, outstanding and uncertain, what is committed, and what each choice would do. */
   #panelView(o) {
@@ -208,7 +228,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const refund = v.refund, live = o.state === STATE.SETTLING;
     const adj = refund.adjust.map((x) => (x.kind === 'eb' ? `${who(x.actorId)} ${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : `${who(x.actorId)} +${x.amount}h banked Fixer work hours`));
     const short = refund.short.map((x) => `${who(x.actorId)} is ${eb(x.by)} short of the ${eb(x.needs)} to give back`);
-    const noResume = o.compensating ? (canWithdraw(o) ? 'A refund was asked for. Withdraw that request first.' : 'A refund has already begun.') : o.tampered ? 'A record of this order was changed after it was sent.' : !o.claim?.plan ? 'Nothing was started.' : v.a.uncertain.length ? 'An outcome is uncertain.' : null;
+    const noResume = o.compensating ? (canWithdraw(o) ? 'A refund was asked for. Withdraw that request first.' : 'A refund has already begun.') : o.tampered ? 'A record of this order was changed after it was sent.' : !o.claim?.plan ? 'Nothing was started.' : v.a.uncertain.length ? 'An outcome is uncertain.' : noRight(v);
     return { mode: p.mode, changed, note: p.note ?? '', gmNote: p.gmNote ?? '', gmOpen: !!p.gmOpen, busy: this.busy,
       asked: !!o.compensating, canWithdraw: v.withdraw.ok, withdrawWhy: v.withdraw.reasons,
       title: p.mode === 'review' ? 'Pause this settlement for review?' : p.mode === 'refund' ? 'Refund: what will change' : p.mode === 'manual' ? 'Resolve manually' : p.mode === 'withdraw' ? 'Withdraw the refund request?' : 'Resolve this order',
@@ -236,7 +256,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       input.addEventListener('input', apply); apply();
     }
     root.querySelector('.rfx-type')?.addEventListener('change', (ev) => { this.type = ev.target.value; this.render(); });
-    root.querySelector('.rfx-char')?.addEventListener('change', (ev) => { this.actorId = ev.target.value; this.render(); });
+    root.querySelector('.rfx-char')?.addEventListener('change', (ev) => { this.actorId = ev.target.value; service().api?.setActive?.(this.actorId); this.render(); });
     const priv = root.querySelector('.rfx-panel textarea[name="gmNote"]');
     if (priv) {
       priv.addEventListener('input', () => { if (this.panel) this.panel.gmNote = priv.value; });
@@ -260,14 +280,15 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const row = this._rows?.find((r) => r.uuid === this.picked), actor = game.actors.get(this.actorId);
     const offer = row?.av.offers.find((o) => o.routeId === this.routeId);
     if (!row || !offer || !actor) return;
-    if (!identity(game.user.id, actor.id).ok) return this.#say(`You can't trade as ${actor.name} any more. Nothing was sent.`);
-    const fixer = offer.fixerActorId ? fixersFor(game.user.id, actor.id).find((f) => f.actorId === offer.fixerActorId) : null;
+    const fixer = offer.fixerActorId ? fixersFor(game.user.id, actor.id).find((f) => f.actorId === offer.fixerActorId && (!offer.fixerUserId || f.fixerUserId === offer.fixerUserId)) : null;
+    const may = identity(game.user.id, actor.id, fixer ? 'request' : 'retail', fixer?.scopeId ?? null);
+    if (!may.ok) return this.#say(`You can't trade as ${actor.name} any more. ${may.text ?? ''} Nothing was sent.`);
     if (offer.fixerActorId && !fixer) return this.#say('That Fixer is no longer available to you.');
     const unit = purchaseUnit(row.p), total = lineTotal(offer.unitPrice, this.qty), orderId = foundry.utils.randomID(16);
     const who = fixer ? `from ${fixer.name}` : 'retail';
     this.busy = true;
     try {
-      await append('request', orderId, { customerActorId: actor.id, fixerActorId: fixer?.actorId ?? null, fixerUserId: fixer?.fixerUserId ?? null, routeId: offer.routeId,
+      await append('request', orderId, { customerActorId: actor.id, fixerActorId: fixer?.actorId ?? null, fixerUserId: fixer?.fixerUserId ?? null, routeId: offer.routeId, scopeId: fixer?.scopeId ?? null, grant: { basis: may.basis, grantId: may.grantId, revision: may.revision },
         line: { uuid: row.p.uuid, name: row.p.name, img: row.p.img, type: row.p.type, unitPrice: offer.unitPrice, qty: this.qty, unitSize: unit.size }, total, delivery: { kind: 'inventory' }, live: liveAllowed([actor.id, fixer?.actorId]) },
       0, `${actor.name} requests ${row.p.name} ×${this.qty} ${who}, up to ${eb(total)} all in.`);
       this.tab = 'orders';
@@ -278,6 +299,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #customer(ev, el) {
     const o = this.#order(el.dataset.id), type = el.dataset.action;
     if (!o || !actionsFor(o, { userId: game.user.id }).includes(type)) return this.#say('That order has changed. Nothing was sent.');
+    if (type === 'accept' && !this.#mayAct(o, 'customer')) return;
     try {
       if (type === 'cancel') { await append('cancel', o.id, {}, 0, `Cancelled ${o.line.name}.`); return this.#say(`Cancelled ${o.line.name}. Nothing was charged.`); }
       const rev = o.pending.rev;
@@ -286,6 +308,21 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     } catch (e) { this.#say(e.message); }
   }
 
+  /** Still allowed to act for this side? Says why not and sends nothing otherwise. (The executor checks again.) */
+  #mayAct(o, side) {
+    const now = authorityOf(o); if (now.service) { this.#say(`${now.service} Nothing was sent.`); return false; }
+    if (now.lost?.[side]) { this.#say(`${ownText(now.lost[side])} Nothing was sent.`); return false; }
+    return true;
+  }
+  /** A held order: this side has its right back and says yes again. */
+  static async #confirm(ev, el) {
+    const o = this.#order(el.dataset.id), side = el.dataset.side === 'fixer' ? 'fixer' : 'customer';
+    if (!o || !actionsFor(o, { userId: game.user.id }).includes('confirm')) return this.#say('That order has changed. Nothing was sent.');
+    if (!this.#mayAct(o, side)) return;
+    try { await append('confirm', o.id, { side }, o.suspended.rev, `${side === 'fixer' ? 'The Fixer' : 'The buyer'} confirmed ${o.line.name} again.`); this.#say(`Confirmed ${o.line.name} again. ${executorOnline() ? 'It carries on.' : 'It carries on when a GM is connected.'}`); } catch (e) { this.#say(e.message); }
+  }
+  static #characters() { service().api?.openManager?.(); }
+
   /** The Fixer's one click: fulfil on the approved terms. */
   static async #fulfil(ev, el) {
     const o = this.#order(el.dataset.id);
@@ -293,6 +330,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     await this.#sendFulfil(o, o.authorizedTotal);
   }
   async #sendFulfil(o, total) {
+    if (!this.#mayAct(o, 'fixer')) return;
     try {
       await append('fulfil', o.id, { total, rev: o.authorizedRev, hours: this.#hoursFor(o), supplyRoute: 'abstract' }, o.authorizedRev, `Fulfilled ${o.line.name} ×${o.line.qty} at ${eb(total)}.`);
       this.#say(`Fulfilled ${o.line.name} for ${game.actors.get(o.customerActorId)?.name} at ${eb(total)}. ${executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.'}`);
@@ -303,6 +341,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #reprice(ev, el) {
     const o = this.#order(el.dataset.id);
     if (!o || !actionsFor(o, { userId: game.user.id }).includes('revise')) return this.#say('That order has changed. Nothing was sent.');
+    if (!this.#mayAct(o, 'fixer')) return;
     const data = await DialogV2.prompt({ window: { title: `Change price · ${o.line.name}` }, classes: ['ros', 'rfx'], position: { width: 420 }, rejectClose: false,
       content: `<div class="ros-root ros-pad rfx-form"><p class="ros-note">Approved: <b>${eb(o.authorizedTotal)}</b> all in. The same or less goes straight through. More becomes a revised offer that ${esc(game.actors.get(o.customerActorId)?.name)} must accept.</p>
         <label>New total (eb)<input type="number" name="total" min="0" step="1" value="${o.authorizedTotal}" autofocus></label>

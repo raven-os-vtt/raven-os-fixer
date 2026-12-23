@@ -21,6 +21,9 @@
   }
   for (const j of journals) await j.delete();
   for (const a of actors) await a.delete();
+  // Their claims, marks and grants in the identity record. (The record itself is an audit trail and keeps its pages.)
+  const identity = crews?.identity?.gm;
+  if (identity) for (const id of ids) for (const op of ['unmark', 'release']) await identity.change({ op, actorId: id });
   if (z.before) { await game.settings.set(MOD, 'liveMode', z.before.liveMode); await fx.live.setActors(z.before.liveActors); }
   localStorage.removeItem('zzr');
   console.log('%cRestart test data removed. Live settlement is ' + (game.settings.get(MOD, 'liveMode') ? 'ON' : 'off') + '.', 'color:#3fffa8');

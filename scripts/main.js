@@ -1,12 +1,12 @@
 /**
- * RAVEN//OS — Fixer 0.5.4 — entry point.
+ * RAVEN//OS — Fixer 0.6.0 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
 import { products, clearCatalogue, priceTiers } from './foundry/catalogue.js';
-import { groups, fixersFor, fixerCandidates, identity } from './foundry/crew.js';
+import { groups, fixersFor, fixerCandidates, identity, service, shareGroups, authorityOf } from './foundry/crew.js';
 import { isOurs, allOrders, visibleOrders, provision } from './foundry/store.js';
-import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck } from './foundry/executor.js';
+import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, seeLosses, recordLosses } from './foundry/executor.js';
 import { registry } from './foundry/registry.js';
 import { DEFAULT_ACTIVITIES, DAY_HOURS, spendHours, fixerSourcingHours, potentialHours } from './core/hours.js';
 import { downtimeStatus } from './foundry/downtime.js';
@@ -15,7 +15,7 @@ import { openFixer, refreshFixer } from './ui/app.js';
 
 Hooks.once('init', () => {
   foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs` });
-  registerSettings(() => { clearCatalogue(); refreshFixer(); scheduleReconcile('settings'); });
+  registerSettings(() => { clearCatalogue(); refreshFixer(); scheduleReconcile('settings'); }, () => { shareGroups(); rights('groups'); });
 });
 
 Hooks.once('ready', async () => {
@@ -27,7 +27,9 @@ Hooks.once('ready', async () => {
     orders: () => visibleOrders(),
     catalogue: Object.freeze({ products, refresh: () => { clearCatalogue(); refreshFixer(); }, setPack: gmOnly((id, on) => game.settings.set(MOD, 'catalogPacks', { ...setting('catalogPacks'), [id]: !!on })) }),
     routes: Object.freeze({ register: (p) => { registry.register(p); refreshFixer(); }, unregister: (id) => { registry.unregister(id); refreshFixer(); }, ids: () => registry.ids }),
-    groups: Object.freeze({ current: groups, fixersFor, candidates: fixerCandidates, tradesAs: (userId, actorId) => identity(userId, actorId), set: gmOnly((list) => game.settings.set(MOD, 'groups', list ?? [])) }),
+    groups: Object.freeze({ current: groups, fixersFor, candidates: fixerCandidates, tradesAs: (userId, actorId, action, scopeId) => identity(userId, actorId, action, scopeId), set: gmOnly((list) => game.settings.set(MOD, 'groups', list ?? [])) }),
+    /** The identity service as the Fixer sees it, and what it makes of one order (GM). */
+    identity: Object.freeze({ service: () => { const { state, text } = service(); return { state, text }; }, authority: gmOnly((orderId) => { const o = allOrders().find((x) => x.id === orderId); return o ? authorityOf(o) : null; }) }),
     overrides: Object.freeze({ statuses: STATUSES, get: () => foundry.utils.deepClone(setting('overrides')), set: gmOnly((rules) => game.settings.set(MOD, 'overrides', rules ?? [])) }),
     hours: Object.freeze({ dayHours: DAY_HOURS, activities: DEFAULT_ACTIVITIES, spend: spendHours, fixerSourcing: fixerSourcingHours, potential: potentialHours,
       /** { kind, days (whole, available), reserved, bank } of a character you own. Read only. */
@@ -35,6 +37,7 @@ Hooks.once('ready', async () => {
     executor: Object.freeze({ online: executorOnline, reconcile: gmOnly(() => reconcile('api')), provision: gmOnly(provision), allOrders: gmOnly(allOrders), testing,
       assess: gmOnly(assessOrder), review: gmOnly(gmReview), resolve: gmOnly(gmResolve), withdraw: gmOnly(gmWithdraw), ack: gmOnly(gmAck) }),
   });
+  shareGroups(); // our own commerce groups, if a GM set any: the identity service decides who counts in them
   priceTiers();
   if (game.user.isGM) await reconcile('ready');
   addHudButton();
@@ -51,10 +54,18 @@ Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });
 Hooks.on('userConnected', () => { refreshFixer(); scheduleReconcile('user'); });
 Hooks.on('createUser', () => scheduleReconcile('new user'));
 // Who may trade as whom can change without a crew changing: an assigned character, or ownership lent or taken back.
-Hooks.on('updateUser', (_u, c) => { if (c?.character !== undefined) { refreshFixer(); scheduleReconcile('assigned character'); } });
-Hooks.on('updateActor', (a, c) => { if (a?.type === 'character' && c?.ownership !== undefined) { refreshFixer(); scheduleReconcile('ownership', 1000); } });
+// A right that is lost, even for a moment, holds an open order until its player confirms it again. So it is judged right here, not in the
+// next pass. The first active GM writes it down almost at once; others only step in if that has not happened.
+const rights = (why, delay) => { refreshFixer(); if (!game.user?.isGM || !game.ready) return; const lost = seeLosses(); if (lost.length) setTimeout(() => recordLosses(lost), game.user.isActiveGM ? Math.random() * 250 : 2500); scheduleReconcile(why, delay); };
+Hooks.on('updateUser', (_u, c) => { if (c?.character !== undefined || c?.role !== undefined) rights('account'); });
+Hooks.on('deleteUser', () => rights('account'));
+Hooks.on('updateActor', (a, c) => { if (a?.type === 'character' && c?.ownership !== undefined) rights('ownership', 1000); });
+Hooks.on('deleteActor', (a) => { if (a?.type === 'character') rights('character deleted'); });
+for (const h of ['updateItem', 'deleteItem', 'createItem']) Hooks.on(h, (i) => { if (i?.type === 'role' && i.parent?.type === 'character') rights('role', 1000); });
+Hooks.on('raven-os.identityChanged', () => rights('characters', 300));
+Hooks.on('raven-os.identityUi', () => refreshFixer());
 // Crews changed, or what a membership means changed (shared registry), or HQ's own crew list changed: Fixers on offer may differ.
-Hooks.on('raven-os.crewsChanged', () => { refreshFixer(); scheduleReconcile('crews', 1000); });
+Hooks.on('raven-os.crewsChanged', () => rights('crews', 1000));
 Hooks.on('updateSetting', (s) => { if (s?.key === 'raven-crew-hq.crews') { refreshFixer(); scheduleReconcile('crews', 1000); } });
 for (const h of ['createCombat', 'updateCombat', 'deleteCombat', 'createCombatant', 'deleteCombatant']) Hooks.on(h, () => { refreshFixer(); scheduleReconcile('combat', 1500); });
 Hooks.on('updateActor', (actor, changes) => { if (changes?.system?.wealth !== undefined) { refreshFixer(); scheduleReconcile('wealth', 1500); } });

@@ -1,9 +1,9 @@
 # Full server restart test (V13 test copy only)
 
-For Fixer **0.5.1 and newer** (it checks). Shows that orders, part-finished settlements, a part-finished refund and waits
+For Fixer **0.6.0 and newer** with Interface Core **0.10.0 and newer** (it checks; 0.5.x has its own kit). Shows that orders, part-finished settlements, a part-finished refund and waits
 survive a complete stop and start of the Foundry server process, and that nothing is charged, delivered, refunded or spent
-twice. It uses three disposable characters for Peon Claude: "ZZR Buyer" (made his assigned character), "ZZR Broke" (paired
-with him in a test crew) and "ZZR Lent" (only owned, like a sheet lent for a session). No campaign character is touched.
+twice. It uses three disposable characters for Peon Claude: "ZZR Broke" (his primary in a test
+crew), "ZZR Buyer" (his alternate there) and "ZZR Lent" (only owned and marked as on loan). No campaign character is touched.
 World time is never changed.
 
 **Who does what.** Kieran stops and starts the server window. Everything else is pasted into the browser console (F12), or
@@ -27,7 +27,7 @@ Claude does it in the built-in browser. Claude never restarts the server.
    | 5 | not stopped | delivered | everything | unchanged |
    | 6 | refund, after the money came back but not the hours | refunding | time, wallet; money returned | refunded |
    | 7 | no money (ZZR Broke) | ready, awaiting customer funds | nothing | unchanged |
-   | 8 | character only lent (ZZR Lent) | ready, on hold: character not confirmed | nothing | unchanged |
+   | 8 | character only lent (ZZR Lent) | ready, on hold: confirm again | nothing | unchanged |
 
 3. **GM:** paste `3-gm-verify.js`. It must say "BEFORE the restart: as expected" (ZZR Buyer 1,700eb, 2 Agents, 1 day + 5.5h).
 4. **Kieran:** close the Foundry server window (the black window the .bat opened). Start `V13-Test-2-Start.bat` again,

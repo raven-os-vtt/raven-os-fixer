@@ -1,32 +1,32 @@
 /**
- * core/identity.js (pure). May this player trade as this character?
+ * core/identity.js (pure). Words and small rules around "may this player trade with this character?".
  *
- * Yes when the character is a RED `character`, the player has OWNER permission on it, AND at least one of:
- *   - it is the player's assigned Foundry character;
- *   - a GM explicitly paired the two in the shared crew registry.
- * Ownership alone is never enough (it is lent out when someone misses a session), and how many other players own the
- * character does not matter. A crew membership the registry worked out by itself ("their only character") is not a pairing.
- * The same rule decides who may shop as a character, who may work as a Fixer, and what the executor accepts.
- *
- * ctx: { character(actorId) -> bool, owns(userId, actorId) -> bool, assigned(userId) -> actorId | null, pairs: [{ userId, actorId }] }
+ * The answer itself comes from Interface Core's identity service (0.10+), asked through foundry/crew.js; nothing here
+ * decides it. An order is bound to its two players, their characters and the crew it was made in. When one side loses the
+ * right to trade before anything is committed, the order is held and that side has to confirm it afresh once the right is
+ * back (orders.js, `suspend` / `confirm`). After a commitment it is paused for a GM instead.
  */
-export function tradesAs(userId, actorId, ctx) {
-  const no = (why) => ({ ok: false, how: null, why });
-  if (!userId || !actorId || !ctx.character(actorId)) return no('missing');
-  if (!ctx.owns(userId, actorId)) return no('not-owner');
-  if (ctx.assigned(userId) === actorId) return { ok: true, how: 'assigned', why: null };
-  if ((ctx.pairs ?? []).some((p) => p.userId === userId && p.actorId === actorId)) return { ok: true, how: 'paired', why: null };
-  return no('not-theirs');
-}
-/** Only what a GM chose: `actorId`. Never `character`, which may have been worked out automatically. */
-export const explicitPairs = (crews) => (Array.isArray(crews) ? crews : []).flatMap((c) => (c.members ?? []).filter((m) => m?.userId && m.actorId).map((m) => ({ userId: m.userId, actorId: m.actorId })));
-
-const WHY = {
-  'not-owner': { player: 'You no longer have owner access to this character.', gm: 'is no longer owned by the player who placed or took this order.' },
-  'not-theirs': { player: 'This character has to be your assigned character, or be paired with you in the crew editor.', gm: 'is neither that player\'s assigned character nor paired with them in the crew editor.' },
+const OWN = {
+  user: 'This account can\'t trade as a character any more.', deleted: 'The character no longer exists.', 'not-owner': 'You don\'t have owner access to this character right now.',
+  'not-yours': 'This is another player\'s character. Having the sheet on loan doesn\'t let you trade with it.', unclaimed: 'This isn\'t set up as your character. See Manage characters.', borrowed: 'This sheet is marked as on loan.',
+  retired: 'You retired this character. Add it again under Manage characters if this order should go on.', choose: 'Choose which of your characters is in this crew, under Manage characters.', 'not-enrolled': 'This character isn\'t in that crew any more.',
+  'not-in-crew': 'You\'re not in the crew this order was made in.', 'group-gone': 'The crew this order was made in is no longer used for trading.', blocked: 'Your GM has blocked trading with this character for now.', storage: 'This sheet is storage, not a character that trades.', conflict: 'It isn\'t settled whose character this is. Your GM has to decide.',
+  'retail-other': 'Without a crew you can only buy with the character you started with.', 'no-operator': 'This character no longer has a Fixer\'s Operator ability.', self: 'A character can\'t buy from itself, and you can\'t buy from your own other character.',
+  'loan-ended': 'The loan of this character has ended.', 'loan-expired': 'The loan of this character has run out.', 'loan-scope': 'The loan of this character doesn\'t cover this.', 'loan-crew': 'The loan of this character no longer fits the crew.', 'loan-no-date': 'The campaign date can\'t be read, so the loan of this character is on hold.', 'loan-not-started': 'The loan of this character hasn\'t started yet.',
+  confirm: 'The right to trade with this character was gone for a while.',
 };
-/** The wait an order gets while one side's character is not confirmed. Kept, not refused: access is often only gone for a while. */
+/** Why one side is held, for that side's own player. */
+export const ownText = (code) => OWN[code] ?? 'This character can\'t trade right now.';
+/** The same for a GM. */
+export const gmText = (code) => ({ user: 'the account can\'t trade any more', deleted: 'the character was deleted', 'not-owner': 'the player no longer has owner access', 'not-yours': 'it is another player\'s character', unclaimed: 'nobody has claimed the character', retired: 'the player retired the character', 'not-in-crew': 'the player is not in that crew',
+  'group-gone': 'that crew is no longer used for trading', 'no-operator': 'the character has no Operator ability any more', self: 'both sides belong to the same player', blocked: 'a GM blocked the character', storage: 'the sheet is marked as storage', conflict: 'it is not settled whose character it is', confirm: 'the right was gone for a while and is back' }[code] ?? code);
+/** Sides of `lost` ({ customer: code, fixer: code }) that this order is not already waiting on. */
+export function newlyLost(order, lost = {}) {
+  const out = {};
+  for (const side of ['customer', 'fixer']) { const s = order.suspended?.sides[side]; if (lost[side] && !(s && !s.confirmed)) out[side] = lost[side]; }
+  return Object.keys(out).length ? out : null;
+}
+/** Safety net in the plan: a side whose right was not positively confirmed never settles. */
 export function identityWait(side, actorId, identity) {
-  const w = WHY[identity?.why] ?? WHY['not-theirs'], who = side === 'fixer' ? 'the Fixer\'s' : 'the buyer\'s';
-  return { ok: false, wait: 'identity', problems: [`Waiting until ${who} character is confirmed.`], private: { actorId, text: w.player, gm: w.gm } };
+  return { ok: false, wait: 'identity', side, code: identity?.code ?? 'unclaimed', problems: [`Waiting until ${side === 'fixer' ? 'the Fixer\'s' : 'the buyer\'s'} character is confirmed.`], private: { actorId, text: ownText(identity?.code), gm: gmText(identity?.code) } };
 }

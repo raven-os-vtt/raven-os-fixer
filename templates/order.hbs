@@ -1,13 +1,14 @@
 <div class="ros-row rfx-order {{cls}}">
   <div class="top"><span class="nm"><img class="ros-ico" src="{{img}}" alt="" onerror="this.style.display='none'"><a data-action="openItem" data-uuid="{{uuid}}">{{name}}</a> ×{{qty}}</span>
     {{#if live}}<span class="rfx-chip attention">Live</span>{{/if}}<span class="rfx-chip state {{cls}}">{{label}}</span><span class="rfx-price">{{#if charge}}{{charge}}{{else}}{{total}}{{/if}}</span></div>
-  <small>{{#if (eq side "customer")}}From {{fixer}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}} · approved up to {{total}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}</small>
+  <small>{{#if (eq side "customer")}}From {{fixer}}{{#if asWho}} · for {{asWho}}{{/if}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}} · approved up to {{total}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}</small>
   {{#if pend}}<div class="rfx-rev"><span>Revised offer: <s>{{pend.was}}</s> → <b>{{pend.now}}</b> ({{pend.delta}})</span>{{#if pend.reason}}<span class="why">“{{pend.reason}}”</span>{{/if}}</div>{{/if}}
   {{#if note}}<div class="over note">{{note}}</div>{{/if}}
   {{#if job}}<div class="over note">{{job}}</div>{{/if}}
   {{#if (eq side "gm")}}{{#if priv}}<details class="rfx-priv"><summary>Private GM note</summary>{{#each priv}}<p>{{text}} <i>({{by}})</i></p>{{/each}}</details>{{/if}}{{/if}}
   {{#if gmDetail}}<div class="over note">Log: {{gmDetail}}</div>{{/if}}
   <div class="rfx-acts">
+    {{#if can.confirm}}<button type="button" class="ros-btn small rfx-go" data-action="confirm" data-side="{{side}}" data-id="{{id}}">Confirm again</button>{{/if}}
     {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" data-action="fulfil" data-id="{{id}}">Fulfil · {{total}}</button>{{/if}}
     {{#if can.accept}}<button type="button" class="ros-btn small rfx-go" data-action="accept" data-id="{{id}}">Accept {{pend.now}}</button>{{/if}}
     {{#if can.decline}}<button type="button" class="ros-mini" data-action="decline" data-id="{{id}}">Decline</button>{{/if}}

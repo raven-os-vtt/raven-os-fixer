@@ -4,7 +4,9 @@
  * Every event is written by exactly one party into a record only that party can write:
  *   customer:  request · accept · decline · cancel
  *   fixer:     revise · fulfil · refuse
+ *   either:    confirm   (their own side of an order that was held because they had lost the right to their character)
  *   executor:  settling · step · pause · resume · released · settled · hold · wait   (GM ledger, written automatically)
+ *              bind · suspend   (who trades as whom in which crew; one side lost that right before anything was committed)
  *              rgate · rstep · refunded · reconcile   (recovery: refund gate, compensation steps, its receipt, "this needs a GM")
  *   GM:        approve · reject · close · review · decide · ack · gmnote   (GM ledger, written only by an explicit GM click)
  *
@@ -48,7 +50,7 @@ export const CHOICES = Object.freeze(['resume', 'refund', 'manual']);
 const OPEN = new Set([STATE.REQUESTED, STATE.REVISED, STATE.READY, STATE.APPROVAL]);
 const CUSTOMER = new Set(['request', 'accept', 'decline', 'cancel']);
 const FIXER = new Set(['revise', 'fulfil', 'refuse']);
-const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'step', 'resume', 'pause', 'review', 'decide', 'rgate', 'rstep', 'refunded', 'reconcile', 'ack']);
+const EXECUTOR = new Set(['bind', 'suspend', 'settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'step', 'resume', 'pause', 'review', 'decide', 'rgate', 'rstep', 'refunded', 'reconcile', 'ack']);
 /**
  * Why an order is not settling yet. `gm: true` kinds need a GM to change something; the others clear by themselves.
  * A wait may carry `private: { actorId, text }`: detail for that character's player only (a shortfall, never shown to the other side).
@@ -56,11 +58,14 @@ const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'c
 export const WAIT = Object.freeze({
   downtime: { label: 'Awaiting downtime', gm: false }, combat: { label: 'Held: in combat', gm: false },
   'funds-customer': { label: 'Awaiting customer funds', gm: false }, 'funds-fixer': { label: 'Awaiting Fixer funds', gm: false },
-  identity: { label: 'On hold: character not confirmed', gm: true },
+  identity: { label: 'On hold: character not confirmed', gm: true }, // 0.5.x records; since 0.6.0 such an order is suspended or goes to a GM
+  service: { label: 'On hold: character service', gm: true },
   'downtime-setup': { label: 'Awaiting GM: downtime not set up', gm: true }, 'live-off': { label: 'Awaiting GM: live settlement is off', gm: true },
 });
 const waitOf = (e) => (WAIT[e.kind] ? { kind: e.kind, reason: e.reason || WAIT[e.kind].label, private: e.private ?? null } : null);
 export const STEP_LABEL = Object.freeze({ time: 'work hours spent', wallet: 'payment made', item: 'item delivered' });
+export const HOLD_LABEL = 'On hold: confirm again';
+export const isOpen = (o) => OPEN.has(o.state);
 export const stepsDone = (o) => ['time', 'wallet', 'item'].filter((s) => o.steps?.[s]).map((s) => STEP_LABEL[s]);
 const whole = (n) => Number.isSafeInteger(n) && n >= 0;
 
@@ -87,12 +92,14 @@ export function foldOrder(events) {
     approved: false, held: null, live: req.live === true, waiting: null, attempt: 0, steps: {}, resumes: 0, claim: null, paused: null, releasedKind: null,
     reviews: 0, decisions: 0, review: null, path: null, compensating: false, rsteps: {}, refund: null, reconcile: null, resolution: null, legacyCommitted: null, acked: false,
     began: false, withdrawn: null, tampered: false,
+    // Who trades as whom, in which crew. `bound` is the executor's own finding, written when it first checked the order (and again after a hold).
+    scopeId: req.scopeId ?? null, bound: null, binds: 0, suspended: null, holds: 0,
   };
   const attention = (why) => { o.state = STATE.ATTENTION; o.reason = why; };
   const tampered = (why) => { o.tampered = true; attention(why); };
   const takeClaim = (e) => { o.claim = { live: e.live === true, plan: e.plan ?? null }; o.attempt = e.rev ?? 0; o.steps = {}; o.claimedBy = e.author; o.claimedAt = e.time; if (e.terms) o.charge = e.terms.charge ?? o.charge;
     // A request edited afterwards must not change what anyone is shown either: put back the terms the settlement was made on.
-    if (e.terms && req.edited) { const { customerActorId, fixerActorId, fixerUserId, routeId, line, delivery, total } = e.terms; Object.assign(o, { customerActorId, fixerActorId, fixerUserId, routeId, line: { ...line }, delivery, authorizedTotal: total }); } };
+    if (e.terms && req.edited) { const { customerActorId, fixerActorId, fixerUserId, routeId, line, delivery, total, scopeId } = e.terms; Object.assign(o, { customerActorId, fixerActorId, fixerUserId, routeId, scopeId: scopeId ?? null, line: { ...line }, delivery, authorizedTotal: total }); } };
   let loose = null; // a claim that no longer fits the player records in front of it (one of them may have been removed)
   if (!found) tampered('The request was removed after its settlement had started.');
   else if (req.edited) tampered('The request was changed after it was sent.');
@@ -118,15 +125,37 @@ export function foldOrder(events) {
       continue;
     }
     if (e.type === 'request') { notes.push('Ignored a second request record.'); continue; }
-    const need = CUSTOMER.has(e.type) ? 'customer' : FIXER.has(e.type) ? 'fixer' : EXECUTOR.has(e.type) ? 'executor' : null;
+    const need = e.type === 'confirm' ? (e.side === 'fixer' ? 'fixer' : 'customer') : CUSTOMER.has(e.type) ? 'customer' : FIXER.has(e.type) ? 'fixer' : EXECUTOR.has(e.type) ? 'executor' : null;
     if (!need) { notes.push(`Ignored unknown record "${e.type}".`); continue; }
     const rightAuthor = need === 'customer' ? e.author === o.customerUserId : need === 'fixer' ? e.author === o.fixerUserId : true;
     if (e.role !== need || !rightAuthor) { notes.push(`Ignored "${e.type}" from someone not entitled to send it.`); continue; }
     // After the claim (or once an order is over) nothing a player writes counts any more, edited or not.
     if (e.edited && need !== 'executor' && (o.claim || !(OPEN.has(o.state)))) { notes.push(`Ignored a "${e.type}" record that was changed after it was sent.`); continue; }
     if (e.edited) { tampered(`A "${e.type}" record was changed after it was sent.`); if (e.type === 'settling') takeClaim(e); continue; }
+    // While an order is held nothing new is agreed on it. Backing out stays possible.
+    if (o.suspended && OPEN.has(o.state) && ['accept', 'fulfil', 'revise', 'approve', 'settling'].includes(e.type)) {
+      if (e.type === 'settling' && (e.rev ?? 0) === o.attempt) o.attempt += 1; // a claim that lost to the hold: its number is used up
+      notes.push(`Ignored a "${e.type}" while the order was on hold.`); continue;
+    }
     o.updated = e.time;
     switch (e.type) {
+      case 'bind':
+        if ((e.rev ?? 0) === o.binds) { o.binds += 1; o.bound = { scopeId: e.scopeId ?? null, buyer: e.buyer ?? null, provider: e.provider ?? null, at: e.time }; o.scopeId = e.scopeId ?? null; }
+        break;
+      case 'suspend': // one side lost the right to its character while nothing was committed: held until that side confirms afresh
+        if ((e.rev ?? 0) === o.holds && !OPEN.has(o.state)) o.holds += 1; // came after the claim: the settlement's own checks deal with it
+        else if ((e.rev ?? 0) === o.holds) {
+          const sides = {};
+          for (const side of ['customer', 'fixer']) { const was = o.suspended?.sides[side]; if (e.sides?.[side]) sides[side] = { code: e.sides[side], confirmed: false }; else if (was && !was.confirmed) sides[side] = was; }
+          o.suspended = { rev: e.rev ?? 0, sides, at: e.time }; o.holds += 1; o.waiting = null;
+        }
+        break;
+      case 'confirm': { // that side's player, once they have the right again. The executor checks it before anything goes on.
+        const side = o.suspended?.sides[need];
+        if (!side || side.confirmed || (e.rev ?? 0) !== o.suspended.rev) { notes.push('Ignored a confirmation that no longer applied.'); break; }
+        side.confirmed = true; if (Object.values(o.suspended.sides).every((x) => x.confirmed)) o.suspended = null;
+        break;
+      }
       case 'cancel':
         if (OPEN.has(o.state)) { o.state = STATE.CANCELLED; o.charge = null; } else notes.push('Cancel came too late.');
         break;
@@ -242,6 +271,7 @@ export function foldOrder(events) {
         break;
     }
   }
+  if (!OPEN.has(o.state)) o.suspended = null;
   return o;
 }
 
@@ -252,12 +282,12 @@ function strayCompensation(o) {
 }
 /** The terms a claim is made on, kept in the ledger with it. */
 export const termsOf = (o) => ({ created: o.created, customerUserId: o.customerUserId, customerActorId: o.customerActorId, fixerUserId: o.fixerUserId, fixerActorId: o.fixerActorId, routeId: o.routeId,
-  line: { ...o.line }, delivery: o.delivery, total: o.authorizedTotal, charge: o.charge });
+  line: { ...o.line }, delivery: o.delivery, total: o.authorizedTotal, charge: o.charge, scopeId: o.scopeId, bound: o.bound });
 /** The request is gone, but a live settlement was started on it: rebuild the order from the claim's own terms. */
 function fromClaim(sorted) {
   const c = sorted.find((e) => e.type === 'settling' && e.role === 'executor' && e.live && e.terms);
   if (!c) return null;
-  const { created, customerUserId, charge, ...t } = c.terms;
+  const { created, customerUserId, charge, bound: _bound, ...t } = c.terms;
   return { ...t, type: 'request', role: 'customer', orderId: c.orderId, v: 1, author: customerUserId, time: created, live: true, edited: false };
 }
 /**
@@ -268,7 +298,9 @@ export function forPlayer(o, userId) {
   const own = (actorId) => (actorId === o.customerActorId && o.customerUserId === userId) || (!!actorId && actorId === o.fixerActorId && o.fixerUserId === userId);
   const wait = (w) => (w ? { ...w, private: w.private && own(w.private.actorId) ? { actorId: w.private.actorId, text: w.private.text } : null } : w);
   const isolated = o.claim?.live && (o.state === STATE.ATTENTION || o.state === STATE.RECONCILE);
-  return { ...o, notes: [], waiting: wait(o.waiting), paused: wait(o.paused), claim: o.claim ? { live: o.claim.live } : null, review: null, withdrawn: null, decidedBy: null,
+  const side = (k) => (k === 'customer' ? o.customerUserId : o.fixerUserId) === userId;
+  const suspended = o.suspended ? { rev: o.suspended.rev, at: o.suspended.at, sides: Object.fromEntries(Object.entries(o.suspended.sides).map(([k, s]) => [k, { confirmed: s.confirmed, code: side(k) ? s.code : null }])) } : null;
+  return { ...o, notes: [], bound: o.bound ? { scopeId: o.bound.scopeId } : null, suspended, waiting: wait(o.waiting), paused: wait(o.paused), claim: o.claim ? { live: o.claim.live } : null, review: null, withdrawn: null, decidedBy: null,
     reason: isolated ? null : o.reason, result: isolated ? null : o.result, reconcile: null,
     refund: o.refund ? { ...o.refund, adjust: o.refund.adjust.filter((x) => own(x.actorId)) } : null,
     resolution: o.resolution ? { note: o.resolution.note, at: o.resolution.at } : null };
@@ -285,6 +317,14 @@ export function foldAll(events) {
 export function actionsFor(order, { userId, isGM = false } = {}) {
   const mine = order.customerUserId === userId, fixer = order.fixerUserId === userId;
   const a = [];
+  if (order.suspended) { // held: whoever lost their right may confirm afresh; both may back out; a GM may close it
+    if (mine) a.push('cancel');
+    if (mine && order.suspended.sides.customer && !order.suspended.sides.customer.confirmed) a.push('confirm');
+    if (fixer) a.push('refuse');
+    if (fixer && order.suspended.sides.fixer && !order.suspended.sides.fixer.confirmed) a.push('confirm');
+    if (isGM) a.push('close');
+    return a;
+  }
   if (mine && OPEN.has(order.state)) a.push('cancel');
   if (mine && order.state === STATE.REVISED) a.push('accept', 'decline');
   if (fixer && order.state === STATE.REQUESTED) a.push('fulfil', 'revise', 'refuse');

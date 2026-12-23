@@ -33,12 +33,12 @@ export const retailProvider = {
     ? [{ routeId: 'retail', kind: 'retail', label: 'Retail', unitPrice: product.price }] : []),
 };
 
-/** A crew Fixer's own sourcing, by Operator rank. ctx.fixers: [{ actorId, name, rank }] */
+/** A crew Fixer's own sourcing, by Operator rank. ctx.fixers: [{ actorId, name, rank, fixerUserId?, routeId? }] */
 export const fixerReachProvider = {
   id: 'fixer-reach',
   offers: (product, ctx) => (ctx.fixers ?? [])
     .filter((f) => product.price <= operatorCap(f.rank, ctx.reach ?? DEFAULT_REACH))
-    .map((f) => ({ routeId: `fixer:${f.actorId}`, kind: 'fixer', label: f.name, fixerActorId: f.actorId, unitPrice: product.price })),
+    .map((f) => ({ routeId: f.routeId ?? `fixer:${f.actorId}`, kind: 'fixer', label: f.name, fixerActorId: f.actorId, fixerUserId: f.fixerUserId ?? null, unitPrice: product.price })),
 };
 
 export const baselineRegistry = () => new RouteRegistry().register(retailProvider).register(fixerReachProvider);

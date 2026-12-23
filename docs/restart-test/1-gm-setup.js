@@ -1,13 +1,13 @@
 // RAVEN//OS Fixer — restart test, step 1. Paste into the browser console (F12) signed in as a GM on the V13 TEST COPY.
-// For Fixer 0.5.1 or newer. Makes three disposable characters for Peon Claude, makes one his assigned character, pairs one
-// with him in a test crew and leaves one merely lent to him. Switches live settlement on for those three alone, and arranges
+// For Fixer 0.6.0 or newer with Interface Core 0.10.0 or newer. Makes three disposable characters for Peon Claude, gives him two
+// of them in a test crew (one primary, one alternate) and leaves one merely lent to him. Switches live settlement on for those three alone, and arranges
 // for orders to stop dead at the interruption points. Changes nothing else. Undo with 4-gm-cleanup.js.
 (async () => {
   if (!location.host.startsWith('localhost:30013')) throw new Error('This is not the V13 test copy. Stopping.');
   const MOD = 'raven-os-fixer', fx = game.modules.get(MOD).api, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const player = game.users.getName('Peon Claude'); if (!player) throw new Error('No user "Peon Claude".');
   if (game.users.filter((u) => u.active && u.isGM).length !== 1 ) throw new Error('Have exactly one GM signed in for this test.');
-  if (!fx.groups?.tradesAs) throw new Error(`This kit is for Fixer 0.5.1 or newer; ${game.modules.get(MOD).version} is installed. Use the older kit.`);
+  if (!fx.identity || fx.identity.service().state !== 'ready') throw new Error(`This kit is for Fixer 0.6.0 or newer with Interface Core 0.10.0 or newer; Fixer ${game.modules.get(MOD).version} is installed (${fx.identity?.service().text ?? 'no identity service'}).`);
   const crews = game.modules.get('raven-os-interface-core')?.api?.crews; if (!crews) throw new Error('Interface Core\'s crew registry is not available.');
   if (localStorage.getItem('zzr')) throw new Error('A restart test is already set up. Run 4-gm-cleanup.js first.');
   if (crews.ofUser(player.id).length) throw new Error('Peon Claude is already in a crew. Take him out first.');
@@ -15,7 +15,10 @@
   const mk = async (name, eb) => { const a = await Actor.create({ name, type: 'character', ownership: { default: 0, [player.id]: 3 } }); await a.update({ 'system.wealth.value': eb }); return a; };
   const buyer = await mk('ZZR Buyer', 2000), broke = await mk('ZZR Broke', 0), lent = await mk('ZZR Lent', 500);
   await player.update({ character: buyer.id });
+  const identity = crews.identity.gm, must = async (req) => { const r = await identity.change(req); if (!r.ok && r.code !== 'nothing') throw new Error(r.text); };
+  await must({ op: 'mark', actorId: lent.id, kind: 'borrowed', note: 'ZZR restart test' });
   const crew = await crews.save({ name: 'ZZR crew', members: [{ userId: player.id, actorId: broke.id }] });
+  await must({ op: 'add', scopeId: crew, userId: player.id, actorId: buyer.id });
   await fx.live.setActors([buyer.id, broke.id, lent.id]); await game.settings.set(MOD, 'liveMode', true);
   // Two downtime days for the buyer through Crew Tools' own "Adjust Player Downtime" window.
   const award = async (actorId, days) => {

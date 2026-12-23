@@ -1,64 +1,36 @@
 /**
  * core/groups.js (pure). Commerce groups keep two campaigns in one world apart.
- * Membership is a (user, character) pair, because one user may play different characters in different campaigns.
  * group: { id, name, members: [{ userId, actorId | null }], fixerActorIds?: [] (GM exceptions) }
  *
- * A membership means exactly one character, or none. It never means "any character of that user":
- *   1. an explicit actorId, if that character still exists and is still that user's
- *      (a broken pairing means nobody; it does not fall back to another character);
- *   2. no actorId, and the user is in one group only: their assigned character;
- *   3. else, if they own exactly one player character: that one;
- *   4. otherwise nobody, until a GM chooses.
- * These are the shared crew registry's rules (Interface Core, crews-core.js); they are repeated here so the
- * Fixer applies them to its own groups and to HQ's user-only crews as well.
- * ctx: { exists(actorId), owns(userId, actorId), assigned(userId), owned(userId) -> [actorId] }
+ * Who counts as which character in a group is decided by Interface Core's identity service (0.10+), for crews and for this
+ * module's own groups alike. An actorId here was set by a GM and means exactly that character, in this group only; without
+ * one it is the player's own character, if there is no doubt which. (Until 0.5.4 these rules were repeated here.)
  */
 export function normGroup(g) {
-  const members = Array.isArray(g.members) ? g.members.map((m) => ({ userId: m.userId, actorId: m.actorId ?? null, ...(m.character !== undefined ? { character: m.character ?? null } : {}) }))
-    : (g.userIds ?? []).map((userId) => ({ userId, actorId: null }));
+  const members = Array.isArray(g.members) ? g.members.map((m) => ({ userId: m.userId, actorId: m.actorId ?? null })) : (g.userIds ?? []).map((userId) => ({ userId, actorId: null }));
   return { id: g.id, name: g.name, members, userIds: [...new Set(members.map((m) => m.userId))], fixerActorIds: [...(g.fixerActorIds ?? [])] };
 }
-export function resolveMember(member, ctx, crewCount = 1) {
-  if (member.actorId) return ctx.exists(member.actorId) && ctx.owns(member.userId, member.actorId) ? member.actorId : null;
-  if (crewCount > 1) return null;
-  const assigned = ctx.assigned(member.userId);
-  if (assigned) return assigned;
-  const own = ctx.owned(member.userId);
-  return own.length === 1 ? own[0] : null;
+/**
+ * This module's groups as the identity service wants them. A GM exception ("this Fixer also works for this group") becomes a
+ * member who may only fulfil. playerOf(actorId) -> the player it belongs to, or null.
+ */
+export function asScopes(groups = [], playerOf = () => null) {
+  return groups.map(normGroup).map((g) => {
+    const members = g.members.map((m) => ({ ...m }));
+    for (const actorId of g.fixerActorIds) { const userId = playerOf(actorId); if (userId && !g.userIds.includes(userId)) members.push({ userId, actorId, only: ['fulfil'] }); }
+    return { id: g.id, name: g.name, members };
+  });
 }
 /**
- * Settle every membership to one character or none. A member that already carries `character` (the shared
- * registry resolved it) is taken as given. Returns groups whose members are { userId, actorId: resolved | null }.
+ * The Fixers one buying character may ask. rows: [{ scopeId, userId, actorId, basis, name, rank }], everyone allowed to work
+ * as a Fixer in a group this character may order in. Never the buyer's own player, whichever character: nobody deals with themselves.
  */
-export function settleGroups(groups = [], ctx) {
-  const list = groups.map(normGroup);
-  const count = {};
-  for (const g of list) for (const u of g.userIds) count[u] = (count[u] ?? 0) + 1;
-  return list.map((g) => ({ ...g, members: g.members.map((m) => ({ userId: m.userId, actorId: m.character !== undefined ? m.character : resolveMember(m, ctx, count[m.userId]) })) }));
-}
-/** Is this user, playing exactly this character, in this (settled) group? */
-export const inGroup = (group, userId, actorId) => !!actorId && group.members.some((m) => m.userId === userId && m.actorId === actorId);
-export const groupsOf = (who, groups = []) => groups.filter((g) => inGroup(g, who.userId, who.actorId));
-/** This character is in no group, and one of its player's memberships means nobody yet (the GM still has to choose a character). */
-export const unsettled = (who, groups = []) => !groupsOf(who, groups).length && groups.some((g) => g.members.some((m) => m.userId === who.userId && !m.actorId));
-
-/**
- * customer: { userId, actorId } — the character that is buying, not just the user.
- * candidates: [{ actorId, name, rank, ownerUserIds: [] }] — characters with an Operator rank.
- * groups: settled groups (settleGroups).
- * A Fixer is offered when that Fixer character (with its player) is in one of the buying character's groups,
- * when it is a group's GM exception, or when it is the buying character itself.
- */
-export function eligibleFixers(customer, groups = [], candidates = []) {
-  const mine = groupsOf(customer, groups);
-  const out = [];
-  for (const c of candidates) {
-    if (!(c.rank >= 1)) continue;
-    const owners = c.ownerUserIds ?? [];
-    let fixerUserId = owners.find((u) => mine.some((g) => inGroup(g, u, c.actorId))) ?? null;
-    if (!fixerUserId && c.actorId === customer.actorId && owners.includes(customer.userId)) fixerUserId = customer.userId;
-    if (!fixerUserId && mine.some((g) => g.fixerActorIds.includes(c.actorId))) fixerUserId = owners[0] ?? null;
-    if (fixerUserId) out.push({ actorId: c.actorId, name: c.name, rank: c.rank, fixerUserId });
+export function eligibleFixers(customer, rows = []) {
+  const by = new Map();
+  for (const r of rows) {
+    if (!(r.rank >= 1) || r.userId === customer.userId || r.actorId === customer.actorId) continue;
+    const key = `${r.actorId}/${r.userId}`; if (by.has(key)) continue;
+    by.set(key, { actorId: r.actorId, name: r.name, rank: r.rank, fixerUserId: r.userId, scopeId: r.scopeId, basis: r.basis, routeId: r.basis === 'loan' ? `fixer:${r.actorId}:${r.userId}` : `fixer:${r.actorId}` });
   }
-  return out.sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name));
+  return [...by.values()].sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name) || (a.basis === 'loan') - (b.basis === 'loan'));
 }

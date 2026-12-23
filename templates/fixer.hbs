@@ -4,15 +4,17 @@
       {{#each tabs}}<button type="button" class="ros-tab {{#if active}}active{{/if}}" role="tab" aria-selected="{{active}}" data-action="view" data-tab="{{id}}">{{label}}{{#if count}} <span class="rfx-badge">{{count}}</span>{{/if}}</button>{{/each}}
     </div>
     {{#if chars}}<select class="rfx-char" aria-label="Shopping as">{{#each chars}}<option value="{{id}}" {{#if sel}}selected{{/if}}>{{name}}</option>{{/each}}</select>{{/if}}
+    {{#if manage}}<button type="button" class="ros-mini rfx-manage" data-action="characters" title="Choose your primary, add or retire your other characters">Manage characters</button>{{/if}}
     {{#if actor}}<span class="rfx-who">{{#unless chars}}{{actor.name}} · {{/unless}}<b>{{actor.wealth}}</b></span>{{/if}}
     <span class="rfx-auth {{#if online}}on{{/if}}" title="{{#if online}}A GM is connected: approved orders settle by themselves.{{else}}No GM is connected. You can still browse, request, quote, accept and fulfil. Approved orders wait and settle by themselves when a GM connects.{{/if}}">{{#if online}}Authority online{{else}}No authority{{/if}}</span>
   </div>
   {{#if simulated}}<div class="rfx-strip">Preview: orders are real and saved, settlement is simulated. No eurobucks, items or downtime move.</div>{{else}}<div class="rfx-strip live">{{#if liveNote}}Live settlement is ON for test-list characters: their orders really move eurobucks, items and downtime. Everyone else gets previews.{{else}}Live: orders for this character really move eurobucks, items and downtime.{{/if}}</div>{{/if}}
   {{#if noRecord}}<div class="ros-banner"><span>Your Fixer record isn't set up yet. It's created the next time a GM is connected. You can browse now; requests need it.</span></div>{{/if}}
 
+  {{#if blocked}}<div class="ros-banner"><span>{{blocked}}</span></div>{{/if}}
+
   {{#if (eq tab "shop")}}
-  {{#if needsPairing}}<div class="ros-banner"><span>You're in a crew, but your GM hasn't said which of your characters is in it yet. Until then this character can only buy retail.</span></div>{{/if}}
-  {{#if noShopper}}<div class="ros-banner"><span>None of your characters can shop yet. It has to be your assigned character, or be paired with you in the crew editor. Ask your GM.</span></div>{{/if}}
+  {{#unless blocked}}{{#if noShopper}}<div class="ros-banner"><span>None of your characters can shop yet. Open Manage characters to choose one, or to see what is missing.</span></div>{{/if}}{{/unless}}
   <div class="rfx-shop">
     <div class="rfx-left">
       <div class="rfx-filters">
@@ -36,13 +38,13 @@
       <p class="ros-note">{{#if detail.category}}{{detail.category}} · {{/if}}{{detail.unit}}{{#if detail.source}} · {{detail.source}}{{/if}} · <a data-action="openItem" data-uuid="{{detail.uuid}}">details</a></p>
       {{#if noShopper}}
         <div class="rfx-line total"><span>Price</span><b>{{detail.price}}</b></div>
-        <p class="ros-note">Just looking. You can't order this until one of your characters is set up to shop: ask your GM.</p>
+        <p class="ros-note">Just looking. You can't order this {{#if blocked}}right now.{{else}}until one of your characters is set up to shop: see Manage characters.{{/if}}</p>
       {{else if detail.routes.length}}
         <h3 class="ros-hd cyan">Buy from</h3>
         <div class="rfx-routes">{{#each detail.routes}}<button type="button" class="ros-pill cyan {{#if on}}on{{/if}}" data-action="route" data-route="{{id}}" aria-pressed="{{on}}">{{label}}</button>{{/each}}</div>
         <div class="rfx-line"><span>Quantity</span><span class="rfx-qty"><button type="button" class="ros-step" data-action="qty" data-d="-1" aria-label="Less">−</button><b>{{detail.qty}}</b><button type="button" class="ros-step" data-action="qty" data-d="1" aria-label="More">+</button></span></div>
         <div class="rfx-line"><span>You get</span><b>{{detail.gets}} × {{detail.name}}</b></div>
-        <div class="rfx-line"><span>For</span><b>{{#if actor}}{{actor.name}}{{else}}—{{/if}}</b></div>
+        <div class="rfx-line"><span>For</span><b>{{#if forWhom}}{{forWhom}}{{else}}—{{/if}}</b></div>
         <div class="rfx-line total"><span>Total, all in</span><b>{{detail.total}}</b></div>
         {{#if detail.time}}<p class="ros-note">{{detail.time}}.{{#if detail.job}} {{detail.job}}{{/if}}</p>{{/if}}
         {{#if detail.account}}{{> rfxAccount detail.account}}{{/if}}
@@ -50,7 +52,7 @@
         {{#if detail.fixerName}}<p class="ros-note">One click approves exactly this item and quantity, up to this total. {{detail.fixerName}} can deliver at this price or less without asking you again. A higher price comes back to you first.</p>{{/if}}
       {{else}}
         <p class="rfx-warn">{{detail.reason}}</p>
-        <p class="ros-note">{{#if needsPairing}}You're in a crew, but your GM hasn't said which of your characters is in it, so this character can't reach its Fixer yet.{{else if noFixers}}No Fixer is set up for your crew.{{else}}Nobody you can reach sells this yet.{{/if}} This isn't a ban: another route (a market, a contact, the GM) can still supply it.</p>
+        <p class="ros-note">{{#if noFixers}}No Fixer is set up for your crew.{{else}}Nobody you can reach sells this yet.{{/if}} This isn't a ban: another route (a market, a contact, the GM) can still supply it.</p>
       {{/if}}
       {{else}}
       <p class="ros-empty">{{hint}}</p>
