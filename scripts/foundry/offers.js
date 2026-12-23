@@ -9,38 +9,47 @@ import { append } from './store.js';
 import { purchaseUnit, lineTotal, categoryOf } from '../core/prices.js';
 import { fixerSourcingHours } from '../core/hours.js';
 import { offerProblems } from '../core/settlement.js';
+import { bargainer } from '../core/haggle.js';
+import { bargainBase } from './haggle.js';
 import { HANDOFFS, handoffsOf } from '../core/orders.js';
 
 /** Every Fixer an offer can go to: one entry per character and player, because an offer is for both. */
 export const offerTargets = () => fixerCandidates().flatMap((c) => c.ownerUserIds.map((userId) => ({ key: `${c.actorId}:${userId}`, actorId: c.actorId, userId, name: c.name, rank: c.rank, player: game.users.get(userId)?.name ?? '?', shared: c.ownerUserIds.length > 1 })))
   .sort((a, b) => a.name.localeCompare(b.name));
 
-/** What each allowed handoff means for the Fixer: total, supplier cost, hours and what is left over. The GM's form and the Fixer's desk show the same numbers. */
-export function offerFigures({ unitPrice, qty, payment, handoff, bonus = 0 }, tiers) {
-  const cost = lineTotal(unitPrice, qty), category = categoryOf(unitPrice, tiers);
-  return handoffsOf({ handoff }).map((kind) => { const total = payment + (kind === 'delivery' ? bonus : 0); return { kind, total, cost, profit: total - cost, hours: fixerSourcingHours(category, { delivery: kind === 'delivery' }) }; });
+/**
+ * What each allowed handoff means for the Fixer: total, supplier cost, hours and what is left over. The GM's form and the
+ * Fixer's desk show the same numbers. `bonus(kind)` is what the handoff earns on top right now; `cost` if it is not the list price.
+ */
+export function offerFigures({ unitPrice, qty, payment, handoff, bonus = () => 0, cost = lineTotal(unitPrice, qty) }, tiers) {
+  const category = categoryOf(unitPrice, tiers);
+  return handoffsOf({ handoff }).map((kind) => { const extra = bonus(kind), total = payment + extra; return { kind, total, extra, cost, profit: total - cost, hours: fixerSourcingHours(category, { delivery: kind === 'delivery' }) }; });
 }
 
-export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1, payment, handoff = 'either', bonus = 0, notes = '' } = {}) {
+export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1, payment, handoff = 'either', bonus = 0, notes = '', bargaining = 'ordinary', opponentActorId = null } = {}) {
   if (!game.user.isGM) throw new Error('Only a GM can post an NPC offer.');
   const target = offerTargets().find((t) => t.actorId === fixerActorId && (!fixerUserId || t.userId === fixerUserId));
   if (!target) throw new Error('Choose a Fixer whose player is set up to trade as them.');
   const npcName = String(name ?? '').trim().slice(0, 80);
   if (!npcName) throw new Error('Say who is asking.');
   if (!HANDOFFS.includes(handoff)) throw new Error('Choose how it changes hands.');
-  for (const [n, what] of [[payment, 'payment'], [bonus, 'delivery bonus']]) if (!Number.isSafeInteger(n) || n < 0) throw new Error(`The ${what} has to be a whole number of eb.`);
+  for (const [n, what] of [[payment, 'payment'], [bonus, 'bonus']]) if (!Number.isSafeInteger(n) || n < 0) throw new Error(`The ${what} has to be a whole number of eb.`);
   if (!Number.isSafeInteger(qty) || qty < 1 || qty > 99) throw new Error('The quantity has to be 1 to 99.');
   const p = await resolveProduct(uuid);
   if (!p) throw new Error('Choose an item from the list.');
   const bad = offerProblems(p, target.rank, { overrides: setting('overrides'), options: { requireSources: setting('requireSources') } });
   if (bad.length) throw new Error(bad.join(' '));
+  // Who the Fixer would be haggling with: a sheet's own numbers, or one of the presets. Kept as it is now.
+  const actor = opponentActorId ? game.actors.get(opponentActorId) : null, own = actor ? bargainBase(actor) : null;
+  if (opponentActorId && !own) throw new Error('That actor has no COOL and Trading to roll with. Choose a character or a mook, or one of the presets.');
+  const preset = bargainer(bargaining), opponent = own ? { label: actor.name, base: own.base, actorId: actor.id } : { label: preset.label, base: preset.base, preset: preset.key };
   await priceTiers();
-  const orderId = foundry.utils.randomID(16), extra = handoff === 'collection' ? 0 : bonus;
+  const orderId = foundry.utils.randomID(16);
   const live = liveAllowed([target.actorId]);
   const ok = await append('npcoffer', orderId, { fixerActorId: target.actorId, fixerUserId: target.userId, routeId: `fixer:${target.actorId}`,
-    npc: { name: npcName, handoff, bonus: extra, notes: String(notes ?? '').trim().slice(0, 600) },
+    npc: { name: npcName, handoff, bonus, condition: true, opponent, notes: String(notes ?? '').trim().slice(0, 600) },
     line: { uuid: p.uuid, name: p.name, img: p.img, type: p.type, unitPrice: p.price, qty, unitSize: purchaseUnit(p).size }, total: payment, delivery: { kind: 'npc' }, live },
-  0, `${npcName} offers ${target.name} ${payment}eb for ${p.name} ×${qty}${extra ? `, ${extra}eb more if delivered` : ''}.`);
+  0, `${npcName} offers ${target.name} ${payment}eb for ${p.name} ×${qty}${bonus ? `, ${bonus}eb more if the special condition is met` : ''}.`);
   if (!ok) throw new Error('That offer was not saved. Try again.');
   return { orderId, live, target, product: p };
 }

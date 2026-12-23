@@ -8,7 +8,8 @@ import { categoryOf, purchaseUnit, lineTotal, reviewFlags } from './prices.js';
 import { resolveOverride, filterOffers } from './overrides.js';
 import { fixerSourcingHours, retailHours, spendHours } from './hours.js';
 import { identityWait } from './identity.js';
-import { handoffsOf, npcTotal } from './orders.js';
+import { handoffsOf, npcTotal, bonusFor } from './orders.js';
+import { buyAfter } from './haggle.js';
 
 /**
  * facts: { product | null, customer: {exists, identity (core/identity.js), wealth, inCombat, time}, fixer?: {exists, identity, wealth, rank, sameGroup, time},
@@ -49,7 +50,8 @@ export function buildPlan(order, facts) {
   const charge = order.charge;
   if (!Number.isSafeInteger(charge) || charge < 0 || charge > order.authorizedTotal) problems.push('The charge is above what the customer approved.');
   if (!viaFixer && listTotal > order.authorizedTotal) problems.push(`The price is now ${listTotal}eb, above the approved ${order.authorizedTotal}eb.`);
-  const supplierCost = listTotal;                     // P1: abstract sourcing at market. Haggle and stock come later.
+  // The supplier is abstract and sells at market, or at what a won Haggle made of it. The Fixer keeps the difference.
+  const supplierCost = viaFixer ? supplierPays(order, product.price) : listTotal;
   const finalCharge = viaFixer ? charge : listTotal;  // retail never charges more than list, nor more than approved
   if (problems.length) return { ok: false, problems };
 
@@ -81,9 +83,13 @@ export function buildPlan(order, facts) {
   return plan;
 }
 
+/** What the supplier gets for this order's goods at this unit price. */
+export const supplierPays = (order, unitPrice) => (order.haggle?.buy?.won ? buyAfter(unitPrice, order.line.qty, order.haggle.buy.rank).cost : lineTotal(unitPrice, order.line.qty));
+
 /**
  * An NPC's order. The same sourcing, reach, hours and till, with one wallet instead of two: the Fixer pays the supplier
  * first, then receives the NPC's payment. Nothing is put on a sheet, because the NPC has none.
+ * Price and hours are the ones the offer was written with: a catalogue change in between is not the Fixer's problem.
  */
 function npcPlan(order, facts) {
   const { product, fixer } = facts, npc = order.npc, no = (...problems) => ({ ok: false, problems });
@@ -91,21 +97,21 @@ function npcPlan(order, facts) {
   if (!fixer?.exists) return no('The Fixer character is missing.');
   if (!fixer.identity?.ok) return identityWait('fixer', order.fixerActorId, fixer.identity);
   if (product.uuid !== order.line.uuid) return no('The item is not the one that was offered for.');
-  const bad = offerProblems(product, fixer.rank, facts);
+  const quoted = { ...product, price: order.line.unitPrice }, bad = offerProblems(quoted, fixer.rank, facts);
   if (bad.length) return no(...bad);
   if (!handoffsOf(npc).includes(order.handoff)) return no('The offer does not allow that handoff.');
-  const charge = npcTotal(order, order.handoff), delivered = order.handoff === 'delivery', bonus = delivered ? npc.bonus : 0;
+  const charge = npcTotal(order, order.handoff, order.met), delivered = order.handoff === 'delivery', bonus = bonusFor(npc, order.handoff, order.met);
   if (!Number.isSafeInteger(charge) || order.charge !== charge) return no('The payment is not what the offer says.');
-  const unit = purchaseUnit(product), supplierCost = lineTotal(product.price, order.line.qty);
+  const unit = purchaseUnit(product), supplierCost = supplierPays(order, quoted.price);
   const short = fundsShort({ fixerActorId: order.fixerActorId, customerActorId: null }, { customer: Infinity, fixer: fixer.wealth }, { charge, supplierCost });
   if (short) return short;
-  const category = categoryOf(product.price, facts.tiers);
+  const category = categoryOf(quoted.price, facts.tiers);
   const t = timeFor(order.fixerActorId, 'fixer', fixer, fixerSourcingHours(category, { delivery: delivered }, facts.activities), facts.live);
   if (!t.time) return t;
   return {
-    ok: true, problems: [], charge, supplierCost, category, unit, npc: { name: npc.name, handoff: order.handoff, bonus },
+    ok: true, problems: [], charge, supplierCost, category, unit, npc: { name: npc.name, handoff: order.handoff, bonus, condition: !!npc.condition },
     wallets: [{ actorId: order.fixerActorId, delta: charge - supplierCost, private: true,
-      lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [charge - bonus, `Payment from ${npc.name}, order ${order.id}`], ...(bonus ? [[bonus, `Delivery bonus from ${npc.name}, order ${order.id}`]] : [])] }],
+      lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [charge - bonus, `Payment from ${npc.name}, order ${order.id}`], ...(bonus ? [[bonus, `${npc.condition ? 'Bonus' : 'Delivery bonus'} from ${npc.name}, order ${order.id}`]] : [])] }],
     deliver: { uuid: product.uuid, name: product.name, amount: order.line.qty * unit.size, qty: order.line.qty, unitSize: unit.size, to: null, mode: 'npc' },
     time: t.time,
   };

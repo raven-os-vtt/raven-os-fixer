@@ -7,6 +7,8 @@ import { products, priceTiers } from '../foundry/catalogue.js';
 import { offerTargets, offerFigures, postOffer } from '../foundry/offers.js';
 import { offerProblems } from '../core/settlement.js';
 import { purchaseUnit } from '../core/prices.js';
+import { BARGAINERS, saleAfter } from '../core/haggle.js';
+import { bargainBase } from '../foundry/haggle.js';
 
 const { DialogV2 } = foundry.applications.api;
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
@@ -19,9 +21,10 @@ export async function npcOfferForm() {
   const targets = offerTargets();
   if (!targets.length) throw new Error('No Fixer can take an offer yet. Their player has to have that character assigned, or be paired with it in the crew editor.');
   const list = await products(), tiers = await priceTiers();
-  let picked = null;
+  let picked = null, rival = null; // the item, and the actor on the other side when it is not a preset
+  const people = game.actors.filter((a) => ['character', 'mook'].includes(a.type)).sort((a, b) => a.name.localeCompare(b.name));
   const read = (form) => { const f = form.elements, num = (n) => (f[n].value.trim() === '' ? NaN : Number(f[n].value)); const [fixerActorId, fixerUserId] = f.fixer.value.split(':');
-    return { fixerActorId, fixerUserId, name: f.name.value.trim(), uuid: picked?.uuid ?? null, qty: num('qty'), payment: num('payment'), handoff: f.handoff.value, bonus: f.handoff.value === 'collection' ? 0 : num('bonus'), notes: f.notes.value.trim() }; };
+    return { fixerActorId, fixerUserId, name: f.name.value.trim(), uuid: picked?.uuid ?? null, qty: num('qty'), payment: num('payment'), handoff: f.handoff.value, bonus: num('bonus'), notes: f.notes.value.trim(), bargaining: f.bargaining.value === 'actor' ? 'ordinary' : f.bargaining.value, opponentActorId: f.bargaining.value === 'actor' ? rival?.id ?? null : null }; };
   const content = `<div class="ros-root ros-pad rfx-form rfx-offer">
     <div class="rfx-two"><label>For<select name="fixer">${targets.map((t) => `<option value="${t.key}">${esc(t.name)} · Operator ${t.rank}${t.shared ? ` · ${esc(t.player)}` : ''}</option>`).join('')}</select></label>
       <label>Who is asking<input type="text" name="name" maxlength="80" placeholder="e.g. Rourke" autocomplete="off" autofocus></label></div>
@@ -30,13 +33,16 @@ export async function npcOfferForm() {
     <div class="rfx-two"><label>How many<input type="number" name="qty" min="1" max="99" step="1" value="1"></label>
       <label>Payment for the goods (eb)<input type="number" name="payment" min="0" step="1"></label></div>
     <div class="rfx-two"><label>Handoff<select name="handoff"><option value="either">Either: the Fixer chooses</option><option value="collection">They collect</option><option value="delivery">The Fixer delivers</option></select></label>
-      <label>Delivery bonus (eb, paid once)<input type="number" name="bonus" min="0" step="1" value="0"></label></div>
-    <label>Special notes (the Fixer reads these)<textarea name="notes" rows="2" maxlength="600" placeholder="e.g. My people can collect at the Haiku. If you deliver, use the south gate."></textarea></label>
+      <label>How they bargain<select name="bargaining">${Object.entries(BARGAINERS).map(([k, b]) => `<option value="${k}" ${k === 'ordinary' ? 'selected' : ''}>${b.label} (${b.base})</option>`).join('')}<option value="actor">Use an actor's sheet…</option></select></label></div>
+    <div class="rfx-find" data-rival hidden><label>Whose sheet<input type="search" name="rival" placeholder="Search characters and mooks…" autocomplete="off"></label>
+      <div class="rfx-hits" role="listbox" aria-label="Matching actors"></div></div>
+    <div class="rfx-notesrow"><label>Special notes (the Fixer reads these)<textarea name="notes" rows="2" maxlength="600" placeholder="e.g. Black tie. My people don't deal with anyone in a tracksuit."></textarea></label>
+      <label title="Paid once, if the Fixer says at the handover that the special condition was met.">Bonus (eb)<input type="number" name="bonus" min="0" step="1" value="0"></label></div>
     <div class="rfx-sum" role="status"></div></div>`;
   return DialogV2.prompt({ window: { title: 'New NPC offer', icon: 'fas fa-handshake' }, classes: ['ros', 'rfx'], position: { width: 560 }, rejectClose: false, content,
     render: (_ev, dialog) => {
       const root = dialog.element ?? dialog, form = root.querySelector('form') ?? root.closest('form'), f = form.elements;
-      const hits = root.querySelector('.rfx-hits'), sum = root.querySelector('.rfx-sum'), ok = root.querySelector('button[data-action="ok"]');
+      const [hits, rhits] = root.querySelectorAll('.rfx-hits'), rbox = root.querySelector('[data-rival]'), sum = root.querySelector('.rfx-sum'), ok = root.querySelector('button[data-action="ok"]');
       const search = () => {
         const q = f.find.value.trim().toLowerCase();
         if (picked && f.find.value !== picked.name) picked = null;
@@ -47,24 +53,36 @@ export async function npcOfferForm() {
       };
       const show = () => {
         const v = read(form), t = targets.find((x) => x.actorId === v.fixerActorId && x.userId === v.fixerUserId), lines = [], miss = [];
-        f.bonus.disabled = v.handoff === 'collection';
+        const byActor = f.bargaining.value === 'actor'; rbox.hidden = !byActor;
         if (!v.name) miss.push('who is asking'); if (!picked) miss.push('the item');
         const qtyOk = Number.isSafeInteger(v.qty) && v.qty >= 1 && v.qty <= 99, payOk = Number.isSafeInteger(v.payment) && v.payment >= 0, bonusOk = Number.isSafeInteger(v.bonus) && v.bonus >= 0;
-        if (!qtyOk) miss.push('a quantity from 1 to 99'); if (!payOk) miss.push('the payment'); if (!bonusOk) miss.push('the bonus as a whole number');
+        if (!qtyOk) miss.push('a quantity from 1 to 99'); if (!payOk) miss.push('the payment'); if (!bonusOk) miss.push('the bonus as a whole number'); if (byActor && !rival) miss.push('whose sheet to roll against');
+        if (bonusOk && v.bonus > 0 && !v.notes) miss.push('a note saying what earns the bonus');
         let bad = [];
         if (picked) {
           bad = offerProblems(picked, t.rank, { overrides: setting('overrides'), options: { requireSources: setting('requireSources') } });
           const unit = purchaseUnit(picked);
           if (qtyOk) lines.push(`<p>Market price <b>${eb(picked.price * v.qty)}</b>${unit.size > 1 ? ` (sold as a ${unit.label}: ${v.qty * unit.size} in all)` : ''}.</p>`);
-          if (qtyOk && payOk && bonusOk && !bad.length) for (const x of offerFigures({ unitPrice: picked.price, ...v }, tiers))
-            lines.push(`<p>${esc(t.name.split(' ')[0])} makes <b class="${x.profit > 0 ? 'good' : 'bad'}">${eb(x.profit)}</b> for ${x.hours} work hours ${HANDOFF_LABEL[x.kind]}.</p>`);
+          if (qtyOk && payOk && bonusOk && !bad.length) for (const x of offerFigures({ unitPrice: picked.price, qty: v.qty, payment: v.payment, handoff: v.handoff }, tiers))
+            lines.push(`<p>${esc(t.name.split(' ')[0])} makes <b class="${x.profit > 0 ? 'good' : 'bad'}">${eb(x.profit)}</b> for ${x.hours} work hours ${HANDOFF_LABEL[x.kind]}${v.bonus > 0 ? `, or ${eb(x.profit + v.bonus)} with the bonus` : ''}.</p>`);
+          if (qtyOk && payOk && !bad.length) { const won = saleAfter(v.payment, picked.price * v.qty, t.rank); lines.push(won > v.payment ? `<p>If he wins a Haggle with them, they pay <b>${eb(won)}</b> for the goods.</p>` : '<p>This already pays at least what a won Haggle would, so he won\'t need to roll.</p>'); }
         }
         if (bad.length) lines.push(`<p class="bad">${esc(bad.join(' '))}</p>`); else if (miss.length) lines.push(`<p>Still needed: ${miss.join(', ')}.</p>`);
         sum.innerHTML = lines.join(''); if (ok) ok.disabled = !!(miss.length || bad.length);
       };
-      form.addEventListener('input', (ev) => { if (ev.target === f.find) search(); show(); });
+      form.addEventListener('input', (ev) => { if (ev.target === f.find) search(); if (ev.target === f.rival) seek(); show(); });
       form.addEventListener('change', show);
       f.find.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); hits.querySelector('button')?.click(); } }); // Enter picks the first match, it does not send
+      const seek = () => {
+        const q = f.rival.value.trim().toLowerCase();
+        if (rival && f.rival.value !== rival.name) rival = null;
+        const found = !q || rival ? [] : people.filter((a) => a.name.toLowerCase().includes(q));
+        rhits.innerHTML = found.slice(0, SHOWN).map((a) => { const b = bargainBase(a); return `<button type="button" class="ros-row" role="option" data-actor="${a.id}"><span class="top"><span class="nm">${esc(a.name)}</span><span class="src">COOL ${b.cool} + Trading ${b.trading}${b.rank ? ` + Operator ${b.rank}` : ''}</span><span class="rfx-price">${b.base}</span></span></button>`; }).join('')
+          + (found.length > SHOWN ? `<p class="ros-note">${found.length - SHOWN} more: keep typing.</p>` : q && !rival && !found.length ? '<p class="ros-note">Nobody by that name.</p>' : '');
+      };
+      f.rival.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); rhits.querySelector('button')?.click(); } });
+      rhits.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-actor]'); if (!b) return; rival = game.actors.get(b.dataset.actor) ?? null; f.rival.value = rival?.name ?? ''; rhits.innerHTML = '';
+        if (rival && !f.name.value.trim()) f.name.value = rival.name; show(); });
       hits.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-uuid]'); if (!b) return; picked = list.find((p) => p.uuid === b.dataset.uuid) ?? null; f.find.value = picked?.name ?? ''; hits.innerHTML = '';
         if (picked && !f.payment.value) f.payment.focus(); show(); });
       show();

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.6 (2026-12-23)
+**Haggle.** A Fixer can haggle once with the client, while an NPC's offer is open, and once with the supplier, before the goods are bought (crew orders too).
+- The roll is RED's own Haggle roll with its dialog, LUCK, criticals and chat card, against the other side's COOL + Trading (+ rank) + 1d10. It has to be beaten; a tie is no deal.
+- Won with the client: 10% over market price (20% from Rank 9). Won with the supplier: 10% (20%) off, or six for the price of five from Rank 3, whichever saves more. The Fixer keeps what he saves; a crew customer pays the same and is not told.
+- Lost: the original offer or list price stands. No second try on the same side.
+- Each try takes 0.5 work hours, spent straight away, won or lost, and not given back by a refund. No button where a win would change nothing.
+- The GM picks how the NPC bargains on the offer form: Novice 8, Ordinary 11, Professional 14, Exceptional 18, or any character's or mook's own sheet. Suppliers: a world setting, Professional by default.
+
+**General bonus.** "Bonus (eb)" beside the special notes, for any condition. At the handover the Fixer ticks "Special condition met"; it is paid once, whether collected or delivered, and Haggle never touches it. Offers written with 0.5.5 keep their delivery bonus.
+
+**Fixed.** An NPC offer keeps the item price it was written with. If the catalogue price changed while an offer was open, the Fixer could be charged the new one (found by Orrin).
+
 ## 0.5.5 (2026-12-23)
 **NPC offers.** A GM can send a crew's Fixer a job from an NPC. Crew requests work exactly as before.
 - GM queue, "New NPC offer…": Fixer, who is asking, item, quantity, payment for the goods, handoff (they collect, the Fixer delivers, or the Fixer chooses), a delivery bonus (0eb unless set) and special notes. The form shows the market price and what the Fixer would make.

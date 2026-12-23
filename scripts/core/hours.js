@@ -11,7 +11,7 @@ export const DAY_HOURS = 8;
 export const DEFAULT_ACTIVITIES = Object.freeze({
   onlineRetail: 0.5, buyStocked: 0.5, localTrip: 1, specialistTrip: 2, collectOrder: 1,
   source: Object.freeze({ free: 0.5, dirtCheap: 0.5, cheap: 0.5, everyday: 0.5, costly: 1, premium: 2, expensive: 4, veryExpensive: 6, luxury: 8, superLuxury: 16 }),
-  contactSupplier: 0.5, arrangeDelivery: 0.5, haggle: 1, locateSupplier: 2, establishSupplier: 4, fulfilFromStock: 0.5,
+  contactSupplier: 0.5, arrangeDelivery: 0.5, haggle: 0.5, locateSupplier: 2, establishSupplier: 4, fulfilFromStock: 0.5,
 });
 
 /** One abstract Fixer sourcing order: base sourcing + supplier contact + delivery (+ Haggle). A buyer who collects saves the delivery. */

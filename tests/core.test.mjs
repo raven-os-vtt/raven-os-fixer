@@ -69,8 +69,8 @@ test('override resolver: item beats pack; specialist and market-only need an aut
   assert.equal(availability(rifle, { fixers: [ivars], overrides: [{ scope: 'item', key: rifle.uuid, status: 'marketOnly', routes: ['market'] }] }, reg).reason, 'Market only');
   assert.equal(resolveOverride(rifle, [{ scope: 'item', key: rifle.uuid, status: 'military' }]).status, 'allowed'); // unknown labels are ignored, never invented
 });
-test('hours: a 500eb rifle is 5h sourced, 6h with Haggle, 0.5h from stock', () => {
-  assert.equal(fixerSourcingHours('expensive'), 5); assert.equal(fixerSourcingHours('expensive', { haggle: true }), 6); assert.equal(stockHours(), 0.5);
+test('hours: a 500eb rifle is 5h sourced, 5.5h with Haggle, 0.5h from stock', () => {
+  assert.equal(fixerSourcingHours('expensive'), 5); assert.equal(fixerSourcingHours('expensive', { haggle: true }), 5.5); assert.equal(stockHours(), 0.5);
 });
 test('ACCEPTANCE time: three days, use 5h then 0.5h → two whole days and 2.5h remain', () => {
   const a = spendHours({ days: 3, bank: 0 }, 5); assert.deepEqual([a.ok, a.drawDays, a.days, a.bank], [true, 1, 2, 3]);
@@ -90,7 +90,7 @@ test('ACCEPTANCE default request: one click at 500, Fixer fulfils at 500 without
   const o = foldOrder([request(), fulfil(500)]); assert.equal(o.state, STATE.READY); assert.equal(o.charge, 500);
   const d = foldOrder([request(), fulfil(500), ev('settling', 'executor', 'gm'), ev('settled', 'executor', 'gm', { ok: true, result: {} })]);
   assert.equal(d.state, STATE.DELIVERED);
-  assert.deepEqual(actionsFor(foldOrder([request()]), { userId: 'kieran' }), ['fulfil', 'revise', 'refuse']);
+  assert.deepEqual(actionsFor(foldOrder([request()]), { userId: 'kieran' }), ['fulfil', 'revise', 'refuse', 'haggle-buy']);
   assert.deepEqual(actionsFor(foldOrder([request()]), { userId: 'ronin' }), ['cancel']);
 });
 test('ACCEPTANCE changed terms: 550 blocks until accepted; decline, cancel and stale approvals cannot charge; 480 proceeds', () => {

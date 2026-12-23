@@ -113,3 +113,10 @@
 .rfx .rfx-hits .ros-note { margin: 2px 8px; }
 .rfx .rfx-sum { min-height: 54px; margin-top: 8px; padding: 6px 10px; border: 1px solid var(--cyan-dim, #145a63); background: #08090b; font-size: 12px; color: var(--soft, #e8c9cd); }
 .rfx .rfx-sum p { margin: 2px 0; } .rfx .rfx-sum b { color: var(--text, #f5e9ea); }
+
+/* ---- Haggle and the general bonus (0.5.6) ---- */
+.rfx .rfx-haggled { margin: 5px 0 0 24px; padding: 3px 8px; border-left: 2px solid var(--dim, #7d4a53); font-size: 12px; color: var(--soft, #e8c9cd); }
+.rfx .rfx-haggled.won { border-left-color: var(--green, #3fffa8); color: var(--green, #3fffa8); }
+.rfx .rfx-met { display: flex; align-items: center; gap: 6px; margin: 6px 0 0 24px; font-size: 12px; color: var(--text, #f5e9ea); cursor: pointer; }
+.rfx .rfx-met input { width: 16px; height: 16px; margin: 0; flex: none; }
+.rfx .rfx-notesrow { display: grid; grid-template-columns: 1fr 110px; gap: 0 12px; }

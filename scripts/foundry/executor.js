@@ -32,7 +32,8 @@ import { STATE, RECOVERY, termsOf, canWithdraw } from '../core/orders.js';
 import { assess, refundPlan, signature, withdrawal, compensated, STEP_NAME } from '../core/recovery.js';
 import { buildPlan, publicPlan, fundsShort } from '../core/settlement.js';
 import { resolveOverride } from '../core/overrides.js';
-import { DAY_HOURS } from '../core/hours.js';
+import { DAY_HOURS, DEFAULT_ACTIVITIES, spendHours } from '../core/hours.js';
+import { SIDES, haggleKey } from '../core/haggle.js';
 import { eligibleFixers } from '../core/groups.js';
 import { append, setWait, allOrders, allEvents, provision, acquireTill, releaseTill, holdTill, learnClock, serverNow } from './store.js';
 import { resolveProduct, packOf, priceTiers } from './catalogue.js';
@@ -77,17 +78,45 @@ async function stepTime(order, plan) {
   if (!t.charge) return;
   const actor = game.actors.get(t.actorId);
   if (!actor) throw new Error('The character who spends the time is missing.');
+  await chargeHours(actor, order.id, t.hours, `${order.line.name} ×${order.line.qty}`);
+}
+/** Spend work hours once under this key: whatever was already done for it is found again and not repeated. */
+async function chargeHours(actor, key, hours, label) {
   const h = hoursOf(actor);
-  if (h.tx[order.id] !== undefined) return; // already charged for this order
+  if (h.tx[key] !== undefined) return; // already charged for this
   // How many whole days to draw is worked out now, from the bank as it is now: the plan fixes the hours, and other
   // orders may have drawn a day since it was made. Days come out of Crew Tools first (tagged, so they are found
   // again after an interruption); then our hours bank and the mark, together.
-  const already = findSpend(actor.id, order.id)?.days ?? 0;
-  const draw = Math.max(0, Math.ceil((t.hours - h.bank - already * DAY_HOURS) / DAY_HOURS - 1e-9));
-  const spent = draw > 0 ? await spendDays(actor, draw, order.id, `${order.line.name} ×${order.line.qty}`) : already;
-  const bank = Math.round((h.bank + spent * DAY_HOURS - t.hours) * 100) / 100;
-  if (bank < 0) throw new Error(`The hours do not add up (bank ${h.bank}h, drew ${spent} day(s), needs ${t.hours}h).`);
-  await actor.update({ [`flags.${MOD}.hours.bank`]: bank, [`flags.${MOD}.hours.tx.${order.id}`]: t.hours }, { render: false }); // one write: the bank and this order's mark
+  const already = findSpend(actor.id, key)?.days ?? 0;
+  const draw = Math.max(0, Math.ceil((hours - h.bank - already * DAY_HOURS) / DAY_HOURS - 1e-9));
+  const spent = draw > 0 ? await spendDays(actor, draw, key, label) : already;
+  const bank = Math.round((h.bank + spent * DAY_HOURS - hours) * 100) / 100;
+  if (bank < 0) throw new Error(`The hours do not add up (bank ${h.bank}h, drew ${spent} day(s), needs ${hours}h).`);
+  await actor.update({ [`flags.${MOD}.hours.bank`]: bank, [`flags.${MOD}.hours.tx.${key}`]: hours }, { render: false }); // one write: the bank and this charge's mark
+}
+
+/* ---- Haggle: its half hour is spent when it was tried, won or lost, whatever becomes of the order ---- */
+
+/** Attempts on live orders whose work hours are not on the Fixer's books yet. */
+function haggleDue(order) {
+  if (!order.live || !order.fixerActorId || !SIDES.some((s) => order.haggle?.[s])) return [];
+  const actor = game.actors.get(order.fixerActorId); if (!actor || downtimeStatus(actor).kind === 'off') return [];
+  const { tx } = hoursOf(actor); return SIDES.filter((s) => order.haggle[s] && tx[haggleKey(order.id, s)] === undefined);
+}
+/** Charge them. Returns true when nothing is owed (any more); false when it has to wait for downtime. */
+async function chargeHaggles(order) {
+  if (!haggleDue(order).length) return true;
+  if (!liveAllowed([order.fixerActorId])) return false;
+  let ok = false;
+  await withTill(order, async () => {
+    for (const side of haggleDue(order)) {
+      const actor = game.actors.get(order.fixerActorId), t = downtimeStatus(actor), hours = DEFAULT_ACTIVITIES.haggle;
+      if (t.kind !== 'ok' || !spendHours({ days: t.days, bank: t.bank }, hours).ok || !(await holdTill())) return;
+      try { await chargeHours(actor, haggleKey(order.id, side), hours, `Haggle, ${order.line.name}`); } catch (e) { warn(`haggle hours ${order.id}`, e); return; }
+    }
+    ok = !haggleDue(order).length;
+  });
+  return ok;
 }
 
 function walletUpdate(actor, w, orderId) {
@@ -229,9 +258,15 @@ async function previewFinish(order) {
 }
 
 async function step(order) {
+  const owes = !(await chargeHaggles(order)); // before the order itself: it was spent first
   if ((order.state === STATE.REQUESTED || order.state === STATE.READY) && !order.approved) {
     const status = resolveOverride({ uuid: order.line.uuid, pack: packOf(order.line.uuid) }, setting('overrides')).status;
     if (status === 'restricted') { await append('hold', order.id, { reason: 'Restricted item: needs GM approval.' }, 0, `Held for GM approval: ${order.line.name}`); return; }
+  }
+  if (order.state === STATE.READY && owes && order.live && liveAllowed([order.customerActorId, order.fixerActorId])) { // no new work on top of hours that are still owed
+    if (haggleDue(order).length) await setWait(order.id, { kind: 'downtime', reason: 'Waiting for the Fixer to have the downtime.', private: { actorId: order.fixerActorId, text: `You need ${DEFAULT_ACTIVITIES.haggle} work hours for the Haggle first.`, gm: `still needs ${DEFAULT_ACTIVITIES.haggle} work hours for a Haggle.` } });
+    else scheduleReconcile('haggle', 1500);
+    return;
   }
   if (order.state === STATE.READY) {
     // One look without the till: most waiting orders stop here and cost nothing.
@@ -346,7 +381,7 @@ export function scheduleReconcile(reason, delay = 250) {
   clearTimeout(timer); timer = setTimeout(() => reconcile(reason), delay);
 }
 /** Anything still open that a later pass could move along? (Avoids work when the world is idle.) */
-export const hasOpenWork = () => allOrders().some((o) => o.state === STATE.READY || o.state === STATE.SETTLING || o.state === STATE.REFUNDING);
+export const hasOpenWork = () => allOrders().some((o) => o.state === STATE.READY || o.state === STATE.SETTLING || o.state === STATE.REFUNDING || haggleDue(o).length > 0);
 
 /* ---------------- recovery: what really happened, and the GM's three ways out ---------------- */
 
