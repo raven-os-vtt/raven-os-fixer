@@ -10,7 +10,7 @@
   {{#if offer}}
   {{#if offer.notes}}<div class="rfx-notes"><b>Special notes</b>{{offer.notes}}</div>{{/if}}
   <div class="rfx-terms">{{#each offer.rows}}
-    <div class="rfx-term"><b>{{label}}</b><span>{{total}}{{#if bonus}} <i>with {{bonus}} bonus</i>{{/if}}</span><span>− {{cost}} supplier</span><span>{{hours}} work hours</span><span class="{{#if loss}}bad{{else if none}}bad{{else}}good{{/if}}">{{#if loss}}You lose {{profit}}{{else if none}}No profit{{else}}You make {{profit}}{{/if}}</span>
+    <div class="rfx-term"><b>{{label}}</b><span>{{total}}{{#if bonus}} <i>with {{bonus}} bonus</i>{{/if}}</span><span>− {{cost}} supplier</span><span>{{hours}} work hours</span><span class="{{#if good}}good{{else}}bad{{/if}}">{{result}}</span>
       {{#if job}}<small>{{job}}</small>{{/if}}
       {{#if go}}<button type="button" class="ros-btn small {{#if first}}rfx-go{{else}}set{{/if}}" data-action="handover" data-handoff="{{kind}}" data-id="{{../id}}">{{button}} · {{total}}</button>{{/if}}</div>
   {{/each}}</div>

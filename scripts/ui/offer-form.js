@@ -25,8 +25,8 @@ export async function npcOfferForm() {
   const content = `<div class="ros-root ros-pad rfx-form rfx-offer">
     <div class="rfx-two"><label>For<select name="fixer">${targets.map((t) => `<option value="${t.key}">${esc(t.name)} · Operator ${t.rank}${t.shared ? ` · ${esc(t.player)}` : ''}</option>`).join('')}</select></label>
       <label>Who is asking<input type="text" name="name" maxlength="80" placeholder="e.g. Rourke" autocomplete="off" autofocus></label></div>
-    <label>What they want<input type="search" name="find" placeholder="Search gear…" autocomplete="off"></label>
-    <div class="rfx-hits" role="listbox" aria-label="Matching gear"></div>
+    <div class="rfx-find"><label>What they want<input type="search" name="find" placeholder="Search gear…" autocomplete="off"></label>
+    <div class="rfx-hits" role="listbox" aria-label="Matching gear"></div></div>
     <div class="rfx-two"><label>How many<input type="number" name="qty" min="1" max="99" step="1" value="1"></label>
       <label>Payment for the goods (eb)<input type="number" name="payment" min="0" step="1"></label></div>
     <div class="rfx-two"><label>Handoff<select name="handoff"><option value="either">Either: the Fixer chooses</option><option value="collection">They collect</option><option value="delivery">The Fixer delivers</option></select></label>
@@ -42,7 +42,7 @@ export async function npcOfferForm() {
         if (picked && f.find.value !== picked.name) picked = null;
         const found = !q || picked ? [] : list.filter((p) => !p.unsupported && Number.isSafeInteger(p.price) && p.name.toLowerCase().includes(q))
           .sort((a, b) => b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q) || a.name.localeCompare(b.name));
-        hits.innerHTML = found.slice(0, SHOWN).map((p) => `<button type="button" class="ros-row" role="option" data-uuid="${esc(p.uuid)}"><span class="nm">${esc(p.name)}</span><small>${esc(p.source ?? p.packLabel)}</small><span class="rfx-price">${eb(p.price)}</span></button>`).join('')
+        hits.innerHTML = found.slice(0, SHOWN).map((p) => `<button type="button" class="ros-row" role="option" data-uuid="${esc(p.uuid)}"><span class="top"><span class="nm">${esc(p.name)}</span><span class="src">${esc(p.source ?? p.packLabel)}</span><span class="rfx-price">${eb(p.price)}</span></span></button>`).join('')
           + (found.length > SHOWN ? `<p class="ros-note">${found.length - SHOWN} more: keep typing.</p>` : q && !picked && !found.length ? '<p class="ros-note">Nothing by that name.</p>' : '');
       };
       const show = () => {
@@ -69,6 +69,6 @@ export async function npcOfferForm() {
         if (picked && !f.payment.value) f.payment.focus(); show(); });
       show();
     },
-    ok: { label: 'Post offer', icon: 'fas fa-paper-plane', callback: (_ev, button) => read(button.form) } })
+    ok: { label: 'Post offer', class: 'rfx-go', icon: 'fas fa-paper-plane', callback: (_ev, button) => read(button.form) } })
     .then((v) => (v ? postOffer(v) : null));
 }

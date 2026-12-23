@@ -53,8 +53,9 @@
 .rfx .rfx-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0 24px; }
 .rfx .rfx-acts:empty { display: none; }
 .rfx .rfx-acts button { width: auto; line-height: 1; }
-.rfx .ros-btn.rfx-go { background: var(--yellow, #fcee0a); border-color: var(--yellow, #fcee0a); color: #120608; }
-.rfx .ros-btn.rfx-go:hover:not(:disabled) { background: #fff35a; }
+/* !important: Foundry loads module styles in a layer, and the kit's own button colours are outside it. */
+.rfx .ros-btn.rfx-go, .rfx .form-footer button.rfx-go:not(:disabled) { background: var(--yellow, #fcee0a) !important; border-color: var(--yellow, #fcee0a) !important; color: #120608 !important; }
+.rfx .ros-btn.rfx-go:hover:not(:disabled) { background: #fff35a !important; }
 .rfx .rfx-form label { display: block; margin: 8px 0; font-size: 12px; color: var(--soft, #e8c9cd); }
 .rfx .rfx-form input { display: block; width: 100%; margin-top: 3px; }
 /* Crew HUD button sits outside our window, so it repeats the token values. */
@@ -97,13 +98,18 @@
 .rfx .rfx-term b { min-width: 82px; color: var(--text, #f5e9ea); font-weight: 600; } .rfx .rfx-term i { font-style: normal; color: var(--muted, #c98d96); }
 .rfx .rfx-term small { flex-basis: 100%; margin: 0; }
 .rfx .rfx-term button { width: auto; line-height: 1; margin-left: auto; }
-.rfx .good { color: var(--green, #3fffa8) !important; } .rfx .bad { color: var(--yellow, #fcee0a) !important; }
+.rfx .rfx-term .good, .rfx .rfx-sum .good { color: var(--green, #3fffa8); } .rfx .rfx-term .bad, .rfx .rfx-sum .bad { color: var(--yellow, #fcee0a); }
 .rfx .rfx-form select, .rfx .rfx-form textarea { display: block; width: 100%; margin-top: 3px; border: 1px solid var(--red-dim, #7a2531); border-radius: 0; background: #120709; color: var(--text, #f5e9ea); font: 13px/1.35 var(--ros-body, system-ui); }
 .rfx .rfx-form select { height: 28px; padding: 0 8px; } .rfx .rfx-form textarea { padding: 5px 8px; resize: vertical; }
 .rfx .rfx-form input:disabled { opacity: .4; }
 .rfx .rfx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
-.rfx .rfx-hits { max-height: 190px; overflow-y: auto; }
-.rfx .rfx-hits .ros-row { display: flex; width: 100%; height: auto; margin: 0 0 2px; padding: 4px 8px; align-items: center; gap: 8px; line-height: 1.3; text-align: left; justify-content: flex-start; }
-.rfx .rfx-hits .nm { flex: 1; min-width: 0; text-align: left; justify-content: flex-start; } .rfx .rfx-hits small { font-size: 11px; color: var(--muted, #c98d96); }
+.rfx .rfx-find { position: relative; }
+/* The matches drop over the form, so it never grows off a small screen. */
+.rfx .rfx-hits { position: absolute; z-index: 5; top: 100%; left: 0; right: 0; max-height: 236px; overflow-y: auto; padding: 4px; border: 1px solid var(--cyan-dim, #145a63); background: #0b0608; }
+.rfx .rfx-hits:empty { display: none; }
+.rfx .rfx-hits .ros-row { width: 100%; height: auto; min-height: 0; margin: 0 0 2px; padding: 3px 8px; line-height: 1.3; }
+.rfx .rfx-hits .top { display: flex; width: 100%; align-items: baseline; gap: 10px; }
+.rfx .rfx-hits .nm { flex: 1; min-width: 0; text-align: left; justify-content: flex-start; } .rfx .rfx-hits .src { flex: none; font-size: 11px; color: var(--muted, #c98d96); }
+.rfx .rfx-hits .ros-note { margin: 2px 8px; }
 .rfx .rfx-sum { min-height: 54px; margin-top: 8px; padding: 6px 10px; border: 1px solid var(--cyan-dim, #145a63); background: #08090b; font-size: 12px; color: var(--soft, #e8c9cd); }
 .rfx .rfx-sum p { margin: 2px 0; } .rfx .rfx-sum b { color: var(--text, #f5e9ea); }

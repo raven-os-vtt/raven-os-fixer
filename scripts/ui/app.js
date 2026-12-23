@@ -85,7 +85,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const ctx = { tab: this.tab, tabs, isGM, simulated: !liveHere, liveNote: isGM && liveHere, status: this.status, busy: this.busy, online,
       noRecord: !isGM && !hasRecord(), noShopper: !isGM && !actor, actor: actor ? { id: actor.id, name: actor.name, wealth: eb(actor.system?.wealth?.value ?? 0) } : null,
       chars: chars.length > 1 ? chars.map((a) => ({ id: a.id, name: a.name, sel: a.id === actor?.id })) : null,
-      mine, desk: { todo, rest: desk.filter((o) => !waiting(o)) }, queue, all: isGM ? orders.map(view).map((x) => (queue.some((q) => q.id === x.id) ? { ...x, panel: null, can: { ...x.can, review: false, resolve: false } } : x)) : [], offers: isGM ? openOffers(orders).map(view) : [], legacy: isGM ? legacyCommitted(orders).map(view) : [],
+      mine, desk: { todo, rest: desk.filter((o) => !waiting(o)) }, queue, all: isGM ? orders.filter((o) => !openOffers([o]).length).map(view).map((x) => (queue.some((q) => q.id === x.id) ? { ...x, panel: null, can: { ...x.can, review: false, resolve: false } } : x)) : [], offers: isGM ? openOffers(orders).map(view) : [], legacy: isGM ? legacyCommitted(orders).map(view) : [],
       groupSource: { fixer: 'this module\'s commerce groups', 'interface-core': 'the shared crew registry', hq: 'HQ Extension crews', none: 'none set' }[groups().source] };
     if (this.tab === 'desk') ctx.accounts = fixerChars.map((f) => this.#account(game.actors.get(f.actorId))).filter(Boolean);
     if (this.tab === 'shop') Object.assign(ctx, await this.#shop(user, actor));
@@ -204,10 +204,12 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const deciding = can.take || can.handover, account = !isGM && deciding ? this.#account(game.actors.get(o.fixerActorId)) : null;
     let rows = [];
     try { rows = offerFigures({ unitPrice: o.line.unitPrice, qty: o.line.qty, payment: o.authorizedTotal, ...o.npc }); } catch { /* an unreadable offer has no figures */ }
+    if ([STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED].includes(o.state)) rows = []; // it did not happen: no figures
+    const over = o.state === STATE.DELIVERED && !o.result?.simulated, you = isGM ? (game.actors.get(o.fixerActorId)?.name ?? 'The Fixer').split(' ')[0] : 'You';
     if (o.handoff) rows = rows.filter((r) => r.kind === o.handoff);
-    return { notes: o.npc.notes || null, name: o.npc.name, take: !!can.take, choice: rows.length > 1,
-      rows: rows.map((r, i) => ({ kind: r.kind, label: r.kind === 'delivery' ? 'You deliver' : 'They collect', total: eb(r.total), bonus: r.kind === 'delivery' && o.npc.bonus ? eb(o.npc.bonus) : null, cost: eb(r.cost), hours: r.hours,
-        profit: eb(Math.abs(r.profit)), loss: r.profit < 0, none: r.profit === 0, job: account ? this.#jobLine(account, r.hours) : null, go: !!can.handover, first: i === 0, button: r.kind === 'delivery' ? 'Source and deliver' : 'Source, they collect' })) };
+    return { notes: o.npc.notes || null, name: o.npc.name,
+      rows: rows.map((r, i) => ({ kind: r.kind, label: r.kind !== 'delivery' ? (over ? 'They collected' : 'They collect') : `${you}${over ? ' delivered' : isGM ? ' delivers' : ' deliver'}`, result: r.profit === 0 ? 'No profit' : `${you} ${r.profit < 0 ? (over ? 'lost' : isGM ? 'loses' : 'lose') : (over ? 'made' : isGM ? 'makes' : 'make')} ${eb(Math.abs(r.profit))}`, total: eb(r.total), bonus: r.kind === 'delivery' && o.npc.bonus ? eb(o.npc.bonus) : null, cost: eb(r.cost), hours: r.hours,
+        good: r.profit > 0, job: account ? this.#jobLine(account, r.hours) : null, go: !!can.handover, first: i === 0, button: r.kind === 'delivery' ? 'Source and deliver' : 'Source, they collect' })) };
   }
   /** The recovery panel for one order: what is done, outstanding and uncertain, what is committed, and what each choice would do. */
   #panelView(o) {
