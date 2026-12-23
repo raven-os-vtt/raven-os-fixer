@@ -1,5 +1,5 @@
 /**
- * RAVEN//OS — Fixer 0.5.4 — entry point.
+ * RAVEN//OS — Fixer 0.5.5 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
@@ -10,6 +10,7 @@ import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, ass
 import { registry } from './foundry/registry.js';
 import { DEFAULT_ACTIVITIES, DAY_HOURS, spendHours, fixerSourcingHours, potentialHours } from './core/hours.js';
 import { downtimeStatus } from './foundry/downtime.js';
+import { postOffer } from './foundry/offers.js';
 import { STATUSES } from './core/overrides.js';
 import { openFixer, refreshFixer } from './ui/app.js';
 
@@ -25,6 +26,8 @@ Hooks.once('ready', async () => {
     live: Object.freeze({ on: () => setting('liveMode'), allowed: liveAllowed, actors: () => [...(setting('liveActors') ?? [])], setActors: gmOnly((ids) => game.settings.set(MOD, 'liveActors', [...new Set(ids ?? [])])) }),
     open: (opts) => openFixer(opts),
     orders: () => visibleOrders(),
+    /** GM: post an NPC's offer without the form. { fixerActorId, name, uuid, qty, payment, handoff, bonus, notes } */
+    npc: Object.freeze({ offer: gmOnly(postOffer) }),
     catalogue: Object.freeze({ products, refresh: () => { clearCatalogue(); refreshFixer(); }, setPack: gmOnly((id, on) => game.settings.set(MOD, 'catalogPacks', { ...setting('catalogPacks'), [id]: !!on })) }),
     routes: Object.freeze({ register: (p) => { registry.register(p); refreshFixer(); }, unregister: (id) => { registry.unregister(id); refreshFixer(); }, ids: () => registry.ids }),
     groups: Object.freeze({ current: groups, fixersFor, candidates: fixerCandidates, tradesAs: (userId, actorId) => identity(userId, actorId), set: gmOnly((list) => game.settings.set(MOD, 'groups', list ?? [])) }),

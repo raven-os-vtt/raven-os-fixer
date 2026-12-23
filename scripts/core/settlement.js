@@ -8,6 +8,7 @@ import { categoryOf, purchaseUnit, lineTotal, reviewFlags } from './prices.js';
 import { resolveOverride, filterOffers } from './overrides.js';
 import { fixerSourcingHours, retailHours, spendHours } from './hours.js';
 import { identityWait } from './identity.js';
+import { handoffsOf, npcTotal } from './orders.js';
 
 /**
  * facts: { product | null, customer: {exists, identity (core/identity.js), wealth, inCombat, time}, fixer?: {exists, identity, wealth, rank, sameGroup, time},
@@ -17,6 +18,7 @@ import { identityWait } from './identity.js';
  * A result with `wait` means "not yet": the order stays Ready and nothing moves.
  */
 export function buildPlan(order, facts) {
+  if (order.npc) return npcPlan(order, facts);
   const problems = [];
   const { product, customer, fixer } = facts;
   const viaFixer = !!order.fixerActorId;
@@ -62,21 +64,9 @@ export function buildPlan(order, facts) {
   const category = categoryOf(product.price, facts.tiers);
   // One transaction, one charge of time: the Fixer's sourcing, or the buyer's own retail order (not per item).
   const hours = viaFixer ? fixerSourcingHours(category, {}, facts.activities) : retailHours('onlineRetail', facts.activities);
-  const who = viaFixer ? fixer : customer, whoName = viaFixer ? 'The Fixer' : 'The buyer';
-  const t = who.time ?? { kind: 'no-crewtools' };
-  let time = { actorId: viaFixer ? order.fixerActorId : order.customerActorId, hours, charge: false, known: false, drawDays: 0, daysAfter: null, bankAfter: null };
-  if (t.kind === 'ok') {
-    const spend = spendHours({ days: t.days, bank: t.bank ?? 0 }, hours);
-    // Like a wallet, someone's downtime balance is theirs: the other side only learns that the order is waiting for it.
-    if (!spend.ok) return { ok: false, wait: 'downtime', problems: [`Waiting for ${viaFixer ? 'the Fixer' : 'the buyer'} to have the downtime.`],
-      private: { actorId: time.actorId, text: `You need ${hours} work hours for this. You have ${accountText(t)}.`, gm: `needs ${hours} work hours for this and has ${accountText(t)}.` } };
-    time = { ...time, charge: true, known: true, drawDays: spend.drawDays, daysAfter: spend.days, bankAfter: spend.bank };
-  } else if (t.kind === 'off') {
-    time = { ...time, hours: 0, known: true };
-  } else if (facts.live) { // unknown downtime never passes silently when things really move
-    return { ok: false, wait: 'downtime-setup', problems: [t.kind === 'no-account' ? `${whoName} has no Crew Tools downtime account yet.` : 'Crew Tools downtime is not available.'] };
-  }
-  if (problems.length) return { ok: false, problems };
+  const t = timeFor(viaFixer ? order.fixerActorId : order.customerActorId, viaFixer ? 'fixer' : 'buyer', viaFixer ? fixer : customer, hours, facts.live);
+  if (!t.time) return t;
+  const time = t.time;
 
   const amount = order.line.qty * unit.size;
   const plan = {
@@ -89,6 +79,61 @@ export function buildPlan(order, facts) {
   if (viaFixer) plan.wallets.push({ actorId: order.fixerActorId, delta: finalCharge - supplierCost, private: true,
     lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [finalCharge, `Customer payment, order ${order.id}`]] });
   return plan;
+}
+
+/**
+ * An NPC's order. The same sourcing, reach, hours and till, with one wallet instead of two: the Fixer pays the supplier
+ * first, then receives the NPC's payment. Nothing is put on a sheet, because the NPC has none.
+ */
+function npcPlan(order, facts) {
+  const { product, fixer } = facts, npc = order.npc, no = (...problems) => ({ ok: false, problems });
+  if (!product) return no('The item no longer exists in the catalogue.');
+  if (!fixer?.exists) return no('The Fixer character is missing.');
+  if (!fixer.identity?.ok) return identityWait('fixer', order.fixerActorId, fixer.identity);
+  if (product.uuid !== order.line.uuid) return no('The item is not the one that was offered for.');
+  const bad = offerProblems(product, fixer.rank, facts);
+  if (bad.length) return no(...bad);
+  if (!handoffsOf(npc).includes(order.handoff)) return no('The offer does not allow that handoff.');
+  const charge = npcTotal(order, order.handoff), delivered = order.handoff === 'delivery', bonus = delivered ? npc.bonus : 0;
+  if (!Number.isSafeInteger(charge) || order.charge !== charge) return no('The payment is not what the offer says.');
+  const unit = purchaseUnit(product), supplierCost = lineTotal(product.price, order.line.qty);
+  const short = fundsShort({ fixerActorId: order.fixerActorId, customerActorId: null }, { customer: Infinity, fixer: fixer.wealth }, { charge, supplierCost });
+  if (short) return short;
+  const category = categoryOf(product.price, facts.tiers);
+  const t = timeFor(order.fixerActorId, 'fixer', fixer, fixerSourcingHours(category, { delivery: delivered }, facts.activities), facts.live);
+  if (!t.time) return t;
+  return {
+    ok: true, problems: [], charge, supplierCost, category, unit, npc: { name: npc.name, handoff: order.handoff, bonus },
+    wallets: [{ actorId: order.fixerActorId, delta: charge - supplierCost, private: true,
+      lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [charge - bonus, `Payment from ${npc.name}, order ${order.id}`], ...(bonus ? [[bonus, `Delivery bonus from ${npc.name}, order ${order.id}`]] : [])] }],
+    deliver: { uuid: product.uuid, name: product.name, amount: order.line.qty * unit.size, qty: order.line.qty, unitSize: unit.size, to: null, mode: 'npc' },
+    time: t.time,
+  };
+}
+/** Why this Fixer cannot source this item for an NPC. Asked when the GM writes the offer and again when it settles. */
+export function offerProblems(product, rank, { reach = DEFAULT_REACH, overrides = [], options } = {}) {
+  const review = reviewFlags(product, options);
+  if (review.length) return [`Item needs review: ${review.join(', ')}.`];
+  const override = resolveOverride(product, overrides);
+  if (override.status !== 'restricted') { const gate = filterOffers([{ routeId: 'fixer', kind: 'fixer' }], override); if (!gate.offers.length) return [gate.reason ?? 'This item is not available by this route.']; }
+  if (product.price > operatorCap(rank, reach)) return [`Beyond this Fixer's reach (Operator ${rank}: up to ${operatorCap(rank, reach)}eb an item).`];
+  return [];
+}
+/** The work hours one side spends: { time } when it can be charged now (or needs no charge), else the wait that says why not. */
+function timeFor(actorId, side, who, hours, live) {
+  const whoName = side === 'fixer' ? 'The Fixer' : 'The buyer', t = who.time ?? { kind: 'no-crewtools' };
+  const time = { actorId, hours, charge: false, known: false, drawDays: 0, daysAfter: null, bankAfter: null };
+  if (t.kind === 'ok') {
+    const spend = spendHours({ days: t.days, bank: t.bank ?? 0 }, hours);
+    // Like a wallet, someone's downtime balance is theirs: the other side only learns that the order is waiting for it.
+    if (!spend.ok) return { ok: false, wait: 'downtime', problems: [`Waiting for ${side === 'fixer' ? 'the Fixer' : 'the buyer'} to have the downtime.`],
+      private: { actorId, text: `You need ${hours} work hours for this. You have ${accountText(t)}.`, gm: `needs ${hours} work hours for this and has ${accountText(t)}.` } };
+    return { time: { ...time, charge: true, known: true, drawDays: spend.drawDays, daysAfter: spend.days, bankAfter: spend.bank } };
+  }
+  if (t.kind === 'off') return { time: { ...time, hours: 0, known: true } };
+  // unknown downtime never passes silently when things really move
+  if (live) return { ok: false, wait: 'downtime-setup', problems: [t.kind === 'no-account' ? `${whoName} has no Crew Tools downtime account yet.` : 'Crew Tools downtime is not available.'] };
+  return { time };
 }
 
 /** "2 available Crew Tools downtime days (1 more is reserved) and 3h of banked Fixer work hours" */
@@ -115,5 +160,5 @@ export function fundsShort(order, wealth, { charge, supplierCost }) {
 /** Customer-safe view of a plan: no supplier cost, no Fixer wallet. */
 export function publicPlan(plan) {
   if (!plan?.ok) return { ok: false, problems: plan?.problems ?? [] };
-  return { ok: true, problems: [], charge: plan.charge, deliver: plan.deliver, unit: plan.unit };
+  return { ok: true, problems: [], charge: plan.charge, deliver: plan.deliver, unit: plan.unit, ...(plan.npc ? { npc: plan.npc } : {}) };
 }

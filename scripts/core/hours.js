@@ -14,11 +14,11 @@ export const DEFAULT_ACTIVITIES = Object.freeze({
   contactSupplier: 0.5, arrangeDelivery: 0.5, haggle: 1, locateSupplier: 2, establishSupplier: 4, fulfilFromStock: 0.5,
 });
 
-/** One abstract Fixer sourcing order: base sourcing + supplier contact + delivery (+ Haggle). */
-export function fixerSourcingHours(category, { haggle = false } = {}, table = DEFAULT_ACTIVITIES) {
+/** One abstract Fixer sourcing order: base sourcing + supplier contact + delivery (+ Haggle). A buyer who collects saves the delivery. */
+export function fixerSourcingHours(category, { haggle = false, delivery = true } = {}, table = DEFAULT_ACTIVITIES) {
   const base = table.source[category];
   if (base === undefined) throw new Error(`No sourcing time for category "${category}".`);
-  return base + table.contactSupplier + table.arrangeDelivery + (haggle ? table.haggle : 0);
+  return base + table.contactSupplier + (delivery ? table.arrangeDelivery : 0) + (haggle ? table.haggle : 0);
 }
 /** Ordinary shopping methods are alternatives: charge the one used, once. */
 export const retailHours = (method = 'onlineRetail', table = DEFAULT_ACTIVITIES) => table[method];

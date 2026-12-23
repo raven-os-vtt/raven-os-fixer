@@ -17,6 +17,8 @@
  * runs the same sequence; steps already marked are skipped, never repeated. If something no longer adds up,
  * the order is isolated for the GM with a list of what did and did not happen.
  *
+ * An NPC's order (0.5.5) runs the same sequence with one wallet, the Fixer's, and no item step: the NPC has no sheet.
+ *
  * Everything that can run out is checked again at the last moment, while holding the till (store.js): funds,
  * downtime, combat, eligibility (both sides still playing their own characters), the item. Money or time that is not there is a wait, not a failure:
  *   before the claim, or claimed with nothing done -> the order goes back to Ready with the reason (it can still be cancelled);
@@ -47,7 +49,7 @@ let queue = Promise.resolve(), timer = null;
 
 export const isExecutor = () => game.user.isGM;
 export const executorOnline = () => game.users.some((u) => u.active && u.isGM);
-const inCombat = (actorId) => game.combats.some((c) => c.started && c.combatants.some((cb) => cb.actorId === actorId));
+const inCombat = (actorId) => !!actorId && game.combats.some((c) => c.started && c.combatants.some((cb) => cb.actorId === actorId));
 const eb = (n) => `${n}eb`;
 
 async function facts(order) {
@@ -59,8 +61,8 @@ async function facts(order) {
   let fixer;
   if (order.fixerActorId) {
     const fActor = game.actors.get(order.fixerActorId);
-    // Membership is judged for the buying CHARACTER and the Fixer CHARACTER, not just their users.
-    const ok = eligibleFixers({ userId: order.customerUserId, actorId: order.customerActorId }, groups().list, fixerCandidates())
+    // The GM chose the Fixer of an NPC offer; for players, membership is judged for the buying CHARACTER and the Fixer CHARACTER, not just their users.
+    const ok = !!order.npc || eligibleFixers({ userId: order.customerUserId, actorId: order.customerActorId }, groups().list, fixerCandidates())
       .some((f) => f.actorId === order.fixerActorId && f.fixerUserId === order.fixerUserId);
     fixer = { exists: fActor?.type === 'character', identity: identity(order.fixerUserId, order.fixerActorId), sameGroup: ok,
       wealth: Number(fActor?.system?.wealth?.value) || 0, rank: operatorRank(fActor), time: fActor ? downtimeStatus(fActor) : null };
@@ -105,12 +107,12 @@ function shortNow(order, plan) {
   const unpaid = (actorId) => game.actors.get(actorId)?.flags?.[MOD]?.paid?.[order.id] === undefined;
   const wealth = (actorId) => Number(game.actors.get(actorId)?.system?.wealth?.value) || 0;
   return fundsShort({ customerActorId: order.customerActorId, fixerActorId: order.fixerActorId && unpaid(order.fixerActorId) ? order.fixerActorId : null },
-    { customer: unpaid(order.customerActorId) ? wealth(order.customerActorId) : Infinity, fixer: order.fixerActorId ? wealth(order.fixerActorId) : 0 },
+    { customer: order.customerActorId && unpaid(order.customerActorId) ? wealth(order.customerActorId) : Infinity, fixer: order.fixerActorId ? wealth(order.fixerActorId) : 0 },
     { charge: plan.charge, supplierCost: plan.supplierCost });
 }
 /** Are both sides still playing their own characters? null, or the wait. Asked again before hours are spent and before money moves. */
 function unconfirmed(order) {
-  const c = identity(order.customerUserId, order.customerActorId); if (!c.ok) return identityWait('customer', order.customerActorId, c);
+  if (!order.npc) { const c = identity(order.customerUserId, order.customerActorId); if (!c.ok) return identityWait('customer', order.customerActorId, c); }
   if (!order.fixerActorId) return null;
   const f = identity(order.fixerUserId, order.fixerActorId); return f.ok ? null : identityWait('fixer', order.fixerActorId, f);
 }
@@ -196,7 +198,7 @@ async function runLive(order, plan, attempt, myResume) {
       const short = shortNow(order, plan); if (short) return await notNow(short);
       await stepWallet(order, plan); await mark('wallet');
     }
-    if (!done.item) {
+    if (!done.item && plan.deliver.mode !== 'npc') {
       await stillMine(order.id, myResume);
       if (testing.beforeItem) { const fn = testing.beforeItem; testing.beforeItem = null; await fn(order); }
       if (inCombat(plan.deliver.to)) return await notNow(combat);
@@ -208,7 +210,7 @@ async function runLive(order, plan, attempt, myResume) {
   } catch (e) {
     if (e instanceof Interrupted) { warn(`order ${order.id}: ${e.message}`); if (e.died) throw e; return; }
     // Something no longer adds up after the claim. Isolate it for the GM with exactly what did and did not happen.
-    const progress = ['time', 'wallet', 'item'].map((s) => `${s}: ${done[s] ? 'done' : 'not done'}`).join(', ');
+    const progress = ['time', 'wallet', ...(plan.deliver.mode === 'npc' ? [] : ['item'])].map((s) => `${s}: ${done[s] ? 'done' : 'not done'}`).join(', ');
     await append('settled', order.id, { ok: false, simulated: false, result: { ok: false, simulated: false, problems: [`Settlement stopped: ${e.message}`, `Steps — ${progress}.`] } }, 0, `Stopped: ${e.message} (${progress})`);
   }
 }
@@ -361,7 +363,7 @@ export function proofsOf(order) {
   const got = buyer ? buyer.items.filter((i) => i.flags?.[MOD]?.order === order.id) : [];
   const amount = plan?.deliver?.amount ?? order.line.qty * (order.line.unitSize ?? 1);
   const stack = got.length ? got[0].system?.amount !== undefined : null; // a stack is one item, however many it holds
-  const item = { actorId: buyer?.id ?? null, exists: !!buyer, want: got.length ? (stack ? 1 : amount) : 1, have: got.length, name: plan?.deliver?.name ?? order.line.name, amount };
+  const item = { applies: !order.npc, actorId: buyer?.id ?? null, exists: !!buyer, want: got.length ? (stack ? 1 : amount) : 1, have: got.length, name: plan?.deliver?.name ?? order.line.name, amount };
   return { time, wallets, item };
 }
 /** Everything a GM is shown about one order, with the fingerprint that must still match when they confirm. */
@@ -528,6 +530,7 @@ export async function gmDecide(order, decision, reason = '') {
     const marked = game.actors.filter((a) => { const f = a.flags?.[MOD]; return f?.paid?.[order.id] !== undefined || f?.hours?.tx?.[order.id] !== undefined || a.items.some((i) => i.flags?.[MOD]?.order === order.id); });
     if (marked.length && !order.claim?.live) throw new Error(`Something was already committed for this order (see ${marked.map((a) => a.name).join(', ')}), but its settlement record cannot be read. Sort it out by hand first; it stays in this queue.`);
   }
+  if (decision === 'close' && order.npc && order.state !== STATE.ATTENTION) reason ||= 'The offer was withdrawn.';
   await append(decision, order.id, { reason }, 0, `${label} by ${game.user.name}${reason ? `: ${reason}` : ''}`);
   scheduleReconcile('gm decision');
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.5 (2026-12-23)
+**NPC offers.** A GM can send a crew's Fixer a job from an NPC. Crew requests work exactly as before.
+- GM queue, "New NPC offer…": Fixer, who is asking, item, quantity, payment for the goods, handoff (they collect, the Fixer delivers, or the Fixer chooses), a delivery bonus (0eb unless set) and special notes. The form shows the market price and what the Fixer would make.
+- The Fixer accepts or declines. Accepting moves nothing. Then one click sources the goods and hands them over: he pays the supplier, receives the payment, and the bonus once and only with a delivery. The NPC has no wallet or sheet, so no item is created.
+- Work hours come from the existing table. A job that is collected skips the 0.5h "arrange delivery".
+- The GM is not asked again. An offer can be withdrawn, and a job dropped, until it is being settled. Waits, pause for review, resume, refund and manual resolution work as for any order.
+- Special notes are only shown. No amount is ever read out of them.
+- Left out on purpose: Haggle, selling from stock, generated jobs, deadlines.
+- API (GM): `api.npc.offer({ fixerActorId, name, uuid, qty, payment, handoff, bonus, notes })`.
+
 ## 0.5.4 (2026-12-22)
 From Orrin's review of 0.5.3. No change to who may trade, or to how money, hours or items move.
 - A player with no character that can shop is no longer invited to buy. The catalogue stays open to browse; picking something shows what it is and what it costs, and says why it can't be ordered. The hint for players without a Fixer says so too.

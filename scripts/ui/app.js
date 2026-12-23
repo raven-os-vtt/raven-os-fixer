@@ -12,7 +12,9 @@ import { availability } from '../core/routes.js';
 import { categoryOf, purchaseUnit, lineTotal, TIER_LABELS } from '../core/prices.js';
 import { fixerSourcingHours, retailHours, spendHours, potentialHours, DAY_HOURS } from '../core/hours.js';
 import { downtimeStatus } from '../foundry/downtime.js';
-import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, canWithdraw, gmQueue, legacyCommitted, stepsDone } from '../core/orders.js';
+import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, canWithdraw, gmQueue, legacyCommitted, openOffers, npcTotal, handoffsOf, stepsDone } from '../core/orders.js';
+import { offerFigures } from '../foundry/offers.js';
+import { npcOfferForm } from './offer-form.js';
 import { registry } from '../foundry/registry.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
@@ -45,6 +47,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       view: FixerApp.#view, pick: FixerApp.#pick, qty: FixerApp.#qty, route: FixerApp.#route, request: FixerApp.#request,
       cancel: FixerApp.#customer, accept: FixerApp.#customer, decline: FixerApp.#customer,
+      take: FixerApp.#take, handover: FixerApp.#handover, npcOffer: FixerApp.#npcOffer,
       fulfil: FixerApp.#fulfil, reprice: FixerApp.#reprice, refuse: FixerApp.#refuse,
       approve: FixerApp.#gm, reject: FixerApp.#gm, closeOrder: FixerApp.#gm, openItem: FixerApp.#openItem,
       review: FixerApp.#panelOpen, resolve: FixerApp.#panelOpen, withdraw: FixerApp.#panelOpen, panelMode: FixerApp.#panelMode, panelGo: FixerApp.#panelGo, panelShut: FixerApp.#panelShut, ack: FixerApp.#ack,
@@ -74,14 +77,15 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const view = (o) => this.#orderView(o, { online, isGM });
     const mine = orders.filter((o) => o.customerUserId === user.id).map(view);
     const desk = orders.filter((o) => o.fixerUserId === user.id).map(view);
-    const todo = desk.filter((o) => o.can.fulfil), queue = isGM ? gmQueue(orders, { now: serverNow() }).map(view) : [];
+    const waiting = (o) => o.can.fulfil || o.can.take || o.can.handover;
+    const todo = desk.filter(waiting), queue = isGM ? gmQueue(orders, { now: serverNow() }).map(view) : [];
     for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => o.can.accept).length, desk: todo.length, gm: queue.length }[t.id] || null; }
 
     const liveHere = isGM ? setting('liveMode') : liveAllowed([actor?.id]);
     const ctx = { tab: this.tab, tabs, isGM, simulated: !liveHere, liveNote: isGM && liveHere, status: this.status, busy: this.busy, online,
       noRecord: !isGM && !hasRecord(), noShopper: !isGM && !actor, actor: actor ? { id: actor.id, name: actor.name, wealth: eb(actor.system?.wealth?.value ?? 0) } : null,
       chars: chars.length > 1 ? chars.map((a) => ({ id: a.id, name: a.name, sel: a.id === actor?.id })) : null,
-      mine, desk: { todo, rest: desk.filter((o) => !o.can.fulfil) }, queue, all: isGM ? orders.map(view).map((x) => (queue.some((q) => q.id === x.id) ? { ...x, panel: null, can: { ...x.can, review: false, resolve: false } } : x)) : [], legacy: isGM ? legacyCommitted(orders).map(view) : [],
+      mine, desk: { todo, rest: desk.filter((o) => !waiting(o)) }, queue, all: isGM ? orders.map(view).map((x) => (queue.some((q) => q.id === x.id) ? { ...x, panel: null, can: { ...x.can, review: false, resolve: false } } : x)) : [], offers: isGM ? openOffers(orders).map(view) : [], legacy: isGM ? legacyCommitted(orders).map(view) : [],
       groupSource: { fixer: 'this module\'s commerce groups', 'interface-core': 'the shared crew registry', hq: 'HQ Extension crews', none: 'none set' }[groups().source] };
     if (this.tab === 'desk') ctx.accounts = fixerChars.map((f) => this.#account(game.actors.get(f.actorId))).filter(Boolean);
     if (this.tab === 'shop') Object.assign(ctx, await this.#shop(user, actor));
@@ -158,8 +162,12 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const why = (w) => (!w.private ? w.reason : isGM ? `${game.actors.get(w.private.actorId)?.name ?? 'The character'} ${w.private.gm ?? w.private.text}` : userOf(w.private.actorId) === game.user.id ? w.private.text : w.reason);
     if (o.state === STATE.READY && o.waiting && online) { label = WAIT[o.waiting.kind]?.label ?? 'Waiting'; cls = 'waiting'; note = `${why(o.waiting)} The order is kept and settles by itself when this clears. Nothing has moved.`; }
     if (o.state === STATE.READY && !online) { label = 'Awaiting authority'; cls = 'waiting'; note = 'Approved by everyone. Settles by itself when a GM is connected.'; }
-    if (o.state === STATE.DELIVERED && o.result?.simulated) { label = 'Delivered (preview)'; note = `Preview only: ${eb(o.result.charge)} would be charged and ${o.result.deliver?.amount} × ${o.result.deliver?.name} delivered. Nothing was moved.`; }
-    if (o.state === STATE.DELIVERED && o.result && !o.result.simulated) note = `Paid ${eb(o.result.charge)}. ${o.result.deliver?.amount} × ${o.result.deliver?.name} delivered.`;
+    const npc = o.npc, buyer = npc ? npc.name : game.actors.get(o.customerActorId)?.name ?? '?', first = (id) => (game.actors.get(id)?.name ?? 'The Fixer').split(' ')[0];
+    if (npc && o.state === STATE.REQUESTED) label = 'Offer';
+    if (npc && isGM && o.state === STATE.REQUESTED) note = `Waiting for ${first(o.fixerActorId)} to accept or decline.`;
+    if (npc && isGM && o.state === STATE.ACCEPTED) note = `${first(o.fixerActorId)} took the job. The goods still have to be sourced and handed over.`;
+    if (o.state === STATE.DELIVERED && o.result?.simulated) { label = 'Delivered (preview)'; note = `Preview only: ${npc ? `${buyer} would pay ${eb(o.result.charge)} for` : `${eb(o.result.charge)} would be charged and`} ${o.result.deliver?.amount} × ${o.result.deliver?.name}${npc ? '' : ' delivered'}. Nothing was moved.`; }
+    if (o.state === STATE.DELIVERED && o.result && !o.result.simulated) note = npc ? `${buyer} ${o.result.npc?.handoff === 'delivery' ? 'took delivery of' : 'collected'} ${o.result.deliver?.amount} × ${o.result.deliver?.name} and paid ${eb(o.result.charge)}${o.result.npc?.bonus ? `, ${eb(o.result.npc.bonus)} of it for the delivery` : ''}.` : `Paid ${eb(o.result.charge)}. ${o.result.deliver?.amount} × ${o.result.deliver?.name} delivered.`;
     if (o.state === STATE.SETTLING && o.claim?.live) note = 'Being settled now.';
     if (o.state === STATE.SETTLING && o.paused) { const done = stepsDone(o); label = `Part-settled · ${(WAIT[o.paused.kind]?.label ?? 'waiting').toLowerCase()}`; cls = 'waiting';
       note = `${why(o.paused)} Already done: ${done.length ? done.join(', ') : 'nothing'}. That is kept, and the rest follows by itself when this clears.`; }
@@ -182,13 +190,24 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.state === STATE.SETTLING && o.paused && isGM) note += ' To stop it, use Pause for review.';
     const panel = isGM && this.panel?.id === o.id ? this.#panelView(o) : null;
     const priv = isGM && o.state === STATE.RESOLVED ? gmNotes(o.id).map((n) => ({ text: n.text, by: game.users.get(n.by)?.name ?? 'a GM' })) : [];
+    const offer = npc ? this.#offerView(o, can, isGM) : null;
     const job = !isGM && can.fulfil && o.fixerActorId ? this.#jobLine(this.#account(game.actors.get(o.fixerActorId)), this.#hoursFor(o)) : null;
     if (o.state === STATE.REQUESTED && o.fixerUserId && o.fixerUserId !== game.user.id) note ||= `Waiting for ${game.actors.get(o.fixerActorId)?.name ?? 'the Fixer'}.`;
     const pend = o.pending ? { ...o.pending, was: eb(o.pending.original), now: eb(o.pending.total), delta: `${o.pending.delta >= 0 ? '+' : '−'}${eb(Math.abs(o.pending.delta))}` } : null;
     return { id: o.id, name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
-      customer: game.actors.get(o.customerActorId)?.name ?? '?', fixer: o.fixerActorId ? (game.actors.get(o.fixerActorId)?.name ?? '?') : 'Retail',
-      label, cls, note, pend, can, live: o.live, parked: !!o.paused, panel, priv: priv.length ? priv : null, job, hours: o.fixerActorId ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
+      customer: buyer, npc: !!npc, offer, fixer: o.fixerActorId ? (game.actors.get(o.fixerActorId)?.name ?? '?') : 'Retail',
+      label, cls, note, pend, can, live: o.live, parked: !!o.paused, panel, priv: priv.length ? priv : null, job, hours: o.fixerActorId && !npc ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
       gmDetail: isGM && o.notes.length ? o.notes.join(' ') : null };
+  }
+  /** An NPC's terms as the Fixer weighs them: the notes, and for each handoff what comes in, goes out and stays. */
+  #offerView(o, can, isGM) {
+    const deciding = can.take || can.handover, account = !isGM && deciding ? this.#account(game.actors.get(o.fixerActorId)) : null;
+    let rows = [];
+    try { rows = offerFigures({ unitPrice: o.line.unitPrice, qty: o.line.qty, payment: o.authorizedTotal, ...o.npc }); } catch { /* an unreadable offer has no figures */ }
+    if (o.handoff) rows = rows.filter((r) => r.kind === o.handoff);
+    return { notes: o.npc.notes || null, name: o.npc.name, take: !!can.take, choice: rows.length > 1,
+      rows: rows.map((r, i) => ({ kind: r.kind, label: r.kind === 'delivery' ? 'You deliver' : 'They collect', total: eb(r.total), bonus: r.kind === 'delivery' && o.npc.bonus ? eb(o.npc.bonus) : null, cost: eb(r.cost), hours: r.hours,
+        profit: eb(Math.abs(r.profit)), loss: r.profit < 0, none: r.profit === 0, job: account ? this.#jobLine(account, r.hours) : null, go: !!can.handover, first: i === 0, button: r.kind === 'delivery' ? 'Source and deliver' : 'Source, they collect' })) };
   }
   /** The recovery panel for one order: what is done, outstanding and uncertain, what is committed, and what each choice would do. */
   #panelView(o) {
@@ -213,9 +232,9 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       asked: !!o.compensating, canWithdraw: v.withdraw.ok, withdrawWhy: v.withdraw.reasons,
       title: p.mode === 'review' ? 'Pause this settlement for review?' : p.mode === 'refund' ? 'Refund: what will change' : p.mode === 'manual' ? 'Resolve manually' : p.mode === 'withdraw' ? 'Withdraw the refund request?' : 'Resolve this order',
       done: steps(v.a.done), outstanding: steps(v.a.outstanding), uncertain: steps(v.a.uncertain),
-      characters: `${who(o.customerActorId)} (customer)${o.fixerActorId ? `, ${who(o.fixerActorId)} (Fixer)` : ''}`,
+      characters: `${o.npc ? `${o.npc.name} (NPC customer)` : `${who(o.customerActorId)} (customer)`}${o.fixerActorId ? `, ${who(o.fixerActorId)} (Fixer)` : ''}`,
       eb: ebLines.join('; ') || 'None', hours: c.hours ? `${who(c.hours.actorId)}: ${c.hours.hours} work hours${c.hours.refunded !== null ? ' (given back)' : ''}` : 'None',
-      items: c.items?.delivered ? `${c.items.amount} × ${c.items.name} delivered to ${who(c.items.actorId)}` : c.items?.have ? `${c.items.have} of ${c.items.want} items found (uncertain)` : 'Nothing delivered',
+      items: c.items?.delivered ? `${c.items.amount} × ${c.items.name} delivered to ${who(c.items.actorId)}` : c.items?.have ? `${c.items.have} of ${c.items.want} items found (uncertain)` : o.npc ? 'For an NPC: nothing is put on a sheet' : 'Nothing delivered',
       consequence: p.mode === 'review' ? `Nothing is undone. ${live ? 'The settlement stops where it is: it' : 'It'} no longer continues by itself, the players cannot cancel it, and it stays in this queue until you choose Resume, Refund or Resolve manually. Other orders carry on as usual.`
         : p.mode === 'manual' ? 'Everything above stays exactly as it is, on purpose: money, work hours and merchandise are neither returned nor completed. The order is closed, your explanation is kept with it, and it is never processed again.'
         : p.mode === 'refund' ? (refund.blocked.length ? '' : `${adj.length ? 'Only what each character\'s own record confirms is reversed, from balances as they are now.' : 'Nothing has to be given back.'} Once the refund has begun, the order can no longer be resumed.`)
@@ -299,6 +318,27 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     } catch (e) { this.#say(e.message); }
   }
 
+  /** NPC offer: agree to the terms. Nothing is bought, spent or paid yet. */
+  static async #take(ev, el) {
+    const o = this.#order(el.dataset.id);
+    if (!o || !actionsFor(o, { userId: game.user.id }).includes('take')) return this.#say('That offer has changed. Nothing was sent.');
+    try { await append('take', o.id, {}, 0, `Accepted ${o.npc.name}'s offer for ${o.line.name} ×${o.line.qty}.`); this.#say(`You took ${o.npc.name}'s job. Nothing has moved yet: source the goods when you're ready.`); } catch (e) { this.#say(e.message); }
+  }
+  /** NPC offer: buy the goods and hand them over, in the way chosen. This is the click that spends. */
+  static async #handover(ev, el) {
+    const o = this.#order(el.dataset.id), handoff = el.dataset.handoff;
+    if (!o || !actionsFor(o, { userId: game.user.id }).includes('handover') || !handoffsOf(o.npc).includes(handoff)) return this.#say('That job has changed. Nothing was sent.');
+    const total = npcTotal(o, handoff), delivery = handoff === 'delivery';
+    try {
+      await append('fulfil', o.id, { total, rev: 0, handoff, hours: fixerSourcingHours(categoryOf(o.line.unitPrice), { delivery }), supplyRoute: 'abstract' }, 0, `${delivery ? 'Delivers' : 'Hands over'} ${o.line.name} ×${o.line.qty} to ${o.npc.name} for ${eb(total)}.`);
+      this.#say(`${o.line.name} ×${o.line.qty} for ${o.npc.name}: ${eb(total)}. ${executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.'}`);
+    } catch (e) { this.#say(e.message); }
+  }
+  static async #npcOffer() {
+    if (!game.user.isGM || this.busy) return;
+    try { const r = await npcOfferForm(); if (r) this.#say(`Offer posted to ${r.target.name}. ${r.live ? 'It really moves money and hours.' : 'It is a preview: nothing will move.'}`); } catch (e) { this.#say(e.message); }
+  }
+
   /** Exception path: a lower price goes straight through; a higher one becomes a revised offer the customer must accept. */
   static async #reprice(ev, el) {
     const o = this.#order(el.dataset.id);
@@ -324,7 +364,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #refuse(ev, el) {
     const o = this.#order(el.dataset.id);
     if (!o || !actionsFor(o, { userId: game.user.id }).includes('refuse')) return;
-    const ok = await DialogV2.confirm({ window: { title: 'Turn this job down?' }, classes: ['ros'], content: `<div class="ros-root ros-pad"><p>${esc(game.actors.get(o.customerActorId)?.name)} will see the request for ${esc(o.line.name)} as declined. Nothing is charged.</p></div>`, rejectClose: false });
+    const ok = await DialogV2.confirm({ window: { title: 'Turn this job down?' }, classes: ['ros'], content: `<div class="ros-root ros-pad"><p>${o.npc ? `You pass on ${esc(o.npc.name)}'s offer for ${esc(o.line.name)}. Nothing was bought or paid.` : `${esc(game.actors.get(o.customerActorId)?.name)} will see the request for ${esc(o.line.name)} as declined. Nothing is charged.`}</p></div>`, rejectClose: false });
     if (!ok) return;
     try { await append('refuse', o.id, { reason: 'The Fixer turned the job down.' }, 0, `Turned down ${o.line.name}.`); this.#say(`Turned down ${o.line.name}.`); } catch (e) { this.#say(e.message); }
   }
@@ -361,6 +401,6 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #gm(ev, el) {
     const o = this.#order(el.dataset.id), type = el.dataset.action === 'closeOrder' ? 'close' : el.dataset.action; // 'close' is ApplicationV2's own window action
     if (!o || !actionsFor(o, { userId: game.user.id, isGM: game.user.isGM }).includes(type)) return this.#say('That order has changed.');
-    try { await gmDecide(o, type); this.#say({ approve: 'Approved. It carries on by itself.', reject: 'Not approved. Nothing was charged.', close: o.paused ? 'Closed. What was already done stays done; nothing more moves.' : 'Closed. Nothing was moved.' }[type]); } catch (e) { this.#say(e.message); }
+    try { await gmDecide(o, type); this.#say({ approve: 'Approved. It carries on by itself.', reject: 'Not approved. Nothing was charged.', close: o.npc && o.state !== STATE.ATTENTION ? 'Offer withdrawn. Nothing was moved.' : o.paused ? 'Closed. What was already done stays done; nothing more moves.' : 'Closed. Nothing was moved.' }[type]); } catch (e) { this.#say(e.message); }
   }
 }

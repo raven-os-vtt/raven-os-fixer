@@ -8,7 +8,7 @@
  * proofs: {
  *   time:    { applies, actorId, exists, charged: hours | null, spendDays: n | null, refunded: hours | null },
  *   wallets: [{ actorId, exists, paid: delta | null, refunded: delta | null, wealth }],
- *   item:    { actorId, exists, want, have, name, amount },
+ *   item:    { actorId, exists, want, have, name, amount, applies? (false: an NPC's order, nothing is put on a sheet) },
  * }
  */
 import { DAY_HOURS } from './hours.js';
@@ -34,7 +34,8 @@ export function assess(order, proofs) {
   else steps.wallet = { status: 'outstanding', text: 'No payment made yet.' };
 
   const i = proofs.item;
-  if (!i?.exists) steps.item = { status: 'uncertain', text: 'The buyer no longer exists.' };
+  if (i?.applies === false) steps.item = { status: 'na', text: 'The goods go to an NPC. No item is put on a sheet.' };
+  else if (!i?.exists) steps.item = { status: 'uncertain', text: 'The buyer no longer exists.' };
   else if (i.have >= i.want) steps.item = { status: 'done', text: `${i.amount} × ${i.name} delivered.` };
   else if (i.have > 0) steps.item = { status: 'uncertain', text: `Only ${i.have} of ${i.want} items carry this order's mark. Delivery may be partial.` };
   else if (mark.item) steps.item = { status: 'done', moved: true, text: `${i.amount} × ${i.name} delivered (the record says so; it is no longer in the buyer's inventory under this order).` };
@@ -44,7 +45,7 @@ export function assess(order, proofs) {
   const committed = {
     eb: w.filter((x) => x.paid !== null).map((x) => ({ actorId: x.actorId, delta: x.paid, refunded: x.refunded })),
     hours: t?.applies && (t.charged !== null || t.spendDays) ? { actorId: t.actorId, hours: t.charged !== null ? t.charged : t.spendDays * DAY_HOURS, refunded: t.refunded } : null,
-    items: i ? { actorId: i.actorId, have: i.have, want: i.want, name: i.name, amount: i.amount, delivered: steps.item.status === 'done' } : null,
+    items: i && i.applies !== false ? { actorId: i.actorId, have: i.have, want: i.want, name: i.name, amount: i.amount, delivered: steps.item.status === 'done' } : null,
   };
   const anything = committed.eb.length > 0 || !!committed.hours || (i?.have ?? 0) > 0 || !!mark.item;
   return { steps, done: list('done'), outstanding: list('outstanding'), uncertain: list('uncertain'), committed, anything };

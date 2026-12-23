@@ -3,10 +3,10 @@
  *
  * Every event is written by exactly one party into a record only that party can write:
  *   customer:  request · accept · decline · cancel
- *   fixer:     revise · fulfil · refuse
+ *   fixer:     revise · fulfil · refuse · take (an NPC offer accepted)
  *   executor:  settling · step · pause · resume · released · settled · hold · wait   (GM ledger, written automatically)
  *              rgate · rstep · refunded · reconcile   (recovery: refund gate, compensation steps, its receipt, "this needs a GM")
- *   GM:        approve · reject · close · review · decide · ack · gmnote   (GM ledger, written only by an explicit GM click)
+ *   GM:        approve · reject · close · review · decide · ack · gmnote · npcoffer   (GM ledger, written only by an explicit GM click)
  *
  * Recovery (0.4.0). A live settlement that has started can be taken out of automatic processing by a GM:
  *   review   -> "Paused for review": nothing continues by itself, players cannot cancel, it stays in the GM queue.
@@ -26,6 +26,12 @@
  * Players own their outbox, so they can edit or delete their own records at any time. From the claim on, the ledger
  * is what counts: the claim carries the terms it was made on, and an order whose player records change afterwards
  * keeps its claim and its evidence ("tampered") and waits for a GM. It can be refunded or resolved, not resumed.
+ * NPC offers (0.5.5). A GM posts one offer for one Fixer (`npcoffer`): who is asking, the item, one payment for the goods,
+ * how it changes hands, an optional delivery bonus and special notes. There is no customer player, wallet or sheet:
+ *   npcoffer -> "Offer" -> take -> "Accepted" (nothing moves) -> fulfil (with the handoff chosen) -> Ready -> settled as usual.
+ * The Fixer may turn it down, and the GM may withdraw it, until it is claimed. The bonus is a number of its own and is
+ * paid only with a delivery. Notes are text for people: nothing is ever read out of them.
+ *
  * "Awaiting authority" is not a stored state: it is a Ready order while no executor is connected, and it
  * settles by itself when one connects. "Awaiting GM approval" IS a stored state and stays until a GM decides.
  * The Foundry adapter supplies, for each event: author (server-stamped user id), time (server-stamped),
@@ -33,21 +39,21 @@
  * Nothing here moves money. A click is an authorization; only the executor settles.
  */
 export const STATE = Object.freeze({
-  REQUESTED: 'requested', REVISED: 'revised', READY: 'ready', SETTLING: 'settling', DELIVERED: 'delivered',
+  REQUESTED: 'requested', ACCEPTED: 'accepted', REVISED: 'revised', READY: 'ready', SETTLING: 'settling', DELIVERED: 'delivered',
   APPROVAL: 'approval', DECLINED: 'declined', CANCELLED: 'cancelled', ATTENTION: 'attention',
   REVIEW: 'review', RECONCILE: 'reconcile', REFUNDING: 'refunding', REFUNDED: 'refunded', RESOLVED: 'resolved',
 });
 export const STATE_LABEL = Object.freeze({
-  requested: 'Requested', revised: 'Revised offer pending', ready: 'Ready', settling: 'Settling', delivered: 'Fulfilled',
+  requested: 'Requested', accepted: 'Accepted', revised: 'Revised offer pending', ready: 'Ready', settling: 'Settling', delivered: 'Fulfilled',
   approval: 'Awaiting GM approval', declined: 'Declined', cancelled: 'Cancelled before commitment', attention: 'Needs attention',
   review: 'Paused for review', reconcile: 'Awaiting reconciliation', refunding: 'Refunding', refunded: 'Refunded', resolved: 'Manually resolved',
 });
 /** States in which a GM chooses how a started settlement ends. */
 export const RECOVERY = new Set([STATE.REVIEW, STATE.RECONCILE]);
 export const CHOICES = Object.freeze(['resume', 'refund', 'manual']);
-const OPEN = new Set([STATE.REQUESTED, STATE.REVISED, STATE.READY, STATE.APPROVAL]);
+const OPEN = new Set([STATE.REQUESTED, STATE.ACCEPTED, STATE.REVISED, STATE.READY, STATE.APPROVAL]);
 const CUSTOMER = new Set(['request', 'accept', 'decline', 'cancel']);
-const FIXER = new Set(['revise', 'fulfil', 'refuse']);
+const FIXER = new Set(['revise', 'fulfil', 'refuse', 'take']);
 const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'step', 'resume', 'pause', 'review', 'decide', 'rgate', 'rstep', 'refunded', 'reconcile', 'ack']);
 /**
  * Why an order is not settling yet. `gm: true` kinds need a GM to change something; the others clear by themselves.
@@ -70,21 +76,33 @@ export function validRequest(e) {
     && whole(e.total) && e.total === l.unitPrice * l.qty && (e.fixerActorId ? !!e.fixerUserId : e.routeId === 'retail'));
 }
 
+/** How the goods can change hands. 'either' leaves the choice to the Fixer. */
+export const HANDOFFS = Object.freeze(['collection', 'delivery', 'either']);
+export const handoffsOf = (npc) => (npc?.handoff === 'either' ? ['collection', 'delivery'] : HANDOFFS.includes(npc?.handoff) ? [npc.handoff] : []);
+/** What the NPC pays in all for this handoff: the goods, plus the bonus once and only for a delivery. */
+export const npcTotal = (order, handoff) => order.authorizedTotal + (handoff === 'delivery' ? order.npc.bonus : 0);
+export function validOffer(e) {
+  const l = e?.line, n = e?.npc;
+  return !!(e?.orderId && e.fixerActorId && e.fixerUserId && l?.uuid && whole(l.unitPrice) && Number.isSafeInteger(l.qty) && l.qty >= 1 && whole(e.total)
+    && String(n?.name ?? '').trim() && HANDOFFS.includes(n.handoff) && whole(n.bonus) && Number.isSafeInteger(e.total + n.bonus) && (n.handoff !== 'collection' || n.bonus === 0));
+}
+
 /** Replay one order's events. Returns null when there is no valid request. */
 export function foldOrder(events) {
   const sorted = [...events].sort((a, b) => (a.time - b.time) || String(a.type).localeCompare(String(b.type)));
-  const found = sorted.find((e) => e.type === 'request' && e.role === 'customer');
+  const found = sorted.find((e) => (e.type === 'request' && e.role === 'customer') || (e.type === 'npcoffer' && e.role === 'executor'));
   const req = found ?? fromClaim(sorted);
   if (!req) return null;
-  const notes = [];
+  const notes = [], npc = req.npc && req.type === 'npcoffer' ? { ...req.npc } : null;
   const o = {
     id: req.orderId, v: req.v ?? 1, created: req.time,
-    customerUserId: req.author, customerActorId: req.customerActorId,
+    customerUserId: npc ? null : req.author, customerActorId: npc ? null : req.customerActorId, npc, handoff: null, // an NPC has no player and no sheet
     fixerUserId: req.fixerUserId ?? null, fixerActorId: req.fixerActorId ?? null, routeId: req.routeId,
     line: { ...req.line }, delivery: req.delivery ?? { kind: 'inventory' },
     originalTotal: req.total, authorizedTotal: req.total, authorizedRev: 0, lastRev: 0,
     pending: null, charge: null, state: STATE.REQUESTED, reason: null, result: null, notes, updated: req.time,
-    approved: false, held: null, live: req.live === true, waiting: null, attempt: 0, steps: {}, resumes: 0, claim: null, paused: null, releasedKind: null,
+    approved: !!npc, held: null, // the GM wrote the offer: a restricted item needs no second yes
+    live: req.live === true, waiting: null, attempt: 0, steps: {}, resumes: 0, claim: null, paused: null, releasedKind: null,
     reviews: 0, decisions: 0, review: null, path: null, compensating: false, rsteps: {}, refund: null, reconcile: null, resolution: null, legacyCommitted: null, acked: false,
     began: false, withdrawn: null, tampered: false,
   };
@@ -92,11 +110,12 @@ export function foldOrder(events) {
   const tampered = (why) => { o.tampered = true; attention(why); };
   const takeClaim = (e) => { o.claim = { live: e.live === true, plan: e.plan ?? null }; o.attempt = e.rev ?? 0; o.steps = {}; o.claimedBy = e.author; o.claimedAt = e.time; if (e.terms) o.charge = e.terms.charge ?? o.charge;
     // A request edited afterwards must not change what anyone is shown either: put back the terms the settlement was made on.
-    if (e.terms && req.edited) { const { customerActorId, fixerActorId, fixerUserId, routeId, line, delivery, total } = e.terms; Object.assign(o, { customerActorId, fixerActorId, fixerUserId, routeId, line: { ...line }, delivery, authorizedTotal: total }); } };
+    if (e.terms && req.edited) { const { customerActorId, fixerActorId, fixerUserId, routeId, line, delivery, total } = e.terms; Object.assign(o, { customerActorId, fixerActorId, fixerUserId, routeId, line: { ...line }, delivery, authorizedTotal: total }); if (e.terms.npc) o.npc = { ...e.terms.npc }; }
+    if (e.terms?.handoff) o.handoff = e.terms.handoff; };
   let loose = null; // a claim that no longer fits the player records in front of it (one of them may have been removed)
   if (!found) tampered('The request was removed after its settlement had started.');
   else if (req.edited) tampered('The request was changed after it was sent.');
-  else if (!validRequest(req)) attention('The request is incomplete or its total does not match its price.');
+  else if (npc ? !validOffer(req) : !validRequest(req)) attention('The request is incomplete or its total does not match its price.');
   else if (!o.fixerActorId) { o.state = STATE.READY; o.charge = o.authorizedTotal; } // direct retail needs no Fixer step
 
   for (const e of sorted) {
@@ -117,7 +136,7 @@ export function foldOrder(events) {
       if (e.type === 'close' && e.role === 'executor' && !e.edited) { o.state = STATE.CANCELLED; o.reason = e.reason || 'Closed by the GM.'; o.charge = null; o.updated = e.time; }
       continue;
     }
-    if (e.type === 'request') { notes.push('Ignored a second request record.'); continue; }
+    if (e.type === 'request' || e.type === 'npcoffer') { notes.push('Ignored a second request record.'); continue; }
     const need = CUSTOMER.has(e.type) ? 'customer' : FIXER.has(e.type) ? 'fixer' : EXECUTOR.has(e.type) ? 'executor' : null;
     if (!need) { notes.push(`Ignored unknown record "${e.type}".`); continue; }
     const rightAuthor = need === 'customer' ? e.author === o.customerUserId : need === 'fixer' ? e.author === o.fixerUserId : true;
@@ -133,7 +152,11 @@ export function foldOrder(events) {
       case 'refuse':
         if (OPEN.has(o.state)) { o.state = STATE.DECLINED; o.reason = e.reason || 'The Fixer turned the job down.'; o.charge = null; }
         break;
+      case 'take': // the Fixer agrees to an NPC's terms. Nothing moves: the goods still have to be sourced and handed over.
+        if (o.npc && o.state === STATE.REQUESTED) o.state = STATE.ACCEPTED; else notes.push('Ignored an acceptance that no longer applied.');
+        break;
       case 'revise': {
+        if (o.npc) { notes.push('Ignored a revised price: an NPC offer is taken or left.'); break; }
         const okLine = !e.line || (e.line.uuid && whole(e.line.unitPrice) && Number.isSafeInteger(e.line.qty) && e.line.qty >= 1);
         if (!OPEN.has(o.state) || !(e.rev > o.lastRev) || !whole(e.total) || !okLine) { notes.push('Ignored an out-of-date or invalid revised offer.'); break; }
         o.lastRev = e.rev; o.charge = null; o.state = STATE.REVISED;
@@ -151,6 +174,10 @@ export function foldOrder(events) {
         else notes.push('Ignored a decline of an offer that is no longer current.');
         break;
       case 'fulfil':
+        if (o.npc) { // accepted first, with a handoff the offer allows, for exactly what that handoff pays
+          if (o.state !== STATE.ACCEPTED || !handoffsOf(o.npc).includes(e.handoff) || e.total !== npcTotal(o, e.handoff)) { notes.push('Ignored a handover that did not match an accepted offer.'); break; }
+          o.handoff = e.handoff; o.charge = e.total; o.hours = e.hours ?? null; o.supplyRoute = e.supplyRoute ?? 'abstract'; o.state = STATE.READY; break;
+        }
         if (o.state === STATE.APPROVAL && o.held?.state === STATE.REQUESTED && e.rev === o.authorizedRev && whole(e.total) && e.total <= o.authorizedTotal) {
           o.charge = e.total; o.hours = e.hours ?? null; o.held.state = STATE.READY; break; // the Fixer's work waits with the order; nothing moves before approval
         }
@@ -252,12 +279,13 @@ function strayCompensation(o) {
 }
 /** The terms a claim is made on, kept in the ledger with it. */
 export const termsOf = (o) => ({ created: o.created, customerUserId: o.customerUserId, customerActorId: o.customerActorId, fixerUserId: o.fixerUserId, fixerActorId: o.fixerActorId, routeId: o.routeId,
-  line: { ...o.line }, delivery: o.delivery, total: o.authorizedTotal, charge: o.charge });
+  line: { ...o.line }, delivery: o.delivery, total: o.authorizedTotal, charge: o.charge, ...(o.npc ? { npc: { ...o.npc }, handoff: o.handoff } : {}) });
 /** The request is gone, but a live settlement was started on it: rebuild the order from the claim's own terms. */
 function fromClaim(sorted) {
   const c = sorted.find((e) => e.type === 'settling' && e.role === 'executor' && e.live && e.terms);
   if (!c) return null;
   const { created, customerUserId, charge, ...t } = c.terms;
+  if (t.npc) return { ...t, type: 'npcoffer', role: 'executor', orderId: c.orderId, v: 1, author: null, time: created, live: true, edited: false };
   return { ...t, type: 'request', role: 'customer', orderId: c.orderId, v: 1, author: customerUserId, time: created, live: true, edited: false };
 }
 /**
@@ -287,12 +315,16 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
   const a = [];
   if (mine && OPEN.has(order.state)) a.push('cancel');
   if (mine && order.state === STATE.REVISED) a.push('accept', 'decline');
-  if (fixer && order.state === STATE.REQUESTED) a.push('fulfil', 'revise', 'refuse');
+  if (order.npc) {
+    if (fixer && order.state === STATE.REQUESTED) a.push('take', 'refuse');
+    if (fixer && order.state === STATE.ACCEPTED) a.push('handover', 'refuse');
+    if (isGM && OPEN.has(order.state)) a.push('close'); // the GM's own offer: it can be withdrawn until it is claimed
+  } else if (fixer && order.state === STATE.REQUESTED) a.push('fulfil', 'revise', 'refuse');
   if (fixer && order.state === STATE.REVISED) a.push('revise', 'refuse');
   if (fixer && order.state === STATE.APPROVAL && order.held?.state === STATE.REQUESTED) a.push('fulfil', 'refuse');
   if (fixer && order.state === STATE.READY && order.waiting) a.push('refuse'); // nothing is committed while it waits: the Fixer may still withdraw
   if (isGM && order.state === STATE.APPROVAL) a.push('approve', 'reject');
-  if (isGM && ((order.state === STATE.ATTENTION && !(order.claim?.live && Object.keys(order.steps).length)) || (order.state === STATE.READY && order.waiting && WAIT[order.waiting.kind]?.gm))) a.push('close');
+  if (isGM && !a.includes('close') && ((order.state === STATE.ATTENTION && !(order.claim?.live && Object.keys(order.steps).length)) || (order.state === STATE.READY && order.waiting && WAIT[order.waiting.kind]?.gm))) a.push('close');
   // Recovery: a started live settlement is never closed outright. It is paused for review, then resolved.
   if (isGM && order.state === STATE.SETTLING && order.claim?.live) a.push('review');
   if (isGM && (RECOVERY.has(order.state) || (order.state === STATE.ATTENTION && order.claim?.live))) a.push('resolve');
@@ -303,6 +335,8 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
 /** A refund was asked for and, as far as the records say, nothing has been started. The executor still has to prove it (recovery.js). */
 export const canWithdraw = (o) => (o.state === STATE.REFUNDING || o.state === STATE.RECONCILE) && o.compensating && !o.began && !Object.keys(o.rsteps).length;
 /** The GM exception queue: explicit approvals, anything isolated for review, and settlements that never finished. */
+/** Offers the GM posted that are still open: waiting for the Fixer, or accepted and not handed over yet. */
+export const openOffers = (orders) => orders.filter((o) => o.npc && OPEN.has(o.state));
 export function gmQueue(orders, { now = Date.now(), stuckMs = 60000 } = {}) {
   return orders.filter((o) => o.state === STATE.APPROVAL || o.state === STATE.ATTENTION || RECOVERY.has(o.state)
     || (o.state === STATE.READY && o.waiting && WAIT[o.waiting.kind]?.gm)
