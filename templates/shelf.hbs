@@ -1,0 +1,2 @@
+<details class="rfx-shelf" data-shelf="{{id}}" {{#if open}}open{{/if}}><summary>On the shelf this week · {{lines.length}}</summary>
+  {{#each lines}}<div class="rfx-stock {{#if sold}}sold{{/if}}"><a data-action="openItem" data-uuid="{{uuid}}">{{name}}</a><i class="{{#if rare}}rare{{/if}}">{{kind}}{{#if far}} · beyond your reach{{/if}}</i><span>{{left}}</span><b>{{price}}</b></div>{{else}}<p class="ros-note">Nothing in the catalogue fits this trade.</p>{{/each}}</details>

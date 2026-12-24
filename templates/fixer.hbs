@@ -74,6 +74,32 @@
   </div>
   {{/if}}
 
+  {{#if (eq tab "contacts")}}
+  <div class="rfx-orders ros-scroll ros-pad">
+    {{#each fixers}}
+    {{#if account}}{{> rfxAccount account}}{{/if}}
+    <h3 class="ros-hd">Make a contact · {{hours}}h</h3>
+    <p class="ros-note">Pick a trade. You find someone new and win them over, once. A contact sells you what is on the shelf without a search, and asks around for you once a week.{{#if job}} {{job}}{{/if}}</p>
+    <div class="rfx-trades">{{#each trades}}<button type="button" class="ros-btn small set" data-action="look" data-actor="{{../actorId}}" data-trade="{{id}}" title="{{title}}" {{#if none}}disabled{{/if}}>{{label}}</button>{{/each}}</div>
+    {{#each waits}}<div class="ros-row rfx-order"><div class="top"><span class="nm">{{name}}</span><span class="rfx-chip waiting">Getting to know them</span></div><small>{{trade}}</small><div class="over note">{{why}}</div>
+      <div class="rfx-acts"><button type="button" class="ros-mini bad" data-action="callOff" data-id="{{id}}" data-live="{{live}}">Call it off</button></div></div>{{/each}}
+    <h3 class="ros-hd cyan">{{name}} knows · {{known.length}}</h3>
+    {{#each known}}<div class="ros-row rfx-order rfx-merchant"><div class="top"><span class="nm">{{name}}</span><span class="rfx-chip {{#if asked}}{{else}}ok{{/if}}">{{#if asked}}Asked around this week{{else}}Can ask around{{/if}}</span></div><small>{{trade}} · {{who}}</small>{{> rfxShelf}}</div>
+    {{else}}<p class="ros-empty">Nobody yet. Ordinary searches work without contacts; they just take longer.</p>{{/each}}
+    {{/each}}
+  </div>
+  {{/if}}
+
+  {{#if (eq tab "merchants")}}
+  <div class="rfx-orders ros-scroll ros-pad">
+    <p class="ros-note">Nothing here needs looking after. Shelves change by themselves with every campaign week, and staples come back. A Fixer makes a contact with 12 work hours, or you grant one.</p>
+    {{#each merchants}}<div class="ros-row rfx-order rfx-merchant {{#if retired}}retired{{/if}}"><div class="top"><span class="nm">{{name}}</span>{{#if retired}}<span class="rfx-chip">Retired</span>{{/if}}<span class="rfx-chip fixer">{{trade}}</span></div>
+      <small>{{size}} shelf · {{who}} · bargains at {{number}}</small>{{> rfxShelf}}
+      <div class="rfx-knows">{{#each fixers}}{{#if granted}}<button type="button" class="ros-pill cyan on" data-action="grant" data-on="false" data-id="{{../id}}" data-actor="{{actorId}}" title="Granted by a GM. Click to take it back.">{{name}} knows them ×</button>{{else if worked}}<span class="rfx-chip ok" title="Made with work hours.">{{name}} knows them</span>{{else}}<button type="button" class="ros-pill cyan" data-action="grant" data-on="true" data-id="{{../id}}" data-actor="{{actorId}}" title="No work hours are spent.">{{#if looking}}{{name}} is working on it: grant now{{else}}Grant to {{name}}{{/if}}</button>{{/if}}{{else}}<span class="ros-note">No Fixer is set up yet.</span>{{/each}}</div>
+      <div class="rfx-acts"><button type="button" class="ros-mini cyan" data-action="merchantEdit" data-id="{{id}}">Edit…</button><button type="button" class="ros-mini" data-action="merchantRetire" data-id="{{id}}">{{#if retired}}Bring back{{else}}Retire{{/if}}</button></div></div>{{/each}}
+  </div>
+  {{/if}}
+
   {{#if (eq tab "gm")}}
   <div class="rfx-orders ros-scroll ros-pad">
     <h3 class="ros-hd yellow">Needs a GM decision · {{queue.length}}</h3>
@@ -92,6 +118,7 @@
   <footer class="ros-bottom">
     {{#if (eq tab "shop")}}{{#if detail.button}}<button type="button" class="ros-btn gear" data-action="request" {{#if noRecord}}disabled{{/if}} {{#if busy}}disabled{{/if}}>{{detail.button}}</button>{{/if}}{{/if}}
     {{#if (eq tab "gm")}}<button type="button" class="ros-btn gear" data-action="npcOffer">New NPC offer…</button>{{/if}}
+    {{#if (eq tab "merchants")}}<button type="button" class="ros-btn gear" data-action="merchantEdit" data-id="">Add merchant…</button>{{/if}}
     <span class="ros-status" role="status">{{status}}</span>
   </footer>
 </div>

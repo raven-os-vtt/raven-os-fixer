@@ -1,0 +1,82 @@
+/**
+ * foundry/merchants.js — merchants and contacts in this world. The rules are in core/merchants.js.
+ * Stored: the GM's merchant list (a world setting, only once a GM changes something) and the contact records (the Fixer's own
+ * outbox, and the GM ledger). Not stored: shelves, what was sold, who was asked this week. The campaign date is only ever read.
+ */
+import { MOD, setting } from './config.js';
+import { products } from './catalogue.js';
+import { append, allEvents, allOrders, ledger, outboxOf } from './store.js';
+import { fixerCandidates, identity } from './crew.js';
+import { eventId } from '../core/ids.js';
+import { STARTERS, readMerchant, shelfOf, weekOf, contactsFrom, contactId, contactRev, knows, pendingOf } from '../core/merchants.js';
+
+/** The merchants of this world: the GM's list, or the ten the module comes with. */
+export function merchants() {
+  const own = setting('merchants')?.list;
+  return Array.isArray(own) ? own.map(readMerchant).filter(Boolean) : STARTERS.map((m) => ({ ...m }));
+}
+export const merchantById = (id) => merchants().find((m) => m.id === id) ?? null;
+export const campaignWeek = () => weekOf(game.time?.worldTime);
+
+let shelves = { list: null, rules: '', by: new Map() };
+/** What one merchant has in one campaign week, before anything is sold. */
+export async function shelf(merchant, week = campaignWeek()) {
+  const list = await products(), overrides = setting('overrides') ?? [], rules = JSON.stringify(overrides);
+  if (shelves.list !== list || shelves.rules !== rules) shelves = { list, rules, by: new Map() };
+  const key = JSON.stringify([merchant.id, merchant.trade, merchant.size, week]);
+  if (!shelves.by.has(key)) shelves.by.set(key, shelfOf(merchant, week, list, { overrides }));
+  return shelves.by.get(key);
+}
+export const contacts = () => contactsFrom(allEvents());
+/** What settlement needs to know about the source of one order. undefined for an ordinary search. */
+export async function marketFor(order) {
+  const s = order.source; if (!s || s.kind === 'open') return undefined;
+  const merchant = merchantById(s.merchantId), c = contacts().find((x) => x.actorId === order.fixerActorId && x.merchantId === s.merchantId);
+  return { merchant, known: knows(c, order.live), shelf: merchant && s.kind === 'shelf' ? await shelf(merchant, s.week) : [], orders: allOrders() };
+}
+
+/* ---- the Fixer goes looking ---- */
+
+/** Merchants of a trade this Fixer could still get to know. */
+export function strangers(actorId, trade, live, all = contacts()) {
+  const mine = all.filter((c) => c.actorId === actorId && (knows(c, live) || c.wants.some((w) => w.live === live))).map((c) => c.merchantId);
+  return merchants().filter((m) => m.trade === trade && !m.retired && !mine.includes(m.id));
+}
+/** Record that this Fixer goes looking in a trade. Who he finds is drawn here; the executor charges the hours and makes it a contact. */
+export async function lookFor(actorId, trade, live) {
+  if (!identity(game.user.id, actorId).ok) throw new Error('You can\'t trade as that character.');
+  const open = strangers(actorId, trade, live); if (!open.length) throw new Error('There is nobody new to find in that trade.');
+  const m = open[Math.floor(Math.random() * open.length)];
+  if (!(await append('contact', contactId(actorId, m.id), { fixerActorId: actorId, merchantId: m.id, live }, contactRev(live), `Looks for a contact: ${m.name}.`))) throw new Error('You are already working on that contact.');
+  return m;
+}
+/** Stop looking, while the hours have not been spent. */
+export async function callOff(id, live) {
+  if (!pendingOf(contacts()).some((p) => p.id === id && p.live === live && p.userId === game.user.id)) throw new Error('That is settled already. Nothing was changed.');
+  await outboxOf(game.user.id)?.pages.get(eventId(id, 'contact', contactRev(live)))?.delete();
+}
+
+/* ---- the GM's side ---- */
+
+const gm = () => { if (!game.user.isGM) throw new Error('Only a GM can change this.'); };
+/** GM: these two know each other. No hours. `on: false` takes such a grant back (a contact the Fixer worked for stays). */
+export async function grantContact(actorId, merchantId, on = true) {
+  gm();
+  const m = merchantById(merchantId), who = game.actors.get(actorId), id = contactId(actorId, merchantId);
+  if (!m) throw new Error('That merchant no longer exists.');
+  if (!on) { await ledger()?.pages.get(eventId(id, 'grant', 0))?.delete(); return; }
+  if (!fixerCandidates().some((f) => f.actorId === actorId)) throw new Error('Only a Fixer can have contacts.');
+  await append('grant', id, { fixerActorId: actorId, merchantId, by: game.user.id }, 0, `${who.name} knows ${m.name} (granted by ${game.user.name}).`);
+}
+const store = (list) => game.settings.set(MOD, 'merchants', { v: 1, list });
+/** GM: add a merchant (no id) or change one. Merchants are retired, never deleted, so a contact someone worked for keeps working. */
+export async function saveMerchant(data) {
+  gm();
+  const list = merchants(), at = list.findIndex((m) => m.id === data.id);
+  if (data.id && at < 0) throw new Error('That merchant no longer exists.');
+  const m = readMerchant({ ...(at >= 0 ? list[at] : { id: foundry.utils.randomID(16) }), ...data, id: at >= 0 ? data.id : foundry.utils.randomID(16) });
+  if (!m) throw new Error('A merchant needs a name and a trade.');
+  if (list.some((x) => x.id !== m.id && x.name.toLowerCase() === m.name.toLowerCase())) throw new Error(`There already is a merchant called ${m.name}.`);
+  if (at >= 0) list[at] = m; else list.push(m);
+  await store(list); return m;
+}

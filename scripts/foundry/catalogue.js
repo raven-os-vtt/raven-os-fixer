@@ -10,7 +10,7 @@ export const SELLABLE = ['weapon', 'ammo', 'armor', 'clothing', 'gear', 'cyberwa
 export const TYPE_LABEL = { weapon: 'Weapons', ammo: 'Ammo', armor: 'Armor', clothing: 'Clothing', gear: 'Gear', cyberware: 'Cyberware', cyberdeck: 'Cyberdecks', drug: 'Drugs', itemUpgrade: 'Upgrades', program: 'Programs', vehicle: 'Vehicles' };
 /** Item packs that hold records, not merchandise. A GM can switch any pack on or off (setting `catalogPacks`). */
 const NOT_MERCHANDISE = ['simple-weather-night-city.weather-conditions', 'pneuma-nettools.black-ice-programs'];
-const FIELDS = ['img', 'system.price.market', 'system.sources', 'system.ignoredByBrowser', 'system.variety', 'system.core', 'system.quality'];
+const FIELDS = ['img', 'system.price.market', 'system.sources', 'system.ignoredByBrowser', 'system.variety', 'system.core', 'system.quality', 'system.type'];
 
 let cache = null, building = null, tiers = null;
 
@@ -25,11 +25,13 @@ export function packEnabled(pack) {
   return choice ?? !NOT_MERCHANDISE.includes(id);
 }
 
+/** May every player see this pack? A merchant's shelf has to look the same to a GM and to a player. */
+function openToPlayers(pack) { const level = pack.ownership?.PLAYER; return level === undefined ? pack.visible !== false : level === 'OBSERVER' || level === 'OWNER' || Number(level) >= 2; }
 function toProduct(entry, pack) {
   const sys = entry.system ?? {};
   const src = Array.isArray(sys.sources) ? sys.sources.filter((s) => s?.book) : [];
   return {
-    uuid: entry.uuid, name: entry.name, img: entry.img, type: entry.type, variety: sys.variety ?? null, quality: sys.quality ?? null,
+    uuid: entry.uuid, name: entry.name, img: entry.img, type: entry.type, variety: sys.variety ?? null, quality: sys.quality ?? null, open: openToPlayers(pack), ...(entry.type === 'itemUpgrade' ? { upgradeFor: sys.type ?? null } : {}),
     pack: pack.collection, packLabel: pack.metadata.label, isSystemPack: pack.metadata.packageType === 'system',
     price: sys.price?.market, hasSource: src.length > 0, source: src[0] ? `${src[0].book}${src[0].page ? ` p.${src[0].page}` : ''}` : null,
     unsupported: entry.type === 'vehicle' ? 'Vehicles are not sold here yet' : null,

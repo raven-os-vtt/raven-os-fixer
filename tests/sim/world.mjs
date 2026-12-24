@@ -4,8 +4,8 @@ export const MOD = 'raven-os-fixer';
 export const RIFLE = { uuid: 'Compendium.sim.gear.Item.rifle', name: 'Assault Rifle', type: 'weapon', price: 500 };
 export const KEVLAR = { uuid: 'Compendium.sim.gear.Item.kevlar', name: 'Kevlar', type: 'armor', price: 50 };
 const award = (actorId, days) => ({ events: days ? [{ id: `aw-${actorId}`, actorId, kind: 'award', days, payoutId: 'p' }] : [], activities: [] });
-export async function world({ buyer = 500, fixer = 600, days = 1, stuckMs = 60, latency, skew = 5000 } = {}) {
-  const s = new Server({ skew, products: [RIFLE, KEVLAR] });
+export async function world({ buyer = 500, fixer = 600, days = 1, stuckMs = 60, latency, skew = 5000, products = [] } = {}) {
+  const s = new Server({ skew, products: [RIFLE, KEVLAR, ...products] });
   const char = (name, owner, eb, items = []) => ({ name, type: 'character', ownership: { default: 0, [owner]: 3 }, system: { wealth: { value: eb, transactions: [] } }, flags: {}, items });
   Object.assign(s.world, {
     users: { gm: { name: 'GM', isGM: true }, gm2: { name: 'GM Two', isGM: true }, peon: { name: 'Peon', isGM: false, character: 'RONIN' }, steven: { name: 'Steven', isGM: false, character: 'IVARS' }, alex: { name: 'Alex', isGM: false, character: 'ALEX' } },

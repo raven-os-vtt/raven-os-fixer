@@ -1,5 +1,5 @@
 /**
- * RAVEN//OS — Fixer 0.5.8 — entry point.
+ * RAVEN//OS — Fixer 0.7.0 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
@@ -11,11 +11,13 @@ import { registry } from './foundry/registry.js';
 import { DEFAULT_ACTIVITIES, DAY_HOURS, spendHours, fixerSourcingHours, potentialHours } from './core/hours.js';
 import { downtimeStatus } from './foundry/downtime.js';
 import { postOffer } from './foundry/offers.js';
+import { merchants, merchantById, campaignWeek, shelf, contacts, grantContact, saveMerchant } from './foundry/merchants.js';
+import { contactHours } from './core/hours.js';
 import { STATUSES } from './core/overrides.js';
 import { openFixer, refreshFixer } from './ui/app.js';
 
 Hooks.once('init', () => {
-  foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs` });
+  foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs`, rfxShelf: `modules/${MOD}/templates/shelf.hbs` });
   registerSettings(() => { clearCatalogue(); refreshFixer(); scheduleReconcile('settings'); });
 });
 
@@ -28,6 +30,8 @@ Hooks.once('ready', async () => {
     orders: () => visibleOrders(),
     /** GM: post an NPC's offer without the form. { fixerActorId, name, uuid, qty, payment, handoff, bonus, notes, bargaining, opponentRank, opponentActorId } */
     npc: Object.freeze({ offer: gmOnly(postOffer) }),
+    /** Merchants and contacts. Read: anyone. grant(actorId, merchantId, on = true) and save({ id?, name, trade, size, level, fixerRank, retired }): GM. */
+    merchants: Object.freeze({ list: merchants, week: campaignWeek, contacts, contactHours, shelf: async (id, week = campaignWeek()) => { const m = merchantById(id); return m ? shelf(m, week) : []; }, grant: gmOnly(grantContact), save: gmOnly(saveMerchant) }),
     catalogue: Object.freeze({ products, refresh: () => { clearCatalogue(); refreshFixer(); }, setPack: gmOnly((id, on) => game.settings.set(MOD, 'catalogPacks', { ...setting('catalogPacks'), [id]: !!on })) }),
     routes: Object.freeze({ register: (p) => { registry.register(p); refreshFixer(); }, unregister: (id) => { registry.unregister(id); refreshFixer(); }, ids: () => registry.ids }),
     groups: Object.freeze({ current: groups, fixersFor, candidates: fixerCandidates, tradesAs: (userId, actorId) => identity(userId, actorId), set: gmOnly((list) => game.settings.set(MOD, 'groups', list ?? [])) }),
@@ -51,6 +55,9 @@ Hooks.once('ready', async () => {
 const onPage = (page) => { if (isOurs(page?.parent)) { refreshFixer(); scheduleReconcile('record'); } };
 for (const h of ['createJournalEntryPage', 'updateJournalEntryPage', 'deleteJournalEntryPage']) Hooks.on(h, onPage);
 Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });
+// The campaign date moves on: only a new week changes anything here. Combat rounds move it by seconds, so the week is compared.
+let week = null;
+Hooks.on('updateWorldTime', () => { const now = campaignWeek(); if (now !== week) { week = now; refreshFixer(); } });
 Hooks.on('userConnected', () => { refreshFixer(); scheduleReconcile('user'); });
 Hooks.on('createUser', () => scheduleReconcile('new user'));
 // Who may trade as whom can change without a crew changing: an assigned character, or ownership lent or taken back.

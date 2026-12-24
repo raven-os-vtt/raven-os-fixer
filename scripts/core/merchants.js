@@ -1,0 +1,164 @@
+/**
+ * core/merchants.js (pure). Merchants, what is on their shelves this week, and who knows them.
+ *
+ * A merchant is one profile: a name, a trade, a size and a bargaining level. A contact is a separate thing: this Fixer
+ * CHARACTER knows that merchant. Only a contact can buy from the shelf or ask the merchant to ask around.
+ *
+ * The shelf is worked out, never stored: from the merchant, the campaign week and the catalogue. So nothing has to run
+ * when a week passes, and a date that jumps ahead or back has nothing to replay. Staples are the same every week; the
+ * other lines change with it. Every client works out the same shelf.
+ *
+ * What was sold is not stored either: it is counted from the orders (ordersHold), under the till when it matters. A
+ * refunded or cancelled order simply stops counting, so its goods are back.
+ */
+import { pick01, stableId } from './ids.js';
+import { categoryOf, reviewFlags } from './prices.js';
+import { resolveOverride } from './overrides.js';
+import { STATE } from './orders.js';
+import { askSaves } from './hours.js';
+
+export const WEEK_SECONDS = 7 * 24 * 60 * 60;
+export const weekOf = (worldTime) => Math.floor((Number(worldTime) || 0) / WEEK_SECONDS);
+
+export const TRADES = Object.freeze({
+  weapons: { label: 'Weapons and ammo', types: ['weapon', 'ammo'], upgrades: 'weapon' },
+  armor: { label: 'Armor and clothing', types: ['armor', 'clothing'], upgrades: 'clothing' },
+  gear: { label: 'Gear', types: ['gear'] },
+  chrome: { label: 'Cyberware and drugs', types: ['cyberware', 'drug'] },
+  net: { label: 'Cyberdecks and programs', types: ['cyberdeck', 'program'], upgrades: 'cyberdeck' },
+});
+/** Which trade sells this product? null: nobody's (vehicles, and upgrades that are really HQ rooms or vehicle parts). */
+export function tradeOf(product) {
+  if (product.unsupported) return null;
+  if (product.type === 'itemUpgrade') return Object.keys(TRADES).find((t) => TRADES[t].upgrades && TRADES[t].upgrades === product.upgradeFor) ?? null;
+  return Object.keys(TRADES).find((t) => TRADES[t].types.includes(product.type)) ?? null;
+}
+/** How much is on the shelf: lines in all, and how many of them are pieces above 100eb. Orrin's starting values, to be tuned. */
+export const SIZES = Object.freeze({
+  street: { label: 'Street vendor', lines: [4, 8], rare: [0, 1], staples: 2, rareCap: 500 },
+  retailer: { label: 'Small retailer', lines: [8, 16], rare: [1, 3], staples: 4, rareCap: 1000 },
+  specialist: { label: 'Specialist', lines: [16, 30], rare: [2, 5], staples: 8, rareCap: 1000 },
+});
+export const COMMON_CAP = 100;
+/** Who the Fixer is dealing with (COOL + Trading as one number, Operator Rank apart). Names and numbers: Kieran and Orrin. */
+export const MERCHANT_LEVELS = Object.freeze({
+  novice: { label: 'Inexperienced clerk', base: 6 }, clerk: { label: 'Store clerk', base: 8 }, vendor: { label: 'Street vendor', base: 10 }, merchant: { label: 'Experienced merchant', base: 12 },
+  dealer: { label: 'Back-alley dealer', base: 13 }, corporate: { label: 'Corporate salesperson', base: 14 }, specialist: { label: 'Specialist dealer', base: 16 },
+});
+/** The world starts with these: two in every trade. A GM can change any of them, but never has to. */
+export const STARTERS = Object.freeze([
+  ['rfxSwitchback', 'Switchback', 'weapons', 'street', 'dealer'], ['rfxBrassTacks', 'Brass Tacks', 'weapons', 'specialist', 'specialist'],
+  ['rfxThreadCount', 'Thread Count', 'armor', 'retailer', 'clerk'], ['rfxLastOffer', 'Last Offer', 'armor', 'street', 'merchant'],
+  ['rfxCornerStatic', 'Corner Static', 'gear', 'retailer', 'novice'], ['rfxHardReset', 'Hard Reset', 'gear', 'specialist', 'merchant'],
+  ['rfxSecondPulse', 'Second Pulse', 'chrome', 'specialist', 'corporate'], ['rfxSplice', 'Splice', 'chrome', 'street', 'vendor'],
+  ['rfxColdBoot', 'Cold Boot', 'net', 'specialist', 'specialist'], ['rfxLoosePacket', 'Loose Packet', 'net', 'street', 'vendor'],
+].map(([id, name, trade, size, level]) => Object.freeze({ id, name, trade, size, level, fixerRank: 0, retired: false })));
+
+/** A merchant as stored, made safe to use. null when it cannot be one. */
+export function readMerchant(m) {
+  const name = String(m?.name ?? '').trim().slice(0, 60);
+  if (!name || !/^[A-Za-z0-9]{1,32}$/.test(m.id ?? '') || !TRADES[m.trade]) return null;
+  const rank = Number.isSafeInteger(m.fixerRank) && m.fixerRank >= 1 && m.fixerRank <= 10 ? m.fixerRank : 0;
+  return { id: m.id, name, trade: m.trade, size: SIZES[m.size] ? m.size : 'retailer', level: MERCHANT_LEVELS[m.level] ? m.level : 'merchant', fixerRank: rank, retired: m.retired === true };
+}
+/** The number to beat. A merchant who is a Fixer adds their rank once. */
+export const bargains = (m) => MERCHANT_LEVELS[m.level].base + m.fixerRank;
+export const levelLabel = (m) => `${MERCHANT_LEVELS[m.level].label}${m.fixerRank ? `, Fixer rank ${m.fixerRank}` : ''}`;
+
+/* ---------------- the shelf ---------------- */
+
+const between = ([lo, hi], roll) => lo + Math.floor(roll * (hi - lo + 1));
+/** The `n` best of a list, by a draw that depends on each product alone: adding an item to the catalogue moves at most one line. */
+function draw(list, n, seed, weight = () => 1) {
+  return list.map((p) => ({ p, at: Math.log(pick01(...seed, p.uuid) || 1e-12) / weight(p) })).sort((a, b) => b.at - a.at || (a.p.uuid < b.p.uuid ? -1 : 1)).slice(0, Math.max(0, n)).map((x) => x.p);
+}
+/** Taken in turn from each kind of goods in the trade, so an arms dealer always has both guns and ammunition. */
+function drawMixed(list, n, seed, weight) {
+  const kinds = [...new Set(list.map((p) => p.type))].sort((a, b) => pick01(...seed, a) - pick01(...seed, b)), piles = kinds.map((k) => draw(list.filter((p) => p.type === k), n, seed, weight)), out = [];
+  for (let i = 0; out.length < n && piles.some((p) => p.length); i++) { const p = piles[i % piles.length].shift(); if (p) out.push(p); }
+  return out;
+}
+/** Everyday stock is the plain article from the system's own packs before anything exotic. */
+const plain = (p) => (p.isSystemPack ? 4 : 1) * (p.quality && p.quality !== 'standard' ? 0.25 : 1);
+/** What a merchant could ever put on a shelf: goods of the trade with a sound price, open to every player, with no GM rule against them. */
+export const stockable = (p, trade, overrides = []) => tradeOf(p) === trade && p.open !== false && !reviewFlags(p).length && resolveOverride(p, overrides).status === 'allowed';
+
+/** This week's lines: [{ uuid, name, img, type, price, qty, kind: 'staple' | 'weekly' | 'rare' }]. */
+export function shelfOf(merchant, week, catalogue, { overrides = [] } = {}) {
+  const size = SIZES[merchant.size], id = merchant.id, pool = catalogue.filter((p) => stockable(p, merchant.trade, overrides));
+  const common = pool.filter((p) => p.price <= COMMON_CAP), dear = pool.filter((p) => p.price > COMMON_CAP && p.price <= size.rareCap);
+  const staples = drawMixed(common, size.staples, [id, 'staple'], plain), known = new Set(staples.map((p) => p.uuid));
+  const rare = draw(dear, between(size.rare, pick01(id, week, 'rare count')), [id, week, 'rare'], (p) => (categoryOf(p.price) === 'expensive' ? 3 : 1));
+  const lines = between(size.lines, pick01(id, week, 'line count'));
+  const weekly = draw(common.filter((p) => !known.has(p.uuid)), lines - staples.length - rare.length, [id, week, 'weekly']);
+  // Quantities in sale units (ammunition in packs). Several of the everyday things, one of anything above 100eb.
+  const many = (p, ...seed) => (p.price <= 20 ? between([5, 10], pick01(id, 'qty', p.uuid, ...seed)) : between([2, 5], pick01(id, 'qty', p.uuid, ...seed)));
+  const line = (kind, qty) => (p) => ({ uuid: p.uuid, name: p.name, img: p.img, type: p.type, price: p.price, qty: qty(p), kind });
+  return [...staples.map(line('staple', (p) => many(p))), ...weekly.map(line('weekly', (p) => many(p, week))), ...rare.map(line('rare', () => 1))];
+}
+
+/* ---------------- where the goods for one order come from ---------------- */
+
+/** Orders that hold what they were sent for: sent off and not over, or finished. Refused, cancelled and refunded ones do not. */
+const HOLDING = new Set([STATE.READY, STATE.SETTLING, STATE.DELIVERED, STATE.REVIEW, STATE.RECONCILE, STATE.REFUNDING, STATE.RESOLVED]);
+export function ordersHold(o) {
+  if (!o.live || !o.source || o.source.kind === 'open') return false; // a preview takes nothing from anyone
+  if (o.state === STATE.APPROVAL) return o.held?.state === STATE.READY; // sent off, waiting for the GM
+  if (o.state === STATE.ATTENTION) return !!o.claim?.live;
+  return HOLDING.has(o.state);
+}
+const sameShelf = (a, b) => a.source.kind === 'shelf' && b.source.kind === 'shelf' && a.source.merchantId === b.source.merchantId && a.source.week === b.source.week && a.line.uuid === b.line.uuid;
+const sameFavour = (a, b) => a.source.kind === 'ask' && b.source.kind === 'ask' && a.source.merchantId === b.source.merchantId && a.source.week === b.source.week && a.fixerActorId === b.fixerActorId;
+/** Was `a` there first? What is already being settled comes before what is not; then the earlier click; then the id. */
+const first = (a, b) => { const c = (o) => (o.claim ? 0 : 1); return (c(a) - c(b) || (a.sourcedAt ?? 0) - (b.sourcedAt ?? 0) || (a.id < b.id ? -1 : 1)) < 0; };
+/** Units of this line already spoken for by orders that were there before this one. */
+export const takenBefore = (order, orders) => orders.filter((o) => o.id !== order.id && ordersHold(o) && sameShelf(o, order) && first(o, order)).reduce((n, o) => n + o.line.qty, 0);
+export const favourUsedBefore = (order, orders) => orders.some((o) => o.id !== order.id && ordersHold(o) && sameFavour(o, order) && first(o, order));
+/** For the window: what is left of a line right now, and whether this Fixer already asked this merchant this week. */
+export const leftOf = (line, merchantId, week, orders) => { const like = { source: { kind: 'shelf', merchantId, week }, line }; return Math.max(0, line.qty - orders.filter((o) => ordersHold(o) && sameShelf(o, like)).reduce((n, o) => n + o.line.qty, 0)); };
+export const askedThisWeek = (fixerActorId, merchantId, week, orders) => { const like = { source: { kind: 'ask', merchantId, week }, fixerActorId }; return orders.some((o) => ordersHold(o) && sameFavour(o, like)); };
+
+/**
+ * Why the goods cannot come from where the Fixer said. null: they can. Nothing has moved yet when this is asked, so the
+ * answer is always the same: the order goes back to him, to choose again.
+ * market: { merchant, known, shelf (that week's lines), orders }
+ */
+export function sourceProblem(order, product, market) {
+  const s = order.source; if (!s || s.kind === 'open') return null;
+  const m = market?.merchant;
+  if (!m) return 'That merchant is not in business any more.';
+  if (!market.known) return `${m.name} is not a contact of this Fixer.`;
+  if (tradeOf(product) !== m.trade) return `${m.name} doesn't deal in this.`;
+  if (s.kind === 'ask') {
+    if (!askSaves(categoryOf(product.price))) return `There is nothing for ${m.name} to ask around for: the search is short anyway.`;
+    return favourUsedBefore(order, market.orders) ? `${m.name} already asked around for this Fixer that week.` : null;
+  }
+  const line = market.shelf.find((l) => l.uuid === order.line.uuid), left = line ? line.qty - takenBefore(order, market.orders) : 0;
+  if (left >= order.line.qty) return null;
+  return left > 0 ? `${m.name} has only ${left} left. Someone else was faster.` : line ? `${m.name} is sold out. Someone else was faster.` : `${m.name} doesn't have this any more.`;
+}
+
+/* ---------------- contacts ---------------- */
+
+/** One id per Fixer character and merchant. It names the record, and it is the key its work hours are charged under. */
+export const contactId = (actorId, merchantId) => stableId('contact', actorId, merchantId);
+/** The Fixer's own record of going looking: revision 1 for real, 0 as a preview, so trying it out never stands in the way of the real thing. */
+export const contactRev = (live) => (live ? 1 : 0);
+/**
+ * Everything on record about contacts: contact (the Fixer went looking) · met (the executor charged the hours and it is
+ * done) · grant (a GM: they know each other, no hours). Returns [{ id, actorId, merchantId, granted, met: {live, preview}, wants: [...] }].
+ */
+export function contactsFrom(events) {
+  const by = new Map();
+  const at = (e) => { const id = contactId(e.fixerActorId, e.merchantId); if (e.orderId !== id) return null; if (!by.has(id)) by.set(id, { id, actorId: e.fixerActorId, merchantId: e.merchantId, granted: false, met: { live: false, preview: false }, wants: [] }); return by.get(id); };
+  for (const e of events) {
+    if (!['contact', 'met', 'grant'].includes(e.type) || e.edited || !e.fixerActorId || !e.merchantId || (e.type === 'contact' ? e.role !== 'fixer' : e.role !== 'executor')) continue;
+    const c = at(e); if (!c) continue;
+    if (e.type === 'grant') c.granted = true; else if (e.type === 'met') c.met[e.live ? 'live' : 'preview'] = true; else c.wants.push({ live: e.live === true, userId: e.author, time: e.time });
+  }
+  return [...by.values()];
+}
+/** Is it a contact for this order? A preview may use a contact that was made for real, never the other way round. */
+export const knows = (c, live) => !!c && (c.granted || c.met.live || (!live && c.met.preview));
+/** Went looking, and the hours are still to be spent. A grant in the meantime saves them. */
+export const pendingOf = (contacts) => contacts.flatMap((c) => c.wants.filter((w) => !knows(c, w.live)).map((w) => ({ ...w, id: c.id, actorId: c.actorId, merchantId: c.merchantId }))).sort((a, b) => a.time - b.time);

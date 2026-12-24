@@ -128,3 +128,24 @@
 .rfx .rfx-deal { margin: 4px 0 0 24px; }
 .rfx .rfx-deal label { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-size: 12px; color: var(--text, #f5e9ea); cursor: pointer; }
 .rfx .rfx-deal input { width: 16px; height: 16px; margin: 0; padding: 0; flex: none; }
+
+/* ---- merchants and contacts (0.7.0) ---- */
+.rfx .rfx-from b { display: block; margin-top: 6px; font-size: 11px; font-weight: 600; color: var(--muted, #c98d96); }
+.rfx .rfx-from i { font-style: normal; color: var(--cyan, #5ef6ff); }
+.rfx .rfx-trades { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.rfx .rfx-trades button, .rfx .rfx-knows button { width: auto; line-height: 1; }
+.rfx .rfx-trades button:disabled { opacity: .35; }
+.rfx .rfx-merchant small { margin-left: 0; }
+.rfx .rfx-merchant.retired .nm { color: var(--muted, #c98d96); }
+.rfx .rfx-knows { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; }
+.rfx .rfx-merchant .rfx-acts { margin-left: 0; }
+.rfx .rfx-shelf { margin: 4px 0 0; }
+.rfx .rfx-shelf summary { cursor: pointer; font-size: 12px; color: var(--cyan, #5ef6ff); }
+.rfx .rfx-stock { display: grid; grid-template-columns: minmax(0, 1fr) auto 130px 72px; align-items: baseline; gap: 10px; padding: 2px 0; border-bottom: 1px solid #1f1114; font-size: 12px; color: var(--soft, #e8c9cd); }
+.rfx .rfx-stock a { overflow-wrap: anywhere; }
+.rfx .rfx-stock i { font-style: normal; font-size: 11px; color: var(--muted, #c98d96); } .rfx .rfx-stock i.rare { color: var(--text, #f5e9ea); font-weight: 600; }
+.rfx .rfx-stock span { text-align: right; } .rfx .rfx-stock b { text-align: right; color: var(--amber, #ffa940); }
+.rfx .rfx-stock.sold { opacity: .5; }
+/* One tab more than before: on a narrow window the bar wraps instead of hiding the last ones. */
+.ros.rfx .ros-top { flex-wrap: wrap !important; height: auto !important; row-gap: 0; }
+.ros.rfx .ros-tabs { flex-wrap: wrap !important; overflow: visible !important; }

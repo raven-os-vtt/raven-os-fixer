@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0 (2026-12-23) — not yet run in Foundry
+(0.6.0 was the parked identity build.)
+
+**Merchants and contacts.** A Fixer can get to know merchants, and a contact makes sourcing faster. Nothing has to be set up or looked after, and ordinary searches work exactly as before without any of it.
+- **Ten merchants** come with the module, two in each of five trades. The GM can add, change and retire them in the new Merchants tab, but never has to.
+- **Making a contact** takes 12 work hours, once (2 to find someone, 10 to win them over), in the new Contacts tab. The GM can grant one for nothing. A contact belongs to the Fixer character.
+- **The shelf.** A contact sells what he has without a search: a 500eb rifle takes 1 hour instead of 5. Shelves have staples that are always there and lines that change with the campaign week. Most of it costs up to 100eb; there are a few single pieces above that. What is sold is gone until the next week, for every Fixer. Nothing is stored or scheduled: the shelf follows from the merchant and the week, and what is sold is counted from the orders.
+- **Asking around.** When a contact doesn't have it, he can halve the search for up to five of them (3 hours for that rifle). Once a week for each Fixer and merchant.
+- **The last one.** If someone else's order was there first, the job goes back to the Fixer with the reason, to choose again. Nothing is spent.
+- **Haggle** is against the merchant he buys from. He can still buy elsewhere afterwards: the deal stays behind and there is no second try.
+- The customer never sees where the goods came from.
+
+**Bigger orders take longer.** The search counts once per started group of five: 1 to 5 rifles are 4 hours of searching, 6 to 10 are 8. Contact and delivery count once. This also applies to NPC offers that are already out. The Shop now says "up to" so many hours.
+
 ## 0.5.8 (2026-12-23) — not yet run in Foundry
 - **Five or more: money off, or one extra.** A won Haggle with the supplier for 5 or more of the same thing (Operator 3+) lets the Fixer choose: 10% (20%) off, or pay the list price and keep one more unit himself. The client always gets everything they asked for, at the same terms. It replaces "six for the price of five".
 - The extra unit (a pack of ten for ammunition) goes into the Fixer's own inventory as the last step, once, with its own mark. Before that step the order can still be refunded; after it, a refund is refused, like for any delivered item.

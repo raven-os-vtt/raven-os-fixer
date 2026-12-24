@@ -9,13 +9,16 @@ import { resolveOverride, filterOffers } from './overrides.js';
 import { fixerSourcingHours, retailHours, spendHours } from './hours.js';
 import { identityWait } from './identity.js';
 import { handoffsOf, npcTotal, bonusFor } from './orders.js';
-import { buyAfter, dealOf } from './haggle.js';
+import { buyAfter, dealOf, dealHolds } from './haggle.js';
+import { sourceProblem } from './merchants.js';
 
 /**
  * facts: { product | null, customer: {exists, identity (core/identity.js), wealth, inCombat, time}, fixer?: {exists, identity, wealth, rank, sameGroup, time},
  *          overrides, reach, tiers, activities, options, live }
  * time: { kind: 'ok', days (available, reserved ones already taken off), reserved, bank } | { kind: 'off' } (GM switched the downtime requirement off)
  *     | { kind: 'no-crewtools' } | { kind: 'no-account' }
+ * market: { merchant, known, shelf, orders } for an order whose goods come from a contact (core/merchants.js), else absent.
+ * A result with `giveBack` means the chosen source cannot supply it: nothing moves and the Fixer chooses again.
  * A result with `wait` means "not yet": the order stays Ready and nothing moves.
  */
 export function buildPlan(order, facts) {
@@ -55,6 +58,7 @@ export function buildPlan(order, facts) {
   const finalCharge = viaFixer ? charge : listTotal;  // retail never charges more than list, nor more than approved
   if (problems.length) return { ok: false, problems };
 
+  if (viaFixer) { const why = sourceProblem(order, product, facts.market); if (why) return giveBack(why); }
   // Money that is not there yet is a wait, not a failure: the order is kept and settles when the funds are.
   // The shortfall is for the affected player only (`private`); everyone else just sees the kind of wait.
   const short = fundsShort(order, { customer: customer.wealth, fixer: fixer?.wealth }, { charge: finalCharge, supplierCost });
@@ -67,7 +71,7 @@ export function buildPlan(order, facts) {
 
   const category = categoryOf(product.price, facts.tiers);
   // One transaction, one charge of time: the Fixer's sourcing, or the buyer's own retail order (not per item).
-  const hours = viaFixer ? fixerSourcingHours(category, {}, facts.activities) : retailHours('onlineRetail', facts.activities);
+  const hours = viaFixer ? fixerSourcingHours(category, { qty: order.line.qty, source: order.source?.kind }, facts.activities) : retailHours('onlineRetail', facts.activities);
   const t = timeFor(viaFixer ? order.fixerActorId : order.customerActorId, viaFixer ? 'fixer' : 'buyer', viaFixer ? fixer : customer, hours, facts.live);
   if (!t.time) return t;
   const time = t.time;
@@ -86,9 +90,10 @@ export function buildPlan(order, facts) {
 }
 
 /** What the supplier gets for this order's goods at this unit price. */
-export const supplierPays = (order, unitPrice) => (order.haggle?.buy?.won && dealOf(order) === 'off' ? buyAfter(unitPrice, order.line.qty, order.haggle.buy.rank) : lineTotal(unitPrice, order.line.qty));
+export const supplierPays = (order, unitPrice) => (dealHolds(order) && dealOf(order) === 'off' ? buyAfter(unitPrice, order.line.qty, order.haggle.buy.rank) : lineTotal(unitPrice, order.line.qty));
 /** The extra unit of a Haggle deal: one sale unit of the same thing, into the Fixer's own inventory. {} when there is none. */
 const extraUnit = (order, product, unit) => (order.fixerActorId && dealOf(order) === 'extra' ? { extra: { uuid: product.uuid, name: product.name, amount: unit.size, to: order.fixerActorId } } : {});
+const giveBack = (why) => ({ ok: false, giveBack: true, problems: [why] });
 const fighting = (who) => ({ ok: false, wait: 'combat', problems: [`${who} is in combat. Nothing moves until it ends.`] });
 
 /**
@@ -107,13 +112,14 @@ function npcPlan(order, facts) {
   if (!handoffsOf(npc).includes(order.handoff)) return no('The offer does not allow that handoff.');
   const charge = npcTotal(order, order.handoff, order.met), delivered = order.handoff === 'delivery', bonus = bonusFor(npc, order.handoff, order.met);
   if (!Number.isSafeInteger(charge) || order.charge !== charge) return no('The payment is not what the offer says.');
+  const why = sourceProblem(order, quoted, facts.market); if (why) return giveBack(why);
   const unit = purchaseUnit(product), supplierCost = supplierPays(order, quoted.price);
   const short = fundsShort({ fixerActorId: order.fixerActorId, customerActorId: null }, { customer: Infinity, fixer: fixer.wealth }, { charge, supplierCost });
   if (short) return short;
   const more = extraUnit(order, product, unit);
   if (more.extra && fixer.inCombat) return fighting('The Fixer');
   const category = categoryOf(quoted.price, facts.tiers);
-  const t = timeFor(order.fixerActorId, 'fixer', fixer, fixerSourcingHours(category, { delivery: delivered }, facts.activities), facts.live);
+  const t = timeFor(order.fixerActorId, 'fixer', fixer, fixerSourcingHours(category, { delivery: delivered, qty: order.line.qty, source: order.source?.kind }, facts.activities), facts.live);
   if (!t.time) return t;
   return {
     ok: true, problems: [], charge, supplierCost, category, unit, npc: { name: npc.name, handoff: order.handoff, bonus, condition: !!npc.condition },

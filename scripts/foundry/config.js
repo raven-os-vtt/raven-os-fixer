@@ -1,5 +1,6 @@
 /** RAVEN//OS — Fixer · settings and constants. */
 import { BARGAINERS, bargainer } from '../core/haggle.js';
+import { bargains, levelLabel } from '../core/merchants.js';
 export const MOD = 'raven-os-fixer';
 /**
  * Live settlement really changes wallets, inventories and downtime. It is off unless a GM switches it on, and for
@@ -15,17 +16,18 @@ export function registerSettings(onChange) {
   hidden('groups', []);       // [{ id, name, userIds, actorIds?, fixerActorIds? }] — only used when set; else shared/HQ crews
   hidden('overrides', []);    // [{ scope, key, status, routes? }]
   hidden('catalogPacks', {});
+  hidden('merchants', {});    // { v, list } once a GM changed something; empty: the ten merchants the module comes with (core/merchants.js)
   hidden('liveActors', []);   // actor ids allowed to settle for real while TEST_LIST_REQUIRED
   game.settings.register(MOD, 'liveMode', { name: 'Live settlement (test characters only)', hint: 'Off: every settlement is a preview and nothing moves. On: orders for characters on the test list really move eurobucks, items and downtime. Everyone else still gets previews.', scope: 'world', config: true, type: Boolean, default: false, onChange });
   game.settings.register(MOD, 'downtimeMode', { name: 'Downtime for purchases', hint: 'Required: a live purchase spends working hours from Crew Tools downtime and waits when there is not enough. Off: purchases cost no time.', scope: 'world', config: true, type: String, choices: { required: 'Required', off: 'Off' }, default: 'required', onChange }); // { packId: true | false } — GM overrides of the default pack choice
   game.settings.register(MOD, 'useCrews', { name: 'Use RAVEN//OS crews as commerce groups', hint: 'When no commerce groups are set here, each crew (from the HQ Extension) is a group: players only see Fixers and orders inside their own crew.', scope: 'world', config: true, type: Boolean, default: true, onChange });
   game.settings.register(MOD, 'requireSources', { name: 'Items without a book reference need review', hint: 'Off: third-party gear with a price but no source can be bought. On: it waits for a GM override.', scope: 'world', config: true, type: Boolean, default: false, onChange });
-  game.settings.register(MOD, 'supplierHaggle', { name: 'How hard suppliers bargain', hint: 'What a Fixer rolls against when he Haggles over the price of the goods he sources (COOL + Trading as one number).', scope: 'world', config: true, type: String, choices: Object.fromEntries(Object.entries(BARGAINERS).map(([k, b]) => [k, `${b.label} (${b.base})`])), default: 'professional', onChange });
+  game.settings.register(MOD, 'supplierHaggle', { name: 'How hard suppliers bargain', hint: 'What a Fixer rolls against when he Haggles over goods from an ordinary search (COOL + Trading as one number). Merchants he knows have a level of their own.', scope: 'world', config: true, type: String, choices: Object.fromEntries(Object.entries(BARGAINERS).map(([k, b]) => [k, `${b.label} (${b.base})`])), default: 'professional', onChange });
   game.settings.register(MOD, 'showSheetButton', { name: 'Show "Fixer" in the character sheet menu', scope: 'world', config: true, type: Boolean, default: true });
 }
 export const setting = (key) => game.settings.get(MOD, key);
-/** Who a Fixer haggles with when he buys: an abstract supplier, until merchants bring their own number. */
-export const supplier = () => { const b = bargainer(setting('supplierHaggle'), 'professional'); return { label: 'Supplier', base: b.base }; };
+/** Who a Fixer haggles with when he buys: the merchant he buys from, or for an ordinary search a supplier nobody knows by name. */
+export const supplier = (merchant = null) => { if (merchant) return { label: merchant.name, base: bargains(merchant), merchantId: merchant.id, who: levelLabel(merchant) }; const b = bargainer(setting('supplierHaggle'), 'professional'); return { label: 'Supplier', base: b.base }; };
 /** May these characters settle for real right now? */
 export function liveAllowed(actorIds) {
   if (!setting('liveMode')) return false;

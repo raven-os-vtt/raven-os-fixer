@@ -391,10 +391,10 @@ test('ACCEPTANCE reserved and allocated Crew Tools days are not counted', () => 
   assert.equal(crewToolsDays({ events: [ev7('award', 7), ev7('hustle', 5), ev7('rejected', 0), ev7('award', 9, 'B')] }, 'A').available, 2);
   assert.equal(crewToolsDays({ events: [], activities: [day()] }, 'A').available, 0);
 });
-test('today, the time a job takes does not depend on the quantity (documented behaviour; bulk rules are still open)', () => {
+test('one search per started group of five: 1 to 5 rifles 5h, 6 to 10 9h, 13 13h (Kieran, 2026-12-23)', () => {
   const plan = (qty) => buildPlan(foldOrder([request({ total: 500 * qty, line: { uuid: rifle.uuid, name: rifle.name, unitPrice: 500, qty } }), ev('fulfil', 'fixer', 'kieran', { total: 500 * qty, rev: 0 })]),
     { product: rifle, customer: { exists: true, identity: { ok: true }, wealth: 99999 }, fixer: { exists: true, identity: { ok: true }, sameGroup: true, wealth: 99999, rank: 6, time: { kind: 'ok', days: 7, bank: 0 } }, live: true, overrides: [] });
-  assert.deepEqual([1, 2, 50].map((q) => plan(q).time.hours), [5, 5, 5]);
+  assert.deepEqual([1, 5, 6, 10, 13].map((q) => plan(q).time.hours), [5, 5, 9, 9, 13]);
 });
 const refundAsked = () => [...live(), stepEv('time'), stepEv('wallet'), ev('review', 'executor', 'gm', { rev: 0 }), ev('decide', 'executor', 'gm', { rev: 0, choice: 'refund' })];
 test('ACCEPTANCE withdrawing a refund request: back to Paused, only before it begins; the gate decides', () => {

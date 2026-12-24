@@ -11,14 +11,41 @@ export const DAY_HOURS = 8;
 export const DEFAULT_ACTIVITIES = Object.freeze({
   onlineRetail: 0.5, buyStocked: 0.5, localTrip: 1, specialistTrip: 2, collectOrder: 1,
   source: Object.freeze({ free: 0.5, dirtCheap: 0.5, cheap: 0.5, everyday: 0.5, costly: 1, premium: 2, expensive: 4, veryExpensive: 6, luxury: 8, superLuxury: 16 }),
-  contactSupplier: 0.5, arrangeDelivery: 0.5, haggle: 0.5, locateSupplier: 2, establishSupplier: 4, fulfilFromStock: 0.5,
+  contactSupplier: 0.5, arrangeDelivery: 0.5, haggle: 0.5, locateSupplier: 2, establishSupplier: 10, fulfilFromStock: 0.5,
 });
 
-/** One abstract Fixer sourcing order: base sourcing + supplier contact + delivery (+ Haggle). A buyer who collects saves the delivery. */
-export function fixerSourcingHours(category, { haggle = false, delivery = true } = {}, table = DEFAULT_ACTIVITIES) {
-  const base = table.source[category];
-  if (base === undefined) throw new Error(`No sourcing time for category "${category}".`);
-  return base + table.contactSupplier + (delivery ? table.arrangeDelivery : 0) + (haggle ? table.haggle : 0);
+/** One search finds up to this many units (Kieran, 2026-12-23). It measures the work: it is not a limit on stock or on an order. */
+export const SEARCH_GROUP = 5;
+/**
+ * Hours of searching for a list of goods from one source: [{ category, qty }], qty in sale units. The longest searches come
+ * first, in groups of five, and each group costs its longest one. Orders have one line today; the rule is ready for more.
+ * `ask`: a contact asks around, which halves the longest group and no other.
+ */
+export function searchHours(lines, { ask = false } = {}, table = DEFAULT_ACTIVITIES) {
+  const units = lines.map(({ category, qty = 1 }) => {
+    if (table.source[category] === undefined) throw new Error(`No sourcing time for category "${category}".`);
+    if (!Number.isSafeInteger(qty) || qty < 1) throw new Error('Quantity must be a whole number, 1 or more.');
+    return { base: table.source[category], qty };
+  }).sort((a, b) => b.base - a.base);
+  let hours = 0, room = 0, first = null; // room: places left in the group that is already paid for
+  for (const { base, qty } of units) {
+    first ??= base;
+    const more = Math.ceil(Math.max(0, qty - room) / SEARCH_GROUP);
+    room += more * SEARCH_GROUP - qty; hours += more * base;
+  }
+  return ask && first !== null ? hours - first / 2 : hours;
+}
+/** Asking around is worth a favour from the costly category up; below that the search is half an hour anyway. */
+export const askSaves = (category, table = DEFAULT_ACTIVITIES) => table.source[category] >= 1;
+/** Making a contact: find them, then win them over. */
+export const contactHours = (table = DEFAULT_ACTIVITIES) => table.locateSupplier + table.establishSupplier;
+/**
+ * One Fixer sourcing order: the search + supplier contact + delivery (+ Haggle). A buyer who collects saves the delivery.
+ * source: 'open' (an ordinary search), 'ask' (a contact asks around) or 'shelf' (a contact has it: nothing to search for).
+ */
+export function fixerSourcingHours(category, { haggle = false, delivery = true, qty = 1, source = 'open' } = {}, table = DEFAULT_ACTIVITIES) {
+  const search = searchHours([{ category, qty }], { ask: source === 'ask' }, table);
+  return (source === 'shelf' ? 0 : search) + table.contactSupplier + (delivery ? table.arrangeDelivery : 0) + (haggle ? table.haggle : 0);
 }
 /** Ordinary shopping methods are alternatives: charge the one used, once. */
 export const retailHours = (method = 'onlineRetail', table = DEFAULT_ACTIVITIES) => table[method];

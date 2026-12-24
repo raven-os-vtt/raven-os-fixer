@@ -31,12 +31,17 @@ export const buyDeal = (rank) => `${percent(rank)}% off`;
  * The Fixer chooses; the client still gets everything they asked for, and the extra one is the Fixer's (Kieran, 2026-12-23).
  */
 export const extraAllowed = (qty, rank) => rank >= 3 && qty >= 5;
+/**
+ * Does the deal he won still count? Only when the goods come from the one he haggled with. He may walk away and buy
+ * elsewhere at the list price: the deal stays behind, and there is no second attempt (Kieran, 2026-12-23).
+ */
+export const dealHolds = (order) => !!order.haggle?.buy?.won && (order.haggle.buy.merchantId ?? null) === (order.source?.merchantId ?? null);
 /** The deal an order really carries: 'extra' only when it was chosen, won and allowed. Never both. */
-export const dealOf = (order) => (order.deal === 'extra' && order.haggle?.buy?.won && extraAllowed(order.line.qty, order.haggle.buy.rank) ? 'extra' : 'off');
+export const dealOf = (order) => (order.deal === 'extra' && dealHolds(order) && extraAllowed(order.line.qty, order.haggle.buy.rank) ? 'extra' : 'off');
 /** A recorded attempt, read back: who won is worked out from the two totals, never taken from the record. */
 export function readAttempt(e) {
   const ok = SIDES.includes(e?.side) && [e.mine, e.theirs, e.rank].every(Number.isSafeInteger) && e.rank >= 1 && e.rank <= 10;
-  return ok ? { side: e.side, mine: e.mine, theirs: e.theirs, rank: e.rank, opponent: String(e.opponent ?? ''), won: e.mine > e.theirs } : null;
+  return ok ? { side: e.side, mine: e.mine, theirs: e.theirs, rank: e.rank, opponent: String(e.opponent ?? ''), merchantId: e.side === 'buy' && e.merchantId ? String(e.merchantId) : null, won: e.mine > e.theirs } : null;
 }
 /** The key under which an attempt's work hours are charged: its own charge, apart from the order's. */
 export const haggleKey = (orderId, side) => `${orderId}-h${side}`;

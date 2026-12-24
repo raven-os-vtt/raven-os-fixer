@@ -186,7 +186,7 @@ export class Client {
     const game = {
       get user() { return user(self.userId); }, get users() { return coll(() => Object.keys(w().users), user); },
       get actors() { return coll(() => Object.keys(w().actors), actor); }, get journal() { return coll(() => Object.keys(w().journals), journal); }, get folders() { return coll(() => Object.keys(w().folders), (id) => w().folders[id]); },
-      get combats() { return w().combats; }, system: { id: 'cyberpunk-red-core' }, packs: Object.assign(new DocMap([['sim.gear', pack]])),
+      get combats() { return w().combats; }, time: { get worldTime() { return w().time ?? 0; } }, system: { id: 'cyberpunk-red-core' }, packs: Object.assign(new DocMap([['sim.gear', pack]])),
       // The shared registry as Interface Core 0.9.2 answers; `registry: null` is an older Interface Core without one.
       get modules() { return new Map([['pneuma-crewtools', { active: true, api: crewApi }], ['raven-os-interface-core', { active: true, api: w().registry ? { crews: { list: () => clone(w().registry) } } : {} }]]); },
       settings: { get: (_m, k) => clone(w().settings[k]), set: (_m, k, v) => self.send({ op: 'setting', key: k, value: v }), register: () => {} },
@@ -207,7 +207,7 @@ export class Client {
     writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
     for (const sub of ['core', 'foundry', 'ui']) { mkdirSync(join(dir, sub)); for (const f of readdirSync(join(ROOT, 'scripts', sub))) writeFileSync(join(dir, sub, f), `const { ${GLOBALS.join(', ')} } = globalThis['${key}'];\n${readFileSync(join(ROOT, 'scripts', sub, f), 'utf8')}`); }
     const imp = (f) => import(pathToFileURL(join(dir, f)).href);
-    this.game = game; this.executor = await imp('foundry/executor.js'); this.store = await imp('foundry/store.js'); this.downtime = await imp('foundry/downtime.js'); this.orders = await imp('core/orders.js'); this.ui = await imp('ui/app.js');
+    this.game = game; this.executor = await imp('foundry/executor.js'); this.store = await imp('foundry/store.js'); this.downtime = await imp('foundry/downtime.js'); this.merchants = await imp('foundry/merchants.js'); this.orders = await imp('core/orders.js'); this.ui = await imp('ui/app.js');
     rmSync(dir, { recursive: true, force: true });
     return this;
   }

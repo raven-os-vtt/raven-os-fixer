@@ -18,6 +18,11 @@
  * runs the same sequence; steps already marked are skipped, never repeated. If something no longer adds up,
  * the order is isolated for the GM with a list of what did and did not happen.
  *
+ * Before the claim the source of the goods is checked too (0.7.0): a last unit someone else got first, a favour already used.
+ * Then nothing is claimed and the order goes back to the Fixer ("returned"). Because this is asked under the till, and sold
+ * units are counted from the orders themselves, two orders can never both get the same unit.
+ * Work that belongs to no order is charged here as well: the hours for making a contact (chargeContacts).
+ *
  * An NPC's order (0.5.5) runs the same sequence with one wallet, the Fixer's, and no item step: the NPC has no sheet.
  *
  * Everything that can run out is checked again at the last moment, while holding the till (store.js): funds,
@@ -33,13 +38,15 @@ import { STATE, RECOVERY, termsOf, canWithdraw } from '../core/orders.js';
 import { assess, refundPlan, signature, withdrawal, compensated, STEP_NAME } from '../core/recovery.js';
 import { buildPlan, publicPlan, fundsShort } from '../core/settlement.js';
 import { resolveOverride } from '../core/overrides.js';
-import { DAY_HOURS, DEFAULT_ACTIVITIES, spendHours } from '../core/hours.js';
+import { DAY_HOURS, DEFAULT_ACTIVITIES, spendHours, contactHours } from '../core/hours.js';
+import { pendingOf, contactRev } from '../core/merchants.js';
 import { SIDES, haggleKey } from '../core/haggle.js';
 import { eligibleFixers } from '../core/groups.js';
 import { append, setWait, allOrders, allEvents, provision, acquireTill, releaseTill, holdTill, learnClock, serverNow } from './store.js';
 import { resolveProduct, packOf, priceTiers } from './catalogue.js';
 import { groups, fixerCandidates, operatorRank, identity } from './crew.js';
 import { identityWait } from '../core/identity.js';
+import { contacts, marketFor, merchantById } from './merchants.js';
 import { downtimeStatus, hoursOf, findSpend, spendDays } from './downtime.js';
 
 /** Test hooks (GM console only): stop dead after a step, as if the client had died; shorten the takeover delay. */
@@ -69,7 +76,7 @@ async function facts(order) {
     fixer = { exists: fActor?.type === 'character', identity: identity(order.fixerUserId, order.fixerActorId), sameGroup: ok,
       wealth: Number(fActor?.system?.wealth?.value) || 0, rank: operatorRank(fActor), inCombat: inCombat(order.fixerActorId), time: fActor ? downtimeStatus(fActor) : null };
   }
-  return { product, customer, fixer, live, overrides: setting('overrides'), tiers: await priceTiers(), options: { requireSources: setting('requireSources') } };
+  return { product, customer, fixer, live, market: await marketFor(order), overrides: setting('overrides'), tiers: await priceTiers(), options: { requireSources: setting('requireSources') } };
 }
 
 /* ---------------- live steps (each is safe to run again) ---------------- */
@@ -118,6 +125,28 @@ async function chargeHaggles(order) {
     ok = !haggleDue(order).length;
   });
   return ok;
+}
+
+/* ---- contacts: the Fixer went looking for a merchant. Not part of any order ---- */
+
+/** Contacts this client could finish now: the Fixer still plays the character, the merchant exists, the hours can be spent. */
+const contactsDue = () => pendingOf(contacts()).filter((p) => merchantById(p.merchantId) && identity(p.userId, p.actorId).ok && (!p.live || liveAllowed([p.actorId])));
+const canSpend = (actor, hours) => { const t = downtimeStatus(actor); return t.kind === 'off' || (t.kind === 'ok' && spendHours({ days: t.days, bank: t.bank }, hours).ok); };
+/** Charge the hours once and write down that they know each other. Too few hours: it simply waits, and the Fixer can call it off. */
+async function chargeContacts() {
+  for (const p of contactsDue()) {
+    const actor = game.actors.get(p.actorId), hours = contactHours(), name = merchantById(p.merchantId).name;
+    const done = () => append('met', p.id, { fixerActorId: p.actorId, merchantId: p.merchantId, live: p.live, hours: p.live && downtimeStatus(actor).kind !== 'off' ? hours : 0 }, contactRev(p.live), `${actor.name} got to know ${name}.`);
+    if (!p.live) { await done(); continue; } // a preview spends nothing
+    if (hoursOf(actor).tx[p.id] === undefined && !canSpend(actor, hours)) continue;
+    await withTill({ id: p.id }, async () => {
+      if (!pendingOf(contacts()).some((x) => x.id === p.id && x.live)) return; // called off, granted or finished while we waited for the till
+      const paid = hoursOf(actor).tx[p.id] !== undefined;
+      if ((!paid && !canSpend(actor, hours)) || !(await holdTill())) return;
+      if (!paid && downtimeStatus(actor).kind !== 'off') { try { await chargeHours(actor, p.id, hours, `Contact: ${name}`); } catch (e) { warn(`contact ${p.id}`, e); return; } }
+      await done();
+    });
+  }
 }
 
 function walletUpdate(actor, w, orderId) {
@@ -259,6 +288,7 @@ async function runLive(order, plan, attempt, myResume) {
 async function previewFinish(order) {
   let plan;
   try { plan = buildPlan(order, { ...(await facts(order)), live: false }); } catch (e) { plan = { ok: false, problems: [`Could not check this order: ${e.message}`] }; }
+  if (plan.giveBack) { await append('released', order.id, { attempt: order.attempt, kind: null, reason: plan.problems.join(' ') }, order.attempt, `Released: ${plan.problems.join(' ')}`); return; } // the next pass returns it to the Fixer
   if (plan.wait) { // something ran out between the look and the claim: back to Ready, where it waits like any other order
     await append('released', order.id, { attempt: order.attempt, kind: plan.wait, reason: plan.problems.join(' '), private: plan.private ?? null }, order.attempt, `Released: ${plan.problems.join(' ')}`);
     return;
@@ -282,6 +312,7 @@ async function step(order) {
     // One look without the till: most waiting orders stop here and cost nothing.
     const look = await check(order);
     if (!look) return;
+    if (look.plan.giveBack && !look.f.live) { await giveBack(order, look.plan); return; }
     const attempt = order.attempt;
     // After Crew Tools refused a spend, try again later, not on every change: 5 minutes per earlier attempt.
     if (attempt > 0 && order.releasedKind === 'downtime' && now() - order.updated < Math.min(attempt, 12) * 300000 && !testing.noBackoff) return;
@@ -299,6 +330,7 @@ async function step(order) {
       const sure = await check(cur);
       if (!sure || !sure.f.live) return;
       const { plan } = sure;
+      if (plan.giveBack) { await giveBack(cur, plan); return; }
       const won = await append('settling', order.id, { live: true, simulated: false, plan: plan.ok ? plan : null, terms: termsOf(cur) }, attempt, `Settling ${order.line.name} ×${order.line.qty} (live)`);
       if (!won) return;
       await setWait(order.id, null);
@@ -327,6 +359,10 @@ async function step(order) {
       if (won && stillSettling(order.id)) await runLive(fresh, fresh.claim.plan, fresh.attempt, n); // a GM may have closed it a moment earlier
     });
   }
+}
+/** The chosen source cannot supply this order: back to the Fixer, to choose again. Nothing was claimed, spent or paid. */
+async function giveBack(order, plan) {
+  if (await append('returned', order.id, { reason: plan.problems.join(' ') }, order.returns, `Back to the Fixer: ${plan.problems.join(' ')}`)) await setWait(order.id, null);
 }
 /** Read the facts and build the plan. Returns { f, plan } when the order can be claimed now; otherwise records why it waits and returns null. */
 async function check(order) {
@@ -362,6 +398,7 @@ export function reconcile(reason = '') {
       const made = await provision();
       if (made.created) log(`set up ${made.created} record(s)`);
       if (!(await learnClock())) warn('the server clock is not known yet; interrupted settlements are left alone for now');
+      try { await chargeContacts(); } catch (e) { warn('contacts', e); }
       // Oldest first: orders after the same wallet or the same hours settle in the order they were made.
       for (const order of allOrders().sort((a, b) => a.created - b.created)) { try { await step(order); } catch (e) { warn(`order ${order.id}`, e); } }
     } catch (e) { warn('reconcile', reason, e); }
@@ -391,7 +428,7 @@ export function scheduleReconcile(reason, delay = 250) {
   clearTimeout(timer); timer = setTimeout(() => reconcile(reason), delay);
 }
 /** Anything still open that a later pass could move along? (Avoids work when the world is idle.) */
-export const hasOpenWork = () => allOrders().some((o) => o.state === STATE.READY || o.state === STATE.SETTLING || o.state === STATE.REFUNDING || haggleDue(o).length > 0);
+export const hasOpenWork = () => allOrders().some((o) => o.state === STATE.READY || o.state === STATE.SETTLING || o.state === STATE.REFUNDING || haggleDue(o).length > 0) || contactsDue().length > 0;
 
 /* ---------------- recovery: what really happened, and the GM's three ways out ---------------- */
 

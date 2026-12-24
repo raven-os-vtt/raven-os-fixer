@@ -5,6 +5,12 @@ function fnv1a(str, seed) {
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h >>> 0;
 }
+/** A number from 0 up to (not including) 1 that depends only on what goes in: the same on every client, today and next year. */
+export function pick01(...parts) {
+  let h = fnv1a(parts.join('\u001f'), 0x811c9dc5);
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; // neighbours in, strangers out
+  return (h >>> 0) / 4294967296;
+}
 /** Same input, same id; Foundry refuses a second document with an id that already exists in the collection. */
 export function stableId(...parts) {
   const text = parts.join('\u001f');
