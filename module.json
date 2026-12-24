@@ -2,7 +2,7 @@
   "id": "raven-os-fixer",
   "title": "RAVEN//OS — Fixer",
   "description": "Procurement for Cyberpunk RED crews: players request gear, a crew Fixer fulfils it, and a GM client settles it with no GM clicks. Works in a world with no shops, markets or stashes. Settlement is a preview unless a GM switches live settlement on; for now live settlement applies only to characters on a GM test list.",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "authors": [{ "name": "Lawless (RAVEN//OS)" }],
   "compatibility": { "minimum": "13", "verified": "13.351", "maximum": "13" },
   "esmodules": ["scripts/main.js"],

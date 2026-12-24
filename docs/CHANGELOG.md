@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.2 (2026-12-24)
+- The Fixer no longer gets a message about goods he has just sourced himself. The tick box on the NPC offer form sits beside its text.
+
 ## 0.8.1 (2026-12-24)
 From the first run of 0.8.0 in Foundry with three clients.
 - **Haggle:** the table no longer sees "… privately rolled some dice". The roll no longer hangs while the 3D dice can't be drawn (a tab in the background).

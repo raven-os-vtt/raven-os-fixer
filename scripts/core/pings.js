@@ -41,7 +41,7 @@ export function pingFor(was, o, { userId, isGM = false, who, eb }) {
   if (was && (fixer || mine)) {
     const side = fixer ? 'fixer' : 'customer', other = fixer ? who.buyer : who.fixer, tab = fixer ? 'desk' : 'orders';
     if (now.left.includes(side)) {
-      if (!was.waits) return ping('handoff', tab, fixer ? `You have ${item} for ${who.buyer}. Ready for the Hand Off.` : `${who.fixer} has your ${item}. Ready for the Hand Off.`);
+      if (!was.waits) return fixer ? null : ping('handoff', tab, `${who.fixer} has your ${item}. Ready for the Hand Off.`); // the Fixer has just sourced it himself: his desk shows it
       if (was.left.length > now.left.length) return ping('handoff', tab, `${other} is ready to hand off ${item}. Waiting for you.`);
     }
     if (to(STATE.REFUNDED)) return ping('off', tab, `${item}: the GM ${o.calledOff ? 'called the deal off' : 'refunded this order'}.`);

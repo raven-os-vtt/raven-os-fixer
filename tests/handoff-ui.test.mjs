@@ -47,7 +47,7 @@ test('messages: each to the side that was waiting, never about one\'s own click'
   await w.steven.store.append('revise', 'o1', { rev: 1, total: 600, reason: 'x' }, 1); await w.settle(); assert.deepEqual(all(), [['revised: Ivars asks 600eb for Assault Rifle.'], [], []]);
   await w.peon.store.append('accept', 'o1', { rev: 1, total: 600 }, 1); await w.settle(); assert.deepEqual(all(), [[], ['accepted: Ronin accepts 600eb for Assault Rifle. Yours to source.'], []]);
   const rev = (await import('../scripts/core/orders.js')).fulfilRev(w.order('o1')); await w.steven.store.append('fulfil', 'o1', { total: 600, rev, hours: 5 }, rev); await w.settle(); await run(w);
-  assert.deepEqual(all(), [['handoff: Ivars has your Assault Rifle. Ready for the Hand Off.'], ['handoff: You have Assault Rifle for Ronin. Ready for the Hand Off.'], []]);
+  assert.deepEqual(all(), [['handoff: Ivars has your Assault Rifle. Ready for the Hand Off.'], [], []]);
   await w.peon.store.append('receive', 'o1', { attempt: 0 }, 0); await w.settle(); assert.deepEqual(all(), [[], ['handoff: Ronin is ready to hand off Assault Rifle. Waiting for you.'], []]);
   await w.steven.store.append('give', 'o1', { attempt: 0 }, 0); await w.settle(); await run(w); assert.deepEqual(all(), [['delivered: Assault Rifle is yours.'], ['delivered: Assault Rifle went to Ronin. 600eb paid.'], []]); assert.deepEqual(all(), [[], [], []]);
   await w.request('o2'); all(); await w.steven.store.append('refuse', 'o2', { reason: 'The Fixer turned the job down.' }); await w.settle(); assert.deepEqual(all(), [['declined: Assault Rifle: The Fixer turned the job down.'], [], []]);
