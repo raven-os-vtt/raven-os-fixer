@@ -29,7 +29,7 @@ test('no handover before accepting, none that the offer does not allow, no secon
 test('who can do what', () => {
   const f = (o) => actionsFor(o, { userId: 'steven' }), g = (o) => actionsFor(o, { userId: 'gm', isGM: true });
   const a = foldOrder([offer()]), b = foldOrder([offer(), ev('take', 2)]), c = foldOrder([offer(), ev('refuse', 2)]), d = foldOrder([offer(), ev('take', 2, { author: 'peon' })]);
-  assert.deepEqual([f(a), f(b), f(c)], [['take', 'refuse', 'haggle-sale'], ['handover', 'refuse', 'haggle-buy'], []]); assert.deepEqual([g(a), g(b), g(c)], [['close'], ['close'], []]);
+  assert.deepEqual([f(a), f(b), f(c)], [['take', 'refuse', 'haggle-sale'], ['handover', 'refuse', 'haggle-buy'], []]); assert.deepEqual([g(a), g(b), g(c)], [['close', 'keep'], ['close', 'keep'], []]);
   assert.equal(d.state, 'requested'); assert.equal(actionsFor(a, { userId: 'peon' }).length, 0); assert.equal(openOffers([a, b, c]).length, 2);
   assert.equal(foldOrder([{ ...offer(), role: 'customer' }]), null); // a player cannot write one into their own record
 });

@@ -4,14 +4,14 @@ export const MOD = 'raven-os-fixer';
 export const RIFLE = { uuid: 'Compendium.sim.gear.Item.rifle', name: 'Assault Rifle', type: 'weapon', price: 500 };
 export const KEVLAR = { uuid: 'Compendium.sim.gear.Item.kevlar', name: 'Kevlar', type: 'armor', price: 50 };
 const award = (actorId, days) => ({ events: days ? [{ id: `aw-${actorId}`, actorId, kind: 'award', days, payoutId: 'p' }] : [], activities: [] });
-export async function world({ buyer = 500, fixer = 600, days = 1, stuckMs = 60, latency, skew = 5000, products = [] } = {}) {
+export async function world({ buyer = 500, fixer = 600, days = 1, stuckMs = 60, latency, skew = 5000, products = [], handOff = false } = {}) {
   const s = new Server({ skew, products: [RIFLE, KEVLAR, ...products] });
   const char = (name, owner, eb, items = []) => ({ name, type: 'character', ownership: { default: 0, [owner]: 3 }, system: { wealth: { value: eb, transactions: [] } }, flags: {}, items });
   Object.assign(s.world, {
     users: { gm: { name: 'GM', isGM: true }, gm2: { name: 'GM Two', isGM: true }, peon: { name: 'Peon', isGM: false, character: 'RONIN' }, steven: { name: 'Steven', isGM: false, character: 'IVARS' }, alex: { name: 'Alex', isGM: false, character: 'ALEX' } },
     actors: { RONIN: char('Ronin', 'peon', buyer), IVARS: char('Ivars', 'steven', fixer, [{ _id: 'r', type: 'role', name: 'Fixer', system: { mainRoleAbility: 'Operator', rank: 6 } }]), ALEX: char('Alex', 'alex', 900) },
     crew: { RONIN: award('RONIN', days), IVARS: award('IVARS', days), ALEX: award('ALEX', days) },
-    settings: { groups: [{ id: 'a', name: 'A', members: [{ userId: 'peon', actorId: 'RONIN' }, { userId: 'steven', actorId: 'IVARS' }] }], overrides: [], catalogPacks: {}, liveActors: ['RONIN', 'IVARS', 'ALEX'], liveMode: true, downtimeMode: 'required', useCrews: true, requireSources: false },
+    settings: { groups: [{ id: 'a', name: 'A', members: [{ userId: 'peon', actorId: 'RONIN' }, { userId: 'steven', actorId: 'IVARS' }] }], overrides: [], catalogPacks: {}, liveActors: ['RONIN', 'IVARS', 'ALEX'], liveMode: true, handOff, downtimeMode: 'required', useCrews: true, requireSources: false },
   });
   const join = async (id) => { const c = await connect(s, id, latency ? { latency } : {}); c.executor.testing.stuckMs = stuckMs; c.executor.testing.noBackoff = true; return c; };
   const gm = await join('gm'); await gm.store.provision(); await settle(s);

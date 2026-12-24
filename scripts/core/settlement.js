@@ -17,6 +17,7 @@ import { sourceProblem } from './merchants.js';
  *          overrides, reach, tiers, activities, options, live }
  * time: { kind: 'ok', days (available, reserved ones already taken off), reserved, bank } | { kind: 'off' } (GM switched the downtime requirement off)
  *     | { kind: 'no-crewtools' } | { kind: 'no-account' }
+ * handOff: false when the world delivers crew orders directly (0.7.0's way). Otherwise the plan names who has to accept first.
  * market: { merchant, known, shelf, orders } for an order whose goods come from a contact (core/merchants.js), else absent.
  * A result with `giveBack` means the chosen source cannot supply it: nothing moves and the Fixer chooses again.
  * A result with `wait` means "not yet": the order stays Ready and nothing moves.
@@ -65,9 +66,11 @@ export function buildPlan(order, facts) {
   if (short) return short;
 
   // Personal inventory is the only destination so far: never deliver into a fight. The whole settlement waits.
-  if (customer.inCombat) return fighting('The buyer');
+  // With a Hand Off the goods only change hands later, and the fight is looked at then.
+  const handoff = viaFixer && (facts.handOff !== false || order.kept) && order.customerActorId !== order.fixerActorId ? ['fixer', 'customer'] : null; // nobody hands something to himself
+  if (customer.inCombat && !handoff) return fighting('The buyer');
   const more = extraUnit(order, product, unit);
-  if (more.extra && fixer.inCombat) return fighting('The Fixer');
+  if (more.extra && fixer.inCombat && !handoff) return fighting('The Fixer');
 
   const category = categoryOf(product.price, facts.tiers);
   // One transaction, one charge of time: the Fixer's sourcing, or the buyer's own retail order (not per item).
@@ -82,7 +85,7 @@ export function buildPlan(order, facts) {
     charge: finalCharge, supplierCost, category, unit,
     wallets: [{ actorId: order.customerActorId, delta: -finalCharge, lines: [[-finalCharge, `Fixer order ${order.id}: ${order.line.name} ×${order.line.qty}`]] }],
     deliver: { uuid: product.uuid, name: product.name, amount, qty: order.line.qty, unitSize: unit.size, to: order.customerActorId, mode: 'inventory' }, ...more,
-    time,
+    time, ...(handoff ? { handoff } : {}),
   };
   if (viaFixer) plan.wallets.push({ actorId: order.fixerActorId, delta: finalCharge - supplierCost, private: true,
     lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [finalCharge, `Customer payment, order ${order.id}`]] });
@@ -126,7 +129,7 @@ function npcPlan(order, facts) {
     wallets: [{ actorId: order.fixerActorId, delta: charge - supplierCost, private: true,
       lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [charge - bonus, `Payment from ${npc.name}, order ${order.id}`], ...(bonus ? [[bonus, `${npc.condition ? 'Bonus' : 'Delivery bonus'} from ${npc.name}, order ${order.id}`]] : [])] }],
     deliver: { uuid: product.uuid, name: product.name, amount: order.line.qty * unit.size, qty: order.line.qty, unitSize: unit.size, to: null, mode: 'npc' }, ...more,
-    time: t.time,
+    time: t.time, ...(npc.play || order.kept ? { handoff: ['npc'] } : {}), // his own click was the Fixer's side
   };
 }
 /** Why this Fixer cannot source this item for an NPC. Asked when the GM writes the offer and again when it settles. */

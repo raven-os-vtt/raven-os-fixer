@@ -150,7 +150,7 @@ test('ACCEPTANCE two buyers: independent approvals; visibility stays with the pa
 
 /* ---------------- settlement plan ---------------- */
 const facts = (over = {}) => ({ product: rifle, customer: { exists: true, identity: { ok: true }, wealth: 800, inCombat: false },
-  fixer: { exists: true, identity: { ok: true }, sameGroup: true, wealth: 600, rank: 5, time: { kind: 'ok', days: 3, bank: 0 } }, overrides: [], ...over });
+  fixer: { exists: true, identity: { ok: true }, sameGroup: true, wealth: 600, rank: 5, time: { kind: 'ok', days: 3, bank: 0 } }, overrides: [], handOff: false, ...over });
 test('plan: customer pays once, Fixer nets charge − supplier cost, item issued once, 5h', () => {
   const p = buildPlan(foldOrder([request(), fulfil(500)]), facts());
   assert.equal(p.ok, true); assert.deepEqual(p.wallets.map((w) => [w.actorId, w.delta]), [['RONIN', -500], ['IVARS', 0]]);

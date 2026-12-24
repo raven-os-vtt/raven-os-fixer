@@ -16,6 +16,7 @@ export function registerSettings(onChange) {
   hidden('groups', []);       // [{ id, name, userIds, actorIds?, fixerActorIds? }] — only used when set; else shared/HQ crews
   hidden('overrides', []);    // [{ scope, key, status, routes? }]
   hidden('catalogPacks', {});
+  game.settings.register(MOD, 'handOff', { name: 'Crew orders end with a Hand Off', hint: 'The Fixer sources the goods first. Money and goods change hands once both players accept, or a GM accepts for them. Off: goods and money move as soon as the Fixer has sourced them.', scope: 'world', config: true, type: Boolean, default: true, onChange });
   hidden('merchants', {});    // { v, list } once a GM changed something; empty: the ten merchants the module comes with (core/merchants.js)
   hidden('liveActors', []);   // actor ids allowed to settle for real while TEST_LIST_REQUIRED
   game.settings.register(MOD, 'liveMode', { name: 'Live settlement (test characters only)', hint: 'Off: every settlement is a preview and nothing moves. On: orders for characters on the test list really move eurobucks, items and downtime. Everyone else still gets previews.', scope: 'world', config: true, type: Boolean, default: false, onChange });

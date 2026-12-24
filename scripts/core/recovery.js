@@ -64,7 +64,7 @@ export function assess(order, proofs) {
 
 /**
  * What an automatic refund would do. It reverses exactly what is confirmed on each character (the per-order
- * net wallet change, the hours charged), never more, and only when the merchandise is confirmed not delivered.
+ * net wallet change, the hours charged unless the GM decided they stay spent), never more, and only when the merchandise is confirmed not delivered.
  * Returns { ok, blocked: [reasons], adjust: [{ kind: 'eb' | 'hours', actorId, amount }], short: [{ actorId, by }], nothing }.
  */
 export function refundPlan(order, a, proofs) {
@@ -78,7 +78,7 @@ export function refundPlan(order, a, proofs) {
   const adjust = [];
   for (const x of proofs.wallets ?? []) if (x.paid !== null && x.refunded === null && x.paid !== 0) adjust.push({ kind: 'eb', actorId: x.actorId, amount: -x.paid });
   const h = a.committed.hours;
-  if (h && h.refunded === null && h.hours > 0) adjust.push({ kind: 'hours', actorId: h.actorId, amount: h.hours });
+  if (h && h.refunded === null && h.hours > 0 && !order.keepHours) adjust.push({ kind: 'hours', actorId: h.actorId, amount: h.hours });
   const short = [];
   for (const adj of adjust) {
     if (adj.kind !== 'eb' || adj.amount >= 0) continue;

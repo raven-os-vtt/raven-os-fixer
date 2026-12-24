@@ -2,12 +2,14 @@
  * core/orders.js (pure). An order is the result of replaying its events in time order.
  *
  * Every event is written by exactly one party into a record only that party can write:
- *   customer:  request · accept · decline · cancel
+ *   customer:  request · accept · decline · cancel · receive (their side of a Hand Off, 0.8.0)
  *   fixer:     revise · fulfil · refuse · take (an NPC offer accepted) · haggle (one attempt per side, 0.5.6)
+ *              give (the Fixer's side of a Hand Off, 0.8.0)
  *              contact (went looking for a merchant, 0.7.0: not part of any order, see core/merchants.js)
  *   executor:  settling · step · pause · resume · released · returned · settled · hold · wait   (GM ledger, written automatically)
  *              rgate · rstep · refunded · reconcile   (recovery: refund gate, compensation steps, its receipt, "this needs a GM")
- *   GM:        approve · reject · close · review · decide · ack · gmnote · npcoffer   (GM ledger, written only by an explicit GM click)
+ *   GM:        approve · reject · close · review · decide · ack · gmnote · npcoffer
+ *              stand (accepts a Hand Off for someone) · keep (holds one, or lets it go)   (GM ledger, written only by an explicit GM click)
  *
  * Recovery (0.4.0). A live settlement that has started can be taken out of automatic processing by a GM:
  *   review   -> "Paused for review": nothing continues by itself, players cannot cancel, it stays in the GM queue.
@@ -43,6 +45,12 @@
  * a last unit someone else got first, the executor writes `returned`: the order is back with the Fixer, nothing was spent,
  * and he sends it again under a new number (fulfilRev), because a record is never changed.
  *
+ * Hand Off (0.8.0). Once the Fixer has sourced the goods, only his hours are spent. The order then waits, claimed, until every
+ * side named in the claim's plan has accepted ("receive", "give", or a GM's "stand" for either, or for the NPC he plays).
+ * Money, goods and the Fixer's extra unit move together after that. The sides may accept in any order and at any time.
+ * A GM can hold it ("keep"), before or while it waits, and can call the deal off: nothing has been paid yet, so there is
+ * only the time to give back, or not ("decide" with keepHours).
+ *
  * "Awaiting authority" is not a stored state: it is a Ready order while no executor is connected, and it
  * settles by itself when one connects. "Awaiting GM approval" IS a stored state and stays until a GM decides.
  * The Foundry adapter supplies, for each event: author (server-stamped user id), time (server-stamped),
@@ -66,15 +74,15 @@ export const STATE_LABEL = Object.freeze({
 export const RECOVERY = new Set([STATE.REVIEW, STATE.RECONCILE]);
 export const CHOICES = Object.freeze(['resume', 'refund', 'manual']);
 const OPEN = new Set([STATE.REQUESTED, STATE.ACCEPTED, STATE.REVISED, STATE.READY, STATE.APPROVAL]);
-const CUSTOMER = new Set(['request', 'accept', 'decline', 'cancel']);
-const FIXER = new Set(['revise', 'fulfil', 'refuse', 'take', 'haggle']);
-const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'returned', 'step', 'resume', 'pause', 'review', 'decide', 'rgate', 'rstep', 'refunded', 'reconcile', 'ack']);
+const CUSTOMER = new Set(['request', 'accept', 'decline', 'cancel', 'receive']);
+const FIXER = new Set(['revise', 'fulfil', 'refuse', 'take', 'haggle', 'give']);
+const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'returned', 'step', 'resume', 'pause', 'review', 'decide', 'rgate', 'rstep', 'refunded', 'reconcile', 'ack', 'stand', 'keep']);
 /**
  * Why an order is not settling yet. `gm: true` kinds need a GM to change something; the others clear by themselves.
  * A wait may carry `private: { actorId, text }`: detail for that character's player only (a shortfall, never shown to the other side).
  */
 export const WAIT = Object.freeze({
-  downtime: { label: 'Awaiting downtime', gm: false }, combat: { label: 'Held: in combat', gm: false },
+  handoff: { label: 'Ready for Hand Off', gm: false }, downtime: { label: 'Awaiting downtime', gm: false }, combat: { label: 'Held: in combat', gm: false },
   'funds-customer': { label: 'Awaiting customer funds', gm: false }, 'funds-fixer': { label: 'Awaiting Fixer funds', gm: false },
   identity: { label: 'On hold: character not confirmed', gm: true },
   'downtime-setup': { label: 'Awaiting GM: downtime not set up', gm: true }, 'live-off': { label: 'Awaiting GM: live settlement is off', gm: true },
@@ -82,6 +90,16 @@ export const WAIT = Object.freeze({
 const waitOf = (e) => (WAIT[e.kind] ? { kind: e.kind, reason: e.reason || WAIT[e.kind].label, private: e.private ?? null } : null);
 export const STEP_LABEL = Object.freeze({ time: 'work hours spent', wallet: 'payment made', item: 'item delivered', extra: 'extra unit received' });
 export const stepsDone = (o) => ['time', 'wallet', 'item', 'extra'].filter((s) => o.steps?.[s]).map((s) => STEP_LABEL[s]);
+/** Who can be asked to accept a Hand Off. An NPC's side is the GM's, when he chose to play them. */
+export const HAND_SIDES = Object.freeze(['fixer', 'customer', 'npc']);
+/** The sides that still have to accept. */
+export const handsLeft = (o) => o.sides.filter((s) => !o.hands[s]);
+/** Everyone accepted and no GM is holding it: money and goods may move. */
+export const handedOver = (o) => !handsLeft(o).length && !o.kept;
+/** Sourced, claimed and nothing paid yet: the stretch in which a deal can still be accepted, held or called off. */
+export const inHand = (o) => o.state === STATE.SETTLING && !!o.claim?.live && o.sides.length > 0 && !o.steps.wallet;
+/** May a GM hold this deal? Also before the goods are there, and an NPC job that would run by itself: holding it gives it a Hand Off. */
+const canKeep = (o) => (OPEN.has(o.state) ? o.live && !!o.fixerActorId && o.fixerActorId !== o.customerActorId : inHand(o));
 const whole = (n) => Number.isSafeInteger(n) && n >= 0;
 
 export function validRequest(e) {
@@ -118,7 +136,7 @@ export function foldOrder(events) {
   const o = {
     id: req.orderId, v: req.v ?? 1, created: req.time,
     customerUserId: npc ? null : req.author, customerActorId: npc ? null : req.customerActorId, npc, handoff: null, met: false, haggle: { sale: null, buy: null }, deal: 'off', // an NPC has no player and no sheet
-    source: null, sourcedAt: null, returns: 0, returned: null,
+    source: null, sourcedAt: null, returns: 0, returned: null, sides: [], hands: {}, kept: null, keeps: 0, keepHours: false, calledOff: false,
     fixerUserId: req.fixerUserId ?? null, fixerActorId: req.fixerActorId ?? null, routeId: req.routeId,
     line: { ...req.line }, delivery: req.delivery ?? { kind: 'inventory' },
     originalTotal: req.total, authorizedTotal: req.total, authorizedRev: 0, lastRev: 0,
@@ -130,7 +148,7 @@ export function foldOrder(events) {
   };
   const attention = (why) => { o.state = STATE.ATTENTION; o.reason = why; };
   const tampered = (why) => { o.tampered = true; attention(why); };
-  const takeClaim = (e) => { o.claim = { live: e.live === true, plan: e.plan ?? null }; o.attempt = e.rev ?? 0; o.steps = {}; o.claimedBy = e.author; o.claimedAt = e.time; if (e.terms) o.charge = e.terms.charge ?? o.charge;
+  const takeClaim = (e) => { o.sides = e.plan?.handoff ?? []; o.hands = {}; o.claim = { live: e.live === true, plan: e.plan ?? null }; o.attempt = e.rev ?? 0; o.steps = {}; o.claimedBy = e.author; o.claimedAt = e.time; if (e.terms) o.charge = e.terms.charge ?? o.charge;
     // A request edited afterwards must not change what anyone is shown either: put back the terms the settlement was made on.
     if (e.terms && req.edited) { const { customerActorId, fixerActorId, fixerUserId, routeId, line, delivery, total } = e.terms; Object.assign(o, { customerActorId, fixerActorId, fixerUserId, routeId, line: { ...line }, delivery, authorizedTotal: total }); if (e.terms.npc) o.npc = { ...e.terms.npc }; }
     if (e.terms?.handoff) { o.handoff = e.terms.handoff; o.met = e.terms.met === true; }
@@ -236,11 +254,22 @@ export function foldOrder(events) {
           o.state = STATE.CANCELLED; o.reason = `${e.reason || 'Closed by the GM while it was waiting.'} Already done and not undone: ${done.length ? done.join(', ') : 'nothing'}.`; o.paused = null;
         }
         break;
+      case 'receive': case 'give': case 'stand': { // one side of a Hand Off, by its own player or by a GM for them
+        const side = e.type === 'stand' ? e.side : e.type === 'give' ? 'fixer' : 'customer';
+        if (inHand(o) && o.sides.includes(side) && e.attempt === o.attempt) o.hands[side] ??= { by: e.author, gm: e.type === 'stand', at: e.time };
+        else { notes.push('Ignored an acceptance of a Hand Off that no longer applied.'); break; }
+        if (side === 'npc') o.kept = null; // he plays them: one click, not two
+        break;
+      }
+      case 'keep': // GM: hold this Hand Off, or let it go on
+        if (canKeep(o) && (e.rev ?? 0) === o.keeps && (e.on === true) !== !!o.kept) { o.keeps += 1; o.kept = e.on === true ? { by: e.author, at: e.time } : null; }
+        else notes.push('Ignored a hold that no longer applied.');
+        break;
       case 'wait': // informational: why a Ready order has not been claimed. Never moves anything.
         if (o.state === STATE.READY) o.waiting = waitOf(e);
         break;
       case 'settling': // the claim. Its payload is the plan that will be carried out, so a recovery never recomputes it.
-        if (o.state === STATE.READY && (e.rev ?? 0) === o.attempt) { o.state = STATE.SETTLING; o.claimedBy = e.author; o.claimedAt = e.time; o.waiting = null; o.steps = {}; o.claim = { live: e.live === true, plan: e.plan ?? null }; }
+        if (o.state === STATE.READY && (e.rev ?? 0) === o.attempt) { o.state = STATE.SETTLING; o.claimedBy = e.author; o.claimedAt = e.time; o.waiting = null; o.steps = {}; o.sides = e.plan?.handoff ?? []; o.hands = {}; o.claim = { live: e.live === true, plan: e.plan ?? null }; }
         else loose = e; // normally a cancel that got in first (then nothing follows)
         break;
       case 'step': // also counted while paused or isolated: a step that finished a moment after the GM's click still happened
@@ -256,7 +285,7 @@ export function foldOrder(events) {
         if (!open || (e.rev ?? 0) !== o.decisions || !CHOICES.includes(e.choice)) { notes.push('Ignored a GM decision that no longer applied.'); break; }
         if (e.choice === 'resume' && o.compensating) { notes.push('Ignored a resume after a refund had begun.'); break; }
         if (e.choice === 'manual' && !String(e.note ?? '').trim()) { notes.push('Ignored a manual resolution without an explanation.'); break; }
-        o.decisions += 1; o.path = e.choice; o.reconcile = null; o.decidedBy = e.author;
+        o.decisions += 1; o.path = e.choice; o.keepHours = e.choice === 'refund' && e.keepHours === true; o.calledOff = e.choice === 'refund' && e.calledOff === true; o.reconcile = null; o.decidedBy = e.author;
         if (e.choice === 'resume' && o.tampered) { attention(o.reason ?? 'A record of this order was changed after it was sent.'); break; } // never carried on from records that changed
         o.reason = null;
         if (e.choice === 'resume') { o.state = STATE.SETTLING; o.paused = null; o.claimedAt = 0; o.result = null; } // due at once
@@ -290,7 +319,7 @@ export function foldOrder(events) {
         if (o.state === STATE.SETTLING) { o.resumes = Math.max(o.resumes, e.rev ?? 0); o.claimedAt = e.time; o.paused = null; }
         break;
       case 'released': // claimed, nothing moved, cannot proceed yet (e.g. Crew Tools refused the downtime): back to Ready
-        if (o.state === STATE.SETTLING && e.attempt === o.attempt && !Object.keys(o.steps).length) { o.state = STATE.READY; o.attempt += 1; o.claim = null; o.paused = null; o.waiting = waitOf(e); o.releasedKind = e.kind ?? null; }
+        if (o.state === STATE.SETTLING && e.attempt === o.attempt && !Object.keys(o.steps).length) { o.state = STATE.READY; o.attempt += 1; o.claim = null; o.sides = []; o.hands = {}; o.paused = null; o.waiting = waitOf(e); o.releasedKind = e.kind ?? null; }
         break;
       case 'returned': // nothing was claimed, and the source the Fixer chose cannot supply it (any more): his to choose again
         if (o.state === STATE.READY && o.fixerActorId && (e.rev ?? 0) === o.returns) {
@@ -336,7 +365,7 @@ export function forPlayer(o, userId) {
   const isolated = o.claim?.live && (o.state === STATE.ATTENTION || o.state === STATE.RECONCILE);
   return { ...o, haggle: o.fixerUserId === userId ? o.haggle : { sale: null, buy: null }, deal: o.fixerUserId === userId ? o.deal : 'off', notes: [], // what a Fixer got out of a supplier, and who that is, is his business
     ...(o.fixerUserId === userId ? {} : { source: null, sourcedAt: null, returns: 0, returned: null, hours: null }),
-    waiting: wait(o.waiting), paused: wait(o.paused), claim: o.claim ? { live: o.claim.live } : null, review: null, withdrawn: null, decidedBy: null,
+    kept: o.kept ? { at: o.kept.at } : null, waiting: wait(o.waiting), paused: wait(o.paused), claim: o.claim ? { live: o.claim.live } : null, review: null, withdrawn: null, decidedBy: null,
     reason: isolated ? null : o.reason, result: isolated ? null : o.result, reconcile: null,
     refund: o.refund ? { ...o.refund, adjust: o.refund.adjust.filter((x) => own(x.actorId)) } : null,
     resolution: o.resolution ? { note: o.resolution.note, at: o.resolution.at } : null };
@@ -353,7 +382,7 @@ export function foldAll(events) {
 export function actionsFor(order, { userId, isGM = false } = {}) {
   const mine = order.customerUserId === userId, fixer = order.fixerUserId === userId;
   const a = [];
-  if (mine && OPEN.has(order.state)) a.push('cancel');
+  if (mine && OPEN.has(order.state) && order.state !== STATE.REVISED) a.push('cancel'); // a revised offer is accepted or declined: declining ends it
   if (mine && order.state === STATE.REVISED) a.push('accept', 'decline');
   if (order.npc) {
     if (fixer && order.state === STATE.REQUESTED) a.push('take', 'refuse', ...(order.haggle.sale ? [] : ['haggle-sale']));
@@ -363,10 +392,15 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
   if (fixer && order.state === STATE.REVISED) a.push('revise', 'refuse');
   if (fixer && order.state === STATE.APPROVAL && order.held?.state === STATE.REQUESTED) a.push('fulfil', 'refuse');
   if (fixer && order.state === STATE.READY && order.waiting) a.push('refuse'); // nothing is committed while it waits: the Fixer may still withdraw
+  // A Hand Off: each side accepts for itself. A GM can accept for anyone, hold it, or call the deal off.
+  const waits = inHand(order) && !!order.paused, left = waits ? handsLeft(order) : [];
+  if (mine && left.includes('customer')) a.push('receive');
+  if (fixer && left.includes('fixer')) a.push('give');
+  if (isGM) a.push(...left.map((s) => `stand-${s}`), ...(waits ? ['calloff'] : []), ...(canKeep(order) && !order.claim !== waits ? [order.kept ? 'letgo' : 'keep'] : []));
   if (isGM && order.state === STATE.APPROVAL) a.push('approve', 'reject');
   if (isGM && !a.includes('close') && ((order.state === STATE.ATTENTION && !(order.claim?.live && Object.keys(order.steps).length)) || (order.state === STATE.READY && order.waiting && WAIT[order.waiting.kind]?.gm))) a.push('close');
   // Recovery: a started live settlement is never closed outright. It is paused for review, then resolved.
-  if (isGM && order.state === STATE.SETTLING && order.claim?.live) a.push('review');
+  if (isGM && order.state === STATE.SETTLING && order.claim?.live && !waits) a.push('review');
   if (isGM && (RECOVERY.has(order.state) || (order.state === STATE.ATTENTION && order.claim?.live))) a.push('resolve');
   if (isGM && canWithdraw(order)) a.push('withdraw');
   if (isGM && order.state === STATE.CANCELLED && order.legacyCommitted?.length && !order.acked) a.push('ack');
@@ -381,6 +415,7 @@ export function gmQueue(orders, { now = Date.now(), stuckMs = 60000 } = {}) {
   return orders.filter((o) => o.state === STATE.APPROVAL || o.state === STATE.ATTENTION || RECOVERY.has(o.state)
     || (o.state === STATE.READY && o.waiting && WAIT[o.waiting.kind]?.gm)
     || (o.state === STATE.SETTLING && o.paused && WAIT[o.paused.kind]?.gm)
+    || (inHand(o) && o.paused && (o.kept || handsLeft(o).includes('npc'))) // only what a GM chose to have a hand in himself
     || (o.state === STATE.SETTLING && !o.paused && now - (o.claimedAt ?? 0) > stuckMs)
     || (o.state === STATE.REFUNDING && now - (o.updated ?? 0) > stuckMs));
 }

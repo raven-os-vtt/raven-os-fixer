@@ -10,6 +10,7 @@
  *   claim     ledger page with a fixed id; the server accepts it once (two GM clients, one winner).
  *             The claim stores the plan, so a recovery carries out exactly what was claimed.
  *   time      Crew Tools spend tagged with the order id, then our hours bank + a per-order mark on the actor.
+ *   (Hand Off) an order whose plan names sides waits here until they have accepted (0.8.0): only the time is spent so far.
  *   wallet    one update per wallet: new balance, ledger lines and a per-order "paid" mark, written together.
  *   extra     only for a Haggle deal that has one: one more unit, for the Fixer.
  *   item      created with the order id in its flags, never merged into a stack.
@@ -34,7 +35,7 @@
  * and the later one waits.
  */
 import { MOD, setting, liveAllowed, log, warn } from './config.js';
-import { STATE, RECOVERY, termsOf, canWithdraw } from '../core/orders.js';
+import { STATE, RECOVERY, termsOf, canWithdraw, handedOver, handsLeft, inHand, actionsFor, HAND_SIDES } from '../core/orders.js';
 import { assess, refundPlan, signature, withdrawal, compensated, STEP_NAME } from '../core/recovery.js';
 import { buildPlan, publicPlan, fundsShort } from '../core/settlement.js';
 import { resolveOverride } from '../core/overrides.js';
@@ -76,7 +77,7 @@ async function facts(order) {
     fixer = { exists: fActor?.type === 'character', identity: identity(order.fixerUserId, order.fixerActorId), sameGroup: ok,
       wealth: Number(fActor?.system?.wealth?.value) || 0, rank: operatorRank(fActor), inCombat: inCombat(order.fixerActorId), time: fActor ? downtimeStatus(fActor) : null };
   }
-  return { product, customer, fixer, live, market: await marketFor(order), overrides: setting('overrides'), tiers: await priceTiers(), options: { requireSources: setting('requireSources') } };
+  return { product, customer, fixer, live, handOff: setting('handOff') !== false, market: await marketFor(order), overrides: setting('overrides'), tiers: await priceTiers(), options: { requireSources: setting('requireSources') } };
 }
 
 /* ---------------- live steps (each is safe to run again) ---------------- */
@@ -219,7 +220,8 @@ async function stillMine(orderId, myResume) {
   if (!stillSettling(orderId)) throw new Interrupted('no longer settling (paused for review)'); // a GM's pause stops it between steps
 }
 /** A cancel or refusal that reached the server before our claim wins: look again after claiming, before anything moves. */
-const stillSettling = (orderId) => allOrders().find((o) => o.id === orderId)?.state === STATE.SETTLING;
+const current = (orderId) => allOrders().find((o) => o.id === orderId);
+const stillSettling = (orderId) => current(orderId)?.state === STATE.SETTLING;
 
 async function runLive(order, plan, attempt, myResume) {
   const done = { ...order.steps };
@@ -239,7 +241,7 @@ async function runLive(order, plan, attempt, myResume) {
       await stillMine(order.id, myResume);
       const who = unconfirmed(order); if (who) return await notNow(who);
       const short = shortNow(order, plan); if (short) return await notNow(short);
-      if (inCombat(plan.deliver.to)) return await notNow(combat);
+      if (inCombat(plan.deliver.to) && !plan.handoff) return await notNow(combat);
     }
     if (!done.time) {
       try { await stillMine(order.id, myResume); await stepTime(order, plan); }
@@ -255,6 +257,10 @@ async function runLive(order, plan, attempt, myResume) {
     }
     if (!done.wallet) {
       await stillMine(order.id, myResume);
+      if (plan.handoff) { // the goods are in the Fixer's hands. Nothing is paid before everyone has accepted.
+        if (!handedOver(current(order.id))) return await notNow({ wait: 'handoff', problems: ['Ready for the Hand Off.'] });
+        if (inCombat(plan.deliver.to) || inCombat(plan.extra?.to)) return await notNow({ ...combat, problems: ['One of them is in combat. It changes hands when that ends.'] });
+      }
       if (testing.beforeWallet) { const fn = testing.beforeWallet; testing.beforeWallet = null; await fn(order); }
       // After this the buyer has paid: from there on the goods are owed, and the order finishes whoever owns the sheet by then.
       const who = unconfirmed(order); if (who) return await notNow(who);
@@ -378,6 +384,7 @@ async function check(order) {
 /** Is whatever parked this settlement gone? */
 function pauseCleared(order) {
   const plan = order.claim.plan;
+  if (order.paused.kind === 'handoff') return handedOver(order);
   if (order.paused.kind === 'combat') return !inCombat(plan.deliver.to) && !inCombat(plan.extra?.to);
   if (order.paused.kind === 'identity') return !!order.steps.wallet || !unconfirmed(order);
   if (order.paused.kind.startsWith('funds')) return !order.steps.wallet ? !shortNow(order, plan) : true;
@@ -428,7 +435,7 @@ export function scheduleReconcile(reason, delay = 250) {
   clearTimeout(timer); timer = setTimeout(() => reconcile(reason), delay);
 }
 /** Anything still open that a later pass could move along? (Avoids work when the world is idle.) */
-export const hasOpenWork = () => allOrders().some((o) => o.state === STATE.READY || o.state === STATE.SETTLING || o.state === STATE.REFUNDING || haggleDue(o).length > 0) || contactsDue().length > 0;
+export const hasOpenWork = () => allOrders().some((o) => o.state === STATE.READY || (o.state === STATE.SETTLING && (o.paused?.kind !== 'handoff' || handedOver(o))) || o.state === STATE.REFUNDING || haggleDue(o).length > 0) || contactsDue().length > 0;
 
 /* ---------------- recovery: what really happened, and the GM's three ways out ---------------- */
 
@@ -490,7 +497,7 @@ export async function gmReview(orderId, sig) {
   scheduleReconcile('gm review');
 }
 /** GM: choose how a paused or isolated settlement ends. The choice is written first; the executor then acts on it. */
-export async function gmResolve(orderId, choice, { sig, note = '', gmNote = '' } = {}) {
+export async function gmResolve(orderId, choice, { sig, note = '', gmNote = '', keepHours = false, calledOff = false } = {}) {
   const v = fresh(orderId, sig), o = v.order;
   if (!(RECOVERY.has(o.state) || (o.state === STATE.ATTENTION && o.claim?.live))) throw new Stale('That order is no longer waiting for a decision.');
   const b = breakdown(v);
@@ -504,13 +511,13 @@ export async function gmResolve(orderId, choice, { sig, note = '', gmNote = '' }
     summary = `Resume chosen by ${game.user.name}. Carries on from: ${v.a.outstanding.map((s) => STEP_NAME[s]).join(', ') || 'the receipt'}.`;
   } else if (choice === 'refund') {
     if (v.refund.blocked.length) throw new Error(v.refund.blocked.join(' '));
-    summary = `Refund chosen by ${game.user.name}: ${v.refund.adjust.map((x) => `${actorName(x.actorId)} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : `+${x.amount}h banked work hours`}`).join('; ') || 'nothing to give back'}.`;
+    summary = `${calledOff ? 'Called off' : 'Refund chosen'} by ${game.user.name}: ${v.refund.adjust.filter((x) => !(keepHours && x.kind === 'hours')).map((x) => `${actorName(x.actorId)} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : `+${x.amount}h banked work hours`}`).join('; ') || 'nothing to give back'}.`;
   } else if (choice === 'manual') {
     note = String(note).trim();
     if (!note) throw new Error('Write a short explanation first. It is kept with the order.');
     summary = `RESOLVED MANUALLY by ${game.user.name}: "${note}". Kept as they are, on purpose (intentional loss where one remains): ${b.kept.join('; ') || 'nothing'}. Outstanding and not carried out: ${b.outstanding.join(' ') || 'nothing.'}${b.uncertain.length ? ` Uncertain at the time: ${b.uncertain.join(' ')}` : ''} Nothing further will be done automatically.`;
   } else throw new Error('Unknown decision.');
-  const won = await append('decide', o.id, { choice, note, by: game.user.id, kept: b.kept, outstanding: b.outstanding, uncertain: b.uncertain, intentional: choice === 'manual' }, o.decisions, summary);
+  const won = await append('decide', o.id, { choice, note, ...(choice === 'refund' ? { keepHours, calledOff } : {}), by: game.user.id, kept: b.kept, outstanding: b.outstanding, uncertain: b.uncertain, intentional: choice === 'manual' }, o.decisions, summary);
   // Both can be written in the same moment, yet only one counts: read back which.
   const now = won ? assessOrder(o.id)?.order : null;
   if (!now || now.path !== choice || now.decisions !== o.decisions + 1) throw new Stale('Another GM has already decided this one.');
@@ -540,6 +547,40 @@ export async function gmWithdraw(orderId, sig) {
     if (!won || assessOrder(orderId)?.order.state !== STATE.REVIEW) throw new Stale('The refund began first, or another GM decided first. Nothing was withdrawn.');
   });
   scheduleReconcile('gm withdraw');
+}
+/* ---- a GM's hand in a Hand Off ---- */
+
+const mayI = (order, what) => actionsFor(order, { userId: game.user.id, isGM: game.user.isGM }).includes(what);
+/** GM: accept a Hand Off for someone: an absent player, or the NPC he plays. */
+export async function gmStand(orderId, side) {
+  const { order: o } = fresh(orderId);
+  if (!HAND_SIDES.includes(side) || !mayI(o, `stand-${side}`)) throw new Stale('That Hand Off has changed. Nothing was sent.');
+  const who = side === 'npc' ? o.npc.name : actorName(side === 'fixer' ? o.fixerActorId : o.customerActorId);
+  await append('stand', o.id, { side, attempt: o.attempt }, o.attempt * 10 + HAND_SIDES.indexOf(side), `${game.user.name} accepts the Hand Off for ${who}.`);
+  scheduleReconcile('hand off', 50);
+}
+/** GM: hold a Hand Off, before or while it waits, or let it go on. */
+export async function gmKeep(orderId, on) {
+  const { order: o } = fresh(orderId);
+  if (!mayI(o, on ? 'keep' : 'letgo')) throw new Stale('That Hand Off has changed. Nothing was sent.');
+  await append('keep', o.id, { on: !!on }, o.keeps, `${game.user.name} ${on ? 'holds this Hand Off' : 'lets this Hand Off go on'}.`);
+  scheduleReconcile('hold', 50);
+}
+/**
+ * GM: call a deal off while the goods are still in the Fixer's hands. Nothing has been paid, so this only decides about the
+ * hours. It uses the ordinary refund (one record to stop it, one to decide), in the executor's line and under the till, so a
+ * Hand Off that goes through in the same moment is either finished first or never starts.
+ */
+export async function gmCallOff(orderId, { keepHours = false } = {}) {
+  fresh(orderId);
+  await exclusively(orderId, async () => {
+    if (!(await holdTill())) throw new Stale('Another GM client took over. Nothing was changed.');
+    const o = current(orderId);
+    if (!o || !mayI(o, 'calloff') || assessOrder(orderId).a.steps.wallet.status !== 'outstanding') throw new Stale('That Hand Off went through, or changed, a moment ago. Nothing was called off.');
+    await gmReview(orderId);
+    await gmResolve(orderId, 'refund', { keepHours, calledOff: true });
+  });
+  scheduleReconcile('called off', 50);
 }
 /** GM: an order closed for good by an older version after something was spent has been looked at. Nothing is reopened or refunded. */
 export async function gmAck(orderId) {
