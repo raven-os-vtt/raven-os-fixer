@@ -1,11 +1,11 @@
-<div class="ros-root rfx-root">
+<div class="ros-root rfx-root{{#if isGM}} gm{{/if}}">
   <div class="ros-top">
     <div class="ros-tabs" role="tablist">
       {{#each tabs}}<button type="button" class="ros-tab {{#if active}}active{{/if}}" role="tab" aria-selected="{{active}}" data-action="view" data-tab="{{id}}">{{label}}{{#if count}} <span class="rfx-badge">{{count}}</span>{{/if}}</button>{{/each}}
     </div>
     {{#if chars}}<select class="rfx-char" aria-label="Shopping as">{{#each chars}}<option value="{{id}}" {{#if sel}}selected{{/if}}>{{name}}</option>{{/each}}</select>{{/if}}
-    {{#if actor}}<span class="rfx-who">{{#unless chars}}{{actor.name}} · {{/unless}}<b>{{actor.wealth}}</b></span>{{/if}}
-    <span class="rfx-auth {{#if online}}on{{/if}}" title="{{#if online}}A GM is connected: approved orders settle by themselves.{{else}}No GM is connected. You can still browse, request, quote, accept and fulfil. Approved orders wait and settle by themselves when a GM connects.{{/if}}">{{#if online}}Authority online{{else}}No authority{{/if}}</span>
+    {{#if actor}}<span class="rfx-who">{{#unless chars}}{{actor.name}} · {{/unless}}<b>{{actor.wealth}}</b>{{#if time}}{{#unless time.unknown}} · <b class="h" title="{{time.days}} downtime {{time.dayWord}} and {{time.bank}} hours left over">{{time.potential}} hours</b>{{/unless}}{{/if}}</span>{{/if}}
+    <span class="rfx-auth {{#if online}}on{{/if}}" title="{{#if online}}A GM is connected: approved orders settle by themselves.{{else}}No GM is connected. You can still browse, request, quote, accept and fulfil. Approved orders wait and settle by themselves when a GM connects.{{/if}}">{{#if online}}GM connected{{else}}No GM connected{{/if}}</span>
   </div>
   {{#if simulated}}<div class="rfx-strip">Preview: orders are real and saved, settlement is simulated. No eurobucks, items or downtime move.</div>{{else}}<div class="rfx-strip live">{{#if liveNote}}Live settlement is ON for test-list characters: their orders really move eurobucks, items and downtime. Everyone else gets previews.{{else}}Live: orders for this character really move eurobucks, items and downtime.{{/if}}</div>{{/if}}
   {{#if noRecord}}<div class="ros-banner"><span>Your Fixer record isn't set up yet. It's created the next time a GM is connected. You can browse now; requests need it.</span></div>{{/if}}
@@ -61,7 +61,10 @@
 
   {{#if (eq tab "orders")}}
   <div class="rfx-orders ros-scroll ros-pad">
-    {{#each mine}}{{> rfxOrder this side="customer"}}{{else}}<p class="ros-empty">No orders yet.{{#unless noShopper}} Find something in the Shop.{{/unless}}</p>{{/each}}
+    {{#unless mine.length}}<p class="ros-empty">No orders yet.{{#unless noShopper}} Place your first one below.{{/unless}}</p>{{/unless}}
+    {{#each mineView.open}}{{> rfxOrder this side="customer"}}{{/each}}
+    {{#if mineView.done.length}}<h3 class="ros-hd rfx-fin"><span>Finished · {{mineView.done.length}}</span>{{#if mineView.clear}}<button type="button" class="ros-mini cyan" data-action="clearDone" data-list="mine">Clear finished orders</button>{{/if}}</h3>{{#each mineView.done}}{{> rfxOrder this side="customer"}}{{/each}}{{/if}}
+    {{#if mineView.hidden}}<p class="ros-note rfx-hid">{{mineView.hidden}} cleared. <button type="button" class="ros-mini" data-action="showDone" data-on="true">Show them</button></p>{{/if}}{{#if mineView.back}}<p class="ros-note rfx-hid"><button type="button" class="ros-mini" data-action="showDone" data-on="false">Hide the cleared ones again</button></p>{{/if}}
   </div>
   {{/if}}
 
@@ -71,7 +74,9 @@
     <h3 class="ros-hd">To fulfil · {{desk.todo.length}}</h3>
     {{#each desk.todo}}{{> rfxOrder this side="fixer"}}{{else}}<p class="ros-empty">Nothing waiting for you.</p>{{/each}}
     {{#if desk.holding.length}}<h3 class="ros-hd yellow">Holding for others · {{desk.holding.length}}</h3>{{#each desk.holding}}{{> rfxOrder this side="fixer"}}{{/each}}{{/if}}
-    {{#if desk.rest.length}}<h3 class="ros-hd cyan">Other jobs</h3>{{#each desk.rest}}{{> rfxOrder this side="fixer"}}{{/each}}{{/if}}
+    {{#if desk.view.open.length}}<h3 class="ros-hd cyan">Under way · {{desk.view.open.length}}</h3>{{#each desk.view.open}}{{> rfxOrder this side="fixer"}}{{/each}}{{/if}}
+    {{#if desk.view.done.length}}<h3 class="ros-hd rfx-fin"><span>Finished · {{desk.view.done.length}}</span>{{#if desk.view.clear}}<button type="button" class="ros-mini cyan" data-action="clearDone" data-list="desk">Clear finished orders</button>{{/if}}</h3>{{#each desk.view.done}}{{> rfxOrder this side="fixer"}}{{/each}}{{/if}}
+    {{#if desk.view.hidden}}<p class="ros-note rfx-hid">{{desk.view.hidden}} cleared. <button type="button" class="ros-mini" data-action="showDone" data-on="true">Show them</button></p>{{/if}}{{#if desk.view.back}}<p class="ros-note rfx-hid"><button type="button" class="ros-mini" data-action="showDone" data-on="false">Hide the cleared ones again</button></p>{{/if}}
   </div>
   {{/if}}
 
@@ -79,9 +84,9 @@
   <div class="rfx-orders ros-scroll ros-pad">
     {{#each fixers}}
     {{#if account}}{{> rfxAccount account}}{{/if}}
-    <h3 class="ros-hd">Make a contact · {{hours}}h</h3>
-    <p class="ros-note">Pick a trade. You find someone new and win them over, once. A contact sells you what is on the shelf without a search, and asks around for you once a week.{{#if job}} {{job}}{{/if}}</p>
-    <div class="rfx-trades">{{#each trades}}<button type="button" class="ros-btn small set" data-action="look" data-actor="{{../actorId}}" data-trade="{{id}}" title="{{title}}" {{#if none}}disabled{{/if}}>{{label}}</button>{{/each}}</div>
+    <h3 class="ros-hd yellow">Make a new contact</h3>
+    <p class="ros-note">Choose who to look for. It takes <b>{{hours}} work hours</b>, once, and you are asked before any are spent. You then know them for good: they sell you what is on their shelf without a search, and ask around for you once a week.{{#if job}} {{job}}{{/if}}</p>
+    <div class="rfx-trades">{{#each trades}}<button type="button" class="rfx-trade" data-action="look" data-actor="{{../actorId}}" data-trade="{{id}}" title="{{title}}" {{#if none}}disabled{{/if}}><b>{{label}}</b><span>{{left}}</span>{{#unless none}}<em>Look for one · {{../hours}}h</em>{{/unless}}</button>{{/each}}</div>
     {{#each waits}}<div class="ros-row rfx-order"><div class="top"><span class="nm">{{name}}</span><span class="rfx-chip waiting">Getting to know them</span></div><small>{{trade}}</small><div class="over note">{{why}}</div>
       <div class="rfx-acts"><button type="button" class="ros-mini bad" data-action="callOff" data-id="{{id}}" data-live="{{live}}">Call it off</button></div></div>{{/each}}
     <h3 class="ros-hd cyan">{{name}} knows · {{known.length}}</h3>
@@ -93,11 +98,21 @@
 
   {{#if (eq tab "merchants")}}
   <div class="rfx-orders ros-scroll ros-pad">
-    <p class="ros-note">Nothing here needs looking after. Shelves change by themselves with every campaign week, and staples come back. A Fixer makes a contact with 12 work hours, or you grant one.</p>
-    {{#each merchants}}<div class="ros-row rfx-order rfx-merchant {{#if retired}}retired{{/if}}"><div class="top"><span class="nm">{{name}}</span>{{#if retired}}<span class="rfx-chip">Retired</span>{{/if}}<span class="rfx-chip fixer">{{trade}}</span></div>
+    <div class="rfx-find-merchant"><input type="search" name="text" class="rfx-search" value="{{find.text}}" placeholder="Search a merchant or an item…" aria-label="Search merchants and what they sell">
+      <select name="trade" class="rfx-type" aria-label="Trade"><option value="">Every trade</option>{{#each trades}}<option value="{{id}}" {{#if sel}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+      <select name="who" class="rfx-type" aria-label="Who knows them"><option value="">Known by anyone or no one</option>{{#each knowers}}<option value="{{id}}" {{#if sel}}selected{{/if}}>Known by {{name}}</option>{{/each}}<option value="none" {{#if nobody}}selected{{/if}}>Known by no one yet</option></select>
+      {{#if anyRetired}}<label><input type="checkbox" name="retired" {{#if find.retired}}checked{{/if}}> Retired too</label>{{/if}}
+      <button type="button" class="ros-mini" data-action="fold" data-on="{{#if allOpen}}false{{else}}true{{/if}}">{{#if allOpen}}Fold all shelves{{else}}Open all shelves{{/if}}</button><span class="ros-note rfx-mcount"></span></div>
+    <p class="ros-note">Shelves change by themselves with every campaign week. A Fixer makes a contact with 12 work hours, or you grant one.</p>
+    {{#each merchants}}<div class="ros-row rfx-order rfx-merchant {{#if retired}}retired{{/if}}" data-key="{{key}}" data-trade="{{tradeId}}" data-known="{{known}}" data-retired="{{retired}}"><div class="top"><span class="nm">{{name}}</span>{{#if retired}}<span class="rfx-chip">Retired</span>{{/if}}<span class="rfx-chip fixer">{{trade}}</span></div>
       <small>{{size}} shelf · {{who}} · bargains at {{number}}</small>{{> rfxShelf}}
-      <div class="rfx-knows">{{#each fixers}}{{#if granted}}<button type="button" class="ros-pill cyan on" data-action="grant" data-on="false" data-id="{{../id}}" data-actor="{{actorId}}" title="Granted by a GM. Click to take it back.">{{name}} knows them ×</button>{{else if worked}}<span class="rfx-chip ok" title="Made with work hours.">{{name}} knows them</span>{{else}}<button type="button" class="ros-pill cyan" data-action="grant" data-on="true" data-id="{{../id}}" data-actor="{{actorId}}" title="No work hours are spent.">{{#if looking}}{{name}} is working on it: grant now{{else}}Grant to {{name}}{{/if}}</button>{{/if}}{{else}}<span class="ros-note">No Fixer is set up yet.</span>{{/each}}</div>
-      <div class="rfx-acts"><button type="button" class="ros-mini cyan" data-action="merchantEdit" data-id="{{id}}">Edit…</button><button type="button" class="ros-mini" data-action="merchantRetire" data-id="{{id}}">{{#if retired}}Bring back{{else}}Retire{{/if}}</button></div></div>{{/each}}
+      {{#if stocking}}<div class="rfx-restock"><label>Put something on the shelf<input type="text" name="item" list="rfx-choices" placeholder="Type to find an item…" autocomplete="off"></label><label>A week<input type="number" name="qty" min="1" max="99" value="3"></label>
+        <button type="button" class="ros-btn small rfx-go" data-action="stockAdd" data-id="{{id}}">Add</button>{{#if changed}}<button type="button" class="ros-mini" data-action="stockReset" data-id="{{id}}">Undo all changes</button>{{/if}}
+        {{#if off}}<p class="ros-note">Taken off: {{#each off}}{{name}} <button type="button" class="ros-mini" data-action="stock" data-id="{{id}}" data-uuid="{{uuid}}" data-to="usual">Put back</button> {{/each}}</p>{{/if}}
+        <p class="ros-note">What you set here holds every week. The rest of the shelf keeps changing by itself.</p></div>{{/if}}
+      <div class="rfx-mline"><div class="rfx-knows">{{#each fixers}}{{#if granted}}<button type="button" class="ros-pill cyan on" data-action="grant" data-on="false" data-id="{{../id}}" data-actor="{{actorId}}" title="Granted by a GM. Click to take it back.">{{name}} knows them ×</button>{{else if worked}}<span class="rfx-chip ok" title="Made with work hours.">{{name}} knows them</span>{{else}}<button type="button" class="ros-pill cyan" data-action="grant" data-on="true" data-id="{{../id}}" data-actor="{{actorId}}" title="No work hours are spent.">{{#if looking}}{{name}} is working on it: grant now{{else}}Grant to {{name}}{{/if}}</button>{{/if}}{{else}}<span class="ros-note">No Fixer is set up yet.</span>{{/each}}</div>
+      <div class="rfx-acts"><button type="button" class="ros-mini cyan {{#if stocking}}on{{/if}}" data-action="stock" data-id="{{id}}">{{#if stocking}}Done with the shelf{{else}}Change the shelf{{/if}}</button><button type="button" class="ros-mini" data-action="merchantEdit" data-id="{{id}}">Name and trade…</button><button type="button" class="ros-mini" data-action="merchantRetire" data-id="{{id}}">{{#if retired}}Bring back{{else}}Retire{{/if}}</button></div></div></div>{{/each}}
+    {{#if choices}}<datalist id="rfx-choices">{{#each choices}}<option value="{{text}}"></option>{{/each}}</datalist>{{/if}}
   </div>
   {{/if}}
 
@@ -113,14 +128,17 @@
     {{#if legacy.length}}<h3 class="ros-hd">Closed earlier with resources committed · {{legacy.length}}</h3>
     <p class="ros-note">An older version let a GM close these for good after something had been spent. They are not reopened or refunded. Check each by hand, then mark it reviewed.</p>
     {{#each legacy}}{{> rfxOrder this side="gm"}}{{/each}}{{/if}}
-    <h3 class="ros-hd cyan">All orders · {{all.length}}</h3>
-    {{#each all}}{{> rfxOrder this side="gm"}}{{else}}<p class="ros-empty">No orders in this world yet.</p>{{/each}}
+    {{#if allView.open.length}}<h3 class="ros-hd cyan">Under way · {{allView.open.length}}</h3>{{#each allView.open}}{{> rfxOrder this side="gm"}}{{/each}}{{/if}}
+    {{#unless all.length}}<p class="ros-empty">No orders in this world yet.</p>{{/unless}}
+    {{#if allView.done.length}}<h3 class="ros-hd rfx-fin"><span>Finished · {{allView.done.length}}</span>{{#if allView.clear}}<button type="button" class="ros-mini cyan" data-action="clearDone" data-list="gm">Clear finished orders</button>{{/if}}</h3>{{#each allView.done}}{{> rfxOrder this side="gm"}}{{/each}}{{/if}}
+    {{#if allView.hidden}}<p class="ros-note rfx-hid">{{allView.hidden}} cleared. <button type="button" class="ros-mini" data-action="showDone" data-on="true">Show them</button></p>{{/if}}{{#if allView.back}}<p class="ros-note rfx-hid"><button type="button" class="ros-mini" data-action="showDone" data-on="false">Hide the cleared ones again</button></p>{{/if}}
     <p class="ros-note">Commerce groups: {{groupSource}}.</p>
   </div>
   {{/if}}
 
   <footer class="ros-bottom">
     {{#if (eq tab "shop")}}{{#if detail.choose}}<button type="button" class="ros-btn gear" disabled>Choose how to get it</button>{{/if}}{{#if detail.button}}<button type="button" class="ros-btn gear" data-action="request" {{#if noRecord}}disabled{{/if}} {{#if busy}}disabled{{/if}}>{{detail.button}}</button>{{/if}}{{/if}}
+    {{#if (eq tab "orders")}}{{#unless noShopper}}<button type="button" class="ros-btn gear" data-action="newOrder">Place a new order</button>{{/unless}}{{/if}}
     {{#if (eq tab "gm")}}<button type="button" class="ros-btn gear" data-action="npcOffer">New NPC offer…</button>{{/if}}
     {{#if (eq tab "merchants")}}<button type="button" class="ros-btn gear" data-action="merchantEdit" data-id="">Add merchant…</button>{{/if}}
     <span class="ros-status" role="status">{{status}}</span>

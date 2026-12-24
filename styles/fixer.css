@@ -169,3 +169,26 @@
 #rfx-pings .go { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 10px; text-align: left; white-space: normal; font-size: 13px; }
 #rfx-pings .go b { font-family: Rajdhani, 'Arial Narrow', sans-serif; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: #ff4655; }
 #rfx-pings .go:hover, #rfx-pings .go:focus-visible, #rfx-pings .shut:hover, #rfx-pings .shut:focus-visible { background: #1b1013; } #rfx-pings .shut { flex: none; padding: 0 12px; font-size: 16px; color: #c98d96; }
+
+/* ---- clearing, shelves by hand, hours, contacts (0.10.0) ---- */
+.rfx .rfx-fin { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .rfx .rfx-fin button, .rfx .rfx-hid button { width: auto; line-height: 1; }
+.rfx .rfx-merchant[hidden] { display: none; }
+.rfx .rfx-find-merchant { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; } .rfx .rfx-find-merchant input.rfx-search { flex: 1 1 200px; } .rfx .rfx-find-merchant button { width: auto; line-height: 1; }
+.rfx .rfx-find-merchant label { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--soft, #e8c9cd); } .rfx .rfx-find-merchant label input { width: 16px; height: 16px; margin: 0; } .rfx .rfx-mcount { margin: 0; }
+.rfx .rfx-stock.hit a { color: var(--yellow, #fcee0a); }
+.rfx .rfx-stock.edit { grid-template-columns: minmax(0, 1fr) auto 130px 72px 76px; align-items: center; } .rfx .rfx-stock .rfx-qty { justify-content: flex-end; } .rfx .rfx-stock .rfx-qty b { min-width: 52px; text-align: center; color: var(--text, #f5e9ea); } .rfx .rfx-stock button { width: auto; }
+.rfx .rfx-shelf summary i { font-style: normal; color: var(--muted, #c98d96); }
+.rfx .rfx-restock { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--cyan-dim, #145a63); background: #08090b; }
+.rfx .rfx-restock label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--soft, #e8c9cd); } .rfx .rfx-restock label:first-child { flex: 1 1 220px; }
+.rfx .rfx-restock input { width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--red-dim, #7a2531); border-radius: 0; background: #120709; color: var(--text, #f5e9ea); } .rfx .rfx-restock input[type="number"] { width: 64px; } .rfx .rfx-restock button { width: auto; } .rfx .rfx-restock p { flex-basis: 100%; margin: 0; }
+.rfx .rfx-who b.h { color: var(--cyan, #5ef6ff); }
+.rfx .rfx-account { align-items: center; gap: 4px 22px; padding: 10px 14px; } .rfx .rfx-account p { flex-basis: 100%; margin: 2px 0 0; color: var(--muted, #c98d96); }
+.rfx .rfx-hours b { display: block; font: 700 26px/1.05 var(--head, Rajdhani, sans-serif); color: var(--cyan, #5ef6ff); } .rfx .rfx-hours span { font-size: 12px; }
+.rfx .rfx-sums { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; } .rfx .rfx-sums .plus { color: var(--muted, #c98d96); }
+.rfx .rfx-trades { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.rfx .rfx-trades .rfx-trade { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; height: auto; min-height: 0; padding: 9px 12px; line-height: 1.3; text-align: left; white-space: normal; border: 1px solid var(--cyan-dim, #145a63); border-radius: 0; background: #08090b; color: var(--soft, #e8c9cd); font-size: 12px; cursor: pointer; }
+.rfx .rfx-trade b { font: 700 15px/1.15 var(--head, Rajdhani, sans-serif); letter-spacing: .05em; text-transform: uppercase; color: var(--text, #f5e9ea); } .rfx .rfx-trade em { margin-top: 4px; font-style: normal; font-weight: 600; color: var(--cyan, #5ef6ff); }
+.rfx .rfx-trade:hover:not(:disabled) { border-color: var(--cyan, #5ef6ff); background: #0a1a1d; } .rfx .rfx-trades .rfx-trade:disabled { opacity: .5; cursor: default; }
+/* Inside the RAVEN//OS console a GM's two tabs are in the console's own menu. */
+.ros.rfx.rcn-docked .rfx-root.gm .ros-top { display: none !important; }
+.rfx .rfx-mline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; margin-top: 6px; } .rfx .rfx-mline > div { margin: 0 !important; }

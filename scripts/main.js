@@ -1,5 +1,5 @@
 /**
- * RAVEN//OS — Fixer 0.9.0 — entry point.
+ * RAVEN//OS — Fixer 0.10.0 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
@@ -14,7 +14,7 @@ import { postOffer } from './foundry/offers.js';
 import { merchants, merchantById, campaignWeek, shelf, contacts, grantContact, saveMerchant } from './foundry/merchants.js';
 import { contactHours } from './core/hours.js';
 import { STATUSES } from './core/overrides.js';
-import { openFixer, refreshFixer, postFromForm } from './ui/app.js';
+import { openFixer, refreshFixer, postFromForm, fixerTab } from './ui/app.js';
 import { joinConsole, tasks } from './foundry/console.js';
 import { look, watchPings, catchUp } from './ui/pings.js';
 
@@ -52,7 +52,7 @@ Hooks.once('ready', async () => {
   look(); // how things are now: only what changes from here on is worth a message
   catchUp(openFixer); // and one line about what was already waiting
   addHudButton();
-  try { const hub = game.modules.get('raven-os-interface-core'); if (hub?.active) joinConsole(hub.api?.console, { open: openFixer, offerForm: gmOnly(postFromForm) }); } catch (e) { warn('console', e); }
+  try { const hub = game.modules.get('raven-os-interface-core'); if (hub?.active) joinConsole(hub.api?.console, { open: openFixer, offerForm: gmOnly(postFromForm), showing: fixerTab }); } catch (e) { warn('console', e); }
   Hooks.callAll(`${MOD}.ready`, game.modules.get(MOD).api);
   // Waits clear by themselves (downtime awarded, combat over, GM came back): look again once a minute while anything is open.
   if (game.user.isGM) setInterval(() => { if (hasOpenWork()) scheduleReconcile('timer'); }, 60000);

@@ -147,3 +147,12 @@ export const visibleOrders = () => allOrders().filter((o) => canSee(o, game.user
 export const gmNotes = (orderId) => (game.user.isGM ? allEvents().filter((e) => e.type === 'gmnote' && e.orderId === orderId && e.role === 'executor')
   .sort((a, b) => a.time - b.time).map((e) => ({ text: String(e.note ?? ''), by: e.author, at: e.time })) : []);
 export const hasRecord = () => !!myRecord();
+
+/* ---- finished orders this user has put out of sight ----
+ * Only a list of ids on their own user. The records stay: shelves, hours and refunds are worked out from them. */
+export const clearedIds = () => new Set(game.user.flags?.[MOD]?.cleared ?? []);
+export async function clearOrders(ids) {
+  const known = new Set(allOrders().map((o) => o.id)), all = [...new Set([...clearedIds(), ...ids])].filter((id) => known.has(id));
+  await game.user.update({ [`flags.${MOD}.cleared`]: all });
+}
+export const showCleared = (ids) => { const back = new Set(ids), left = [...clearedIds()].filter((id) => !back.has(id)); return game.user.update({ [`flags.${MOD}.cleared`]: left }); };

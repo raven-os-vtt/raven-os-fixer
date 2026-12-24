@@ -8,7 +8,7 @@ import { products } from './catalogue.js';
 import { append, allEvents, allOrders, ledger, outboxOf } from './store.js';
 import { fixerCandidates, identity } from './crew.js';
 import { eventId } from '../core/ids.js';
-import { STARTERS, readMerchant, shelfOf, weekOf, contactsFrom, contactId, contactRev, knows, pendingOf } from '../core/merchants.js';
+import { STARTERS, readMerchant, readStock, stockable, STOCK_MAX, shelfOf, weekOf, contactsFrom, contactId, contactRev, knows, pendingOf } from '../core/merchants.js';
 
 /** The merchants of this world: the GM's list, or the ten the module comes with. */
 export function merchants() {
@@ -23,7 +23,7 @@ let shelves = { list: null, rules: '', by: new Map() };
 export async function shelf(merchant, week = campaignWeek()) {
   const list = await products(), overrides = setting('overrides') ?? [], rules = JSON.stringify(overrides);
   if (shelves.list !== list || shelves.rules !== rules) shelves = { list, rules, by: new Map() };
-  const key = JSON.stringify([merchant.id, merchant.trade, merchant.size, week]);
+  const key = JSON.stringify([merchant.id, merchant.trade, merchant.size, week, merchant.stock ?? []]);
   if (!shelves.by.has(key)) shelves.by.set(key, shelfOf(merchant, week, list, { overrides }));
   return shelves.by.get(key);
 }
@@ -80,3 +80,19 @@ export async function saveMerchant(data) {
   if (at >= 0) list[at] = m; else list.push(m);
   await store(list); return m;
 }
+/** GM: how many of one item this merchant has each week. 0 takes it off the shelf; null goes back to what the week brings. */
+export async function setStock(merchantId, uuid, qty) {
+  gm();
+  const m = merchantById(merchantId); if (!m) throw new Error('That merchant no longer exists.');
+  const rest = (m.stock ?? []).filter((l) => l.uuid !== uuid);
+  if (qty !== null) {
+    if (!Number.isSafeInteger(qty) || qty < 0 || qty > 99) throw new Error('0 to 99 of one item.');
+    if (rest.length >= STOCK_MAX) throw new Error(`That is ${STOCK_MAX} changes for one merchant already. Take one back first.`);
+    rest.push({ uuid, qty });
+  }
+  return saveMerchant({ id: m.id, stock: readStock(rest) });
+}
+/** GM: the shelf as it would be without any changes by hand. */
+export const resetStock = (merchantId) => saveMerchant({ id: merchantId, stock: [] });
+/** What a GM can put on this merchant's shelf: everything of the trade with a sound price and no rule against it, whatever it costs. */
+export async function stockChoices(merchant) { const rules = setting('overrides') ?? []; return (await products()).filter((p) => stockable(p, merchant.trade, rules)); }

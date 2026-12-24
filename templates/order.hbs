@@ -1,6 +1,6 @@
 <div class="ros-row rfx-order {{cls}} {{#if jump}}jump{{/if}}" data-order="{{id}}">
   <div class="top"><span class="nm"><img class="ros-ico" src="{{img}}" alt="" onerror="this.style.display='none'"><a data-action="openItem" data-uuid="{{uuid}}">{{name}}</a> ×{{qty}}</span>
-    {{#if npc}}<span class="rfx-chip npc">NPC</span>{{/if}}{{#if live}}<span class="rfx-chip attention">Live</span>{{/if}}<span class="rfx-chip state {{cls}}">{{label}}</span><span class="rfx-price">{{#if charge}}{{charge}}{{else}}{{total}}{{/if}}</span></div>
+    {{#if npc}}<span class="rfx-chip npc">NPC</span>{{/if}}{{#unless live}}<span class="rfx-chip" title="A try-out, made while live settlement was off for this character. No eurobucks, items or hours moved.">Preview</span>{{/unless}}<span class="rfx-chip state {{cls}}">{{label}}</span><span class="rfx-price">{{#if charge}}{{charge}}{{else}}{{total}}{{/if}}</span></div>
   <small>{{#if npc}}{{customer}} offers {{total}} for the goods{{#if (eq side "gm")}} · {{fixer}}{{/if}}{{else}}{{#if (eq side "customer")}}From {{fixer}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}}{{#unless hand}} · approved up to {{total}}{{/unless}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}{{/if}}</small>
   {{#if pend}}<div class="rfx-rev"><span>Revised offer: <s>{{pend.was}}</s> → <b>{{pend.now}}</b> ({{pend.delta}})</span>{{#if pend.reason}}<span class="why">“{{pend.reason}}”</span>{{/if}}</div>{{/if}}
   {{#if hand}}<div class="rfx-hand" role="group" aria-label="Hand Off">{{#if (eq side "fixer")}}<b>{{hand.title}}</b>{{/if}}

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0 (2026-12-24)
+From Kieran's first pass through the console.
+- **Finished orders** have their own list with **Clear finished orders**, for the GM, the desk and My orders. It clears your own view only: the records stay, and "Show them" brings them back.
+- The **Live** tag is gone. An order that moved nothing now says **Preview**, with an explanation when you point at it.
+- **Merchants:** search by merchant or item, filter by trade and by who knows them, open or fold all shelves. **Change the shelf** lets a GM add an item, change how many there are a week, or take one off. It holds every week until it is undone.
+- **Contacts:** making a contact is a clear choice of who to look for, with the hours on each button and how many there are to find.
+- **Work hours:** one figure ("12.5 hours"), made of whole downtime days and the hours left over, also at the top of the window.
+- **My orders** has **Place a new order**. "Authority online" is now "GM connected".
+- Opens inside the RAVEN//OS console (Interface Core 0.12.0).
+
 ## 0.9.0 (2026-12-24)
 **The Fixer in the RAVEN//OS console** (Interface Core 0.11.0 or newer; without it nothing changes).
 - Every open order is a line in the console: what needs you, what waits on someone else, with the amount and the next step. A click opens that order here. Lines are worked out from the orders themselves, so a missed message hides nothing.

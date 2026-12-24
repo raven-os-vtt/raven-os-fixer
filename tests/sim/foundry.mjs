@@ -167,7 +167,7 @@ export class Client {
 
   async load() {
     const self = this, w = () => this.world, S = this.server;
-    const user = (id) => { const u = w().users[id]; return u && { ...u, id, get character() { return u.character ? actor(u.character) : null; }, get active() { return S.clients.some((c) => c.open && c.userId === id); } }; };
+    const user = (id) => { const u = w().users[id]; return u && { ...u, id, get character() { return u.character ? actor(u.character) : null; }, get active() { return S.clients.some((c) => c.open && c.userId === id); }, update: (changes) => self.send({ op: 'user', id, changes }) }; };
     const cache = new Map(); // one wrapper per document, like Foundry
     const actor = (id) => { if (!w().actors[id]) return undefined; if (!cache.has(id)) cache.set(id, wrapActor(id)); return cache.get(id); };
     const wrapActor = (id) => ({ id, documentName: 'Actor', get name() { return w().actors[id]?.name; }, get type() { return w().actors[id]?.type; }, get system() { return w().actors[id]?.system; }, get flags() { return w().actors[id]?.flags; }, get ownership() { return w().actors[id]?.ownership; },

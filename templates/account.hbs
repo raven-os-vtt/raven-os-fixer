@@ -1,9 +1,8 @@
 <div class="rfx-account">
   {{#if unknown}}<span><b>{{name}}</b> No Crew Tools downtime account yet. A GM opens Downtime once to make it.</span>
   {{else}}
-  <span class="who">{{name}}</span>
-  <span>Crew Tools downtime <b>{{days}} {{dayWord}}</b>{{#if reserved}} <i>({{reserved}} more reserved for Medtech work)</i>{{/if}}</span>
-  <span>Banked Fixer work hours <b>{{bank}}h</b></span>
-  <details><summary>How this works</summary><p>One downtime day, once it is spent on Fixer work, funds {{dayHours}} work hours. That is an amount of work, not {{dayHours}} hours on the clock: no time passes in the world. Banked hours are used first. A whole day is only drawn when the bank runs out, and what is left of it stays in the bank. What you have now could fund up to {{potential}} work hours; your days stay days until one is needed.</p></details>
+  <div class="rfx-hours"><b>{{potential}} hours</b><span>{{name}} can spend</span></div>
+  <div class="rfx-sums"><span><b>{{days}}</b> downtime {{dayWord}}{{#if days}} <i>= {{dayPart}} hours</i>{{/if}}</span><span class="plus">+</span><span><b>{{bank}}h</b> left over from days already started</span>{{#if reserved}}<span><i>({{reserved}} more reserved for Medtech work)</i></span>{{/if}}</div>
+  <p>Your GM's payouts add downtime days. A day turns into {{dayHours}} work hours when you first need it, so the leftover hours don't change until you spend some.</p>
   {{/if}}
 </div>

@@ -59,7 +59,15 @@ export function readMerchant(m) {
   const name = String(m?.name ?? '').trim().slice(0, 60);
   if (!name || !/^[A-Za-z0-9]{1,32}$/.test(m.id ?? '') || !TRADES[m.trade]) return null;
   const rank = Number.isSafeInteger(m.fixerRank) && m.fixerRank >= 1 && m.fixerRank <= 10 ? m.fixerRank : 0;
-  return { id: m.id, name, trade: m.trade, size: SIZES[m.size] ? m.size : 'retailer', level: MERCHANT_LEVELS[m.level] ? m.level : 'merchant', fixerRank: rank, retired: m.retired === true };
+  const stock = readStock(m.stock);
+  return { id: m.id, name, trade: m.trade, size: SIZES[m.size] ? m.size : 'retailer', level: MERCHANT_LEVELS[m.level] ? m.level : 'merchant', fixerRank: rank, retired: m.retired === true, ...(stock.length ? { stock } : {}) };
+}
+/** What a GM set by hand: [{ uuid, qty }], qty 0 for a line taken off the shelf. It counts every week, until it is taken back. */
+export const STOCK_MAX = 60;
+export function readStock(list) {
+  const by = new Map();
+  for (const l of Array.isArray(list) ? list : []) if (typeof l?.uuid === 'string' && l.uuid && l.uuid.length <= 200 && Number.isSafeInteger(l.qty) && l.qty >= 0 && l.qty <= 99) by.set(l.uuid, l.qty);
+  return [...by].slice(-STOCK_MAX).map(([uuid, qty]) => ({ uuid, qty }));
 }
 /** The number to beat. A merchant who is a Fixer adds their rank once. */
 export const bargains = (m) => MERCHANT_LEVELS[m.level].base + m.fixerRank;
@@ -83,7 +91,7 @@ const plain = (p) => (p.isSystemPack ? 4 : 1) * (p.quality && p.quality !== 'sta
 /** What a merchant could ever put on a shelf: goods of the trade with a sound price, open to every player, with no GM rule against them. */
 export const stockable = (p, trade, overrides = []) => tradeOf(p) === trade && p.open !== false && !reviewFlags(p).length && resolveOverride(p, overrides).status === 'allowed';
 
-/** This week's lines: [{ uuid, name, img, type, price, qty, kind: 'staple' | 'weekly' | 'rare' }]. */
+/** This week's lines: [{ uuid, name, img, type, price, qty, kind: 'staple' | 'weekly' | 'rare' | 'gm', byGM? }]. */
 export function shelfOf(merchant, week, catalogue, { overrides = [] } = {}) {
   const size = SIZES[merchant.size], id = merchant.id, pool = catalogue.filter((p) => stockable(p, merchant.trade, overrides));
   const common = pool.filter((p) => p.price <= COMMON_CAP), dear = pool.filter((p) => p.price > COMMON_CAP && p.price <= size.rareCap);
@@ -94,7 +102,13 @@ export function shelfOf(merchant, week, catalogue, { overrides = [] } = {}) {
   // Quantities in sale units (ammunition in packs). Several of the everyday things, one of anything above 100eb.
   const many = (p, ...seed) => (p.price <= 20 ? between([5, 10], pick01(id, 'qty', p.uuid, ...seed)) : between([2, 5], pick01(id, 'qty', p.uuid, ...seed)));
   const line = (kind, qty) => (p) => ({ uuid: p.uuid, name: p.name, img: p.img, type: p.type, price: p.price, qty: qty(p), kind });
-  return [...staples.map(line('staple', (p) => many(p))), ...weekly.map(line('weekly', (p) => many(p, week))), ...rare.map(line('rare', () => 1))];
+  const lines0 = [...staples.map(line('staple', (p) => many(p))), ...weekly.map(line('weekly', (p) => many(p, week))), ...rare.map(line('rare', () => 1))];
+  // On top of that, what a GM set. An item that is not (or no longer) this trade's to sell is passed over, not forced in.
+  for (const { uuid, qty } of merchant.stock ?? []) {
+    const at = lines0.findIndex((l) => l.uuid === uuid), p = at < 0 && qty ? pool.find((x) => x.uuid === uuid) : null;
+    if (at >= 0) { if (qty) lines0[at] = { ...lines0[at], qty, byGM: true }; else lines0.splice(at, 1); } else if (p) lines0.push({ ...line('gm', () => qty)(p), byGM: true });
+  }
+  return lines0;
 }
 
 /* ---------------- where the goods for one order come from ---------------- */
