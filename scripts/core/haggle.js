@@ -8,13 +8,14 @@
  */
 export const SIDES = Object.freeze(['sale', 'buy']);
 /**
- * How hard someone bargains when they have no sheet: COOL + Trading (+ rank) as one number. House numbers, from Orrin's
- * drafts (buyers 8–14, a supplier at 14, skill bands 10–13 normal, 14–17 professional, 18+ exceptional).
+ * How hard someone bargains when they have no sheet: COOL + Trading as one number, Operator Rank not included.
+ * Kieran's approved levels (with Orrin, 2026-12-23). A client who is a Fixer adds their rank once, on top.
  */
 export const BARGAINERS = Object.freeze({
-  novice: { label: 'Novice', base: 8 }, ordinary: { label: 'Ordinary', base: 11 }, professional: { label: 'Professional', base: 14 }, exceptional: { label: 'Exceptional', base: 18 },
+  inexperienced: { label: 'Inexperienced', base: 6 }, casual: { label: 'Casual', base: 8 }, regular: { label: 'Regular', base: 10 }, experienced: { label: 'Experienced', base: 12 },
+  shrewd: { label: 'Shrewd', base: 13 }, professional: { label: 'Professional', base: 14 }, expert: { label: 'Expert', base: 16 }, legendary: { label: 'Legendary', base: 18 },
 });
-export const bargainer = (key, fallback = 'ordinary') => { const k = BARGAINERS[key] ? key : fallback; return { key: k, ...BARGAINERS[k] }; };
+export const bargainer = (key, fallback = 'regular') => { const k = BARGAINERS[key] ? key : fallback; return { key: k, ...BARGAINERS[k] }; };
 export const validOpponent = (o) => !!o && Number.isSafeInteger(o.base) && o.base >= 0 && o.base <= 60 && !!String(o.label ?? '').trim();
 
 const percent = (rank) => (rank >= 9 ? 20 : rank >= 1 ? 10 : 0);

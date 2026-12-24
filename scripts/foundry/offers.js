@@ -26,7 +26,7 @@ export function offerFigures({ unitPrice, qty, payment, handoff, bonus = () => 0
   return handoffsOf({ handoff }).map((kind) => { const extra = bonus(kind), total = payment + extra; return { kind, total, extra, cost, profit: total - cost, hours: fixerSourcingHours(category, { delivery: kind === 'delivery' }) }; });
 }
 
-export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1, payment, handoff = 'either', bonus = 0, notes = '', bargaining = 'ordinary', opponentActorId = null } = {}) {
+export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1, payment, handoff = 'either', bonus = 0, notes = '', bargaining = 'regular', opponentRank = 0, opponentActorId = null } = {}) {
   if (!game.user.isGM) throw new Error('Only a GM can post an NPC offer.');
   const target = offerTargets().find((t) => t.actorId === fixerActorId && (!fixerUserId || t.userId === fixerUserId));
   if (!target) throw new Error('Choose a Fixer whose player is set up to trade as them.');
@@ -42,7 +42,10 @@ export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1
   // Who the Fixer would be haggling with: a sheet's own numbers, or one of the presets. Kept as it is now.
   const actor = opponentActorId ? game.actors.get(opponentActorId) : null, own = actor ? bargainBase(actor) : null;
   if (opponentActorId && !own) throw new Error('That actor has no COOL and Trading to roll with. Choose a character or a mook, or one of the presets.');
-  const preset = bargainer(bargaining), opponent = own ? { label: actor.name, base: own.base, actorId: actor.id } : { label: preset.label, base: preset.base, preset: preset.key };
+  if (!Number.isSafeInteger(opponentRank) || opponentRank < 0 || opponentRank > 10) throw new Error('An Operator Rank is 1 to 10.');
+  const preset = bargainer(bargaining);
+  // A sheet's number already has the rank in it; a preset gets it added, once.
+  const opponent = own ? { label: actor.name, base: own.base, actorId: actor.id } : { label: `${preset.label}${opponentRank ? `, Fixer rank ${opponentRank}` : ''}`, base: preset.base + opponentRank, preset: preset.key, rank: opponentRank };
   await priceTiers();
   const orderId = foundry.utils.randomID(16);
   const live = liveAllowed([target.actorId]);

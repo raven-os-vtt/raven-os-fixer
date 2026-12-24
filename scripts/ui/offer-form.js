@@ -24,7 +24,7 @@ export async function npcOfferForm() {
   let picked = null, rival = null; // the item, and the actor on the other side when it is not a preset
   const people = game.actors.filter((a) => ['character', 'mook'].includes(a.type)).sort((a, b) => a.name.localeCompare(b.name));
   const read = (form) => { const f = form.elements, num = (n) => (f[n].value.trim() === '' ? NaN : Number(f[n].value)); const [fixerActorId, fixerUserId] = f.fixer.value.split(':');
-    return { fixerActorId, fixerUserId, name: f.name.value.trim(), uuid: picked?.uuid ?? null, qty: num('qty'), payment: num('payment'), handoff: f.handoff.value, bonus: num('bonus'), notes: f.notes.value.trim(), bargaining: f.bargaining.value === 'actor' ? 'ordinary' : f.bargaining.value, opponentActorId: f.bargaining.value === 'actor' ? rival?.id ?? null : null }; };
+    return { fixerActorId, fixerUserId, name: f.name.value.trim(), uuid: picked?.uuid ?? null, qty: num('qty'), payment: num('payment'), handoff: f.handoff.value, bonus: num('bonus'), notes: f.notes.value.trim(), bargaining: f.bargaining.value === 'actor' ? 'regular' : f.bargaining.value, opponentRank: f.bargaining.value !== 'actor' && f.isFixer.checked ? Number(f.rank.value) : 0, opponentActorId: f.bargaining.value === 'actor' ? rival?.id ?? null : null }; };
   const content = `<div class="ros-root ros-pad rfx-form rfx-offer">
     <div class="rfx-two"><label>For<select name="fixer">${targets.map((t) => `<option value="${t.key}">${esc(t.name)} · Operator ${t.rank}${t.shared ? ` · ${esc(t.player)}` : ''}</option>`).join('')}</select></label>
       <label>Who is asking<input type="text" name="name" maxlength="80" placeholder="e.g. Rourke" autocomplete="off" autofocus></label></div>
@@ -33,7 +33,8 @@ export async function npcOfferForm() {
     <div class="rfx-two"><label>How many<input type="number" name="qty" min="1" max="99" step="1" value="1"></label>
       <label>Payment for the goods (eb)<input type="number" name="payment" min="0" step="1"></label></div>
     <div class="rfx-two"><label>Handoff<select name="handoff"><option value="either">Either: the Fixer chooses</option><option value="collection">They collect</option><option value="delivery">The Fixer delivers</option></select></label>
-      <label>How they bargain<select name="bargaining">${Object.entries(BARGAINERS).map(([k, b]) => `<option value="${k}" ${k === 'ordinary' ? 'selected' : ''}>${b.label} (${b.base})</option>`).join('')}<option value="actor">Use an actor's sheet…</option></select></label></div>
+      <label>How they bargain<select name="bargaining">${Object.entries(BARGAINERS).map(([k, b]) => `<option value="${k}" ${k === 'regular' ? 'selected' : ''}>${b.label} (${b.base})</option>`).join('')}<option value="actor">Use an actor's sheet…</option></select></label></div>
+    <div class="rfx-isfixer" data-preset><label><input type="checkbox" name="isFixer"> Is a Fixer?</label><label hidden data-rank>Operator rank<select name="rank">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i === 3 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label></div>
     <div class="rfx-find" data-rival hidden><label>Whose sheet<input type="search" name="rival" placeholder="Search characters and mooks…" autocomplete="off"></label>
       <div class="rfx-hits" role="listbox" aria-label="Matching actors"></div></div>
     <div class="rfx-notesrow"><label>Special notes (the Fixer reads these)<textarea name="notes" rows="2" maxlength="600" placeholder="e.g. Black tie. My people don't deal with anyone in a tracksuit."></textarea></label>
@@ -53,7 +54,7 @@ export async function npcOfferForm() {
       };
       const show = () => {
         const v = read(form), t = targets.find((x) => x.actorId === v.fixerActorId && x.userId === v.fixerUserId), lines = [], miss = [];
-        const byActor = f.bargaining.value === 'actor'; rbox.hidden = !byActor;
+        const byActor = f.bargaining.value === 'actor'; rbox.hidden = !byActor; root.querySelector('[data-preset]').hidden = byActor; root.querySelector('[data-rank]').hidden = !f.isFixer.checked;
         if (!v.name) miss.push('who is asking'); if (!picked) miss.push('the item');
         const qtyOk = Number.isSafeInteger(v.qty) && v.qty >= 1 && v.qty <= 99, payOk = Number.isSafeInteger(v.payment) && v.payment >= 0, bonusOk = Number.isSafeInteger(v.bonus) && v.bonus >= 0;
         if (!qtyOk) miss.push('a quantity from 1 to 99'); if (!payOk) miss.push('the payment'); if (!bonusOk) miss.push('the bonus as a whole number'); if (byActor && !rival) miss.push('whose sheet to roll against');

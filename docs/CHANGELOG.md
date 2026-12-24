@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.7 (2026-12-23)
+- How a client bargains uses the levels Kieran approved: Inexperienced 6, Casual 8, Regular 10 (default), Experienced 12, Shrewd 13, Professional 14, Expert 16, Legendary 18. These are COOL + Trading. "Is a Fixer?" adds an Operator Rank on top, once. An actor's own sheet already includes it. Offers already out keep the number they were written with.
+
 ## 0.5.6 (2026-12-23)
 **Haggle.** A Fixer can haggle once with the client, while an NPC's offer is open, and once with the supplier, before the goods are bought (crew orders too).
 - The roll is RED's own Haggle roll with its dialog, LUCK, criticals and chat card, against the other side's COOL + Trading (+ rank) + 1d10. It has to be beaten; a tie is no deal.

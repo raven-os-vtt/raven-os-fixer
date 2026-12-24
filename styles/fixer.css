@@ -120,3 +120,8 @@
 .rfx .rfx-met { display: flex; align-items: center; gap: 6px; margin: 6px 0 0 24px; font-size: 12px; color: var(--text, #f5e9ea); cursor: pointer; }
 .rfx .rfx-met input { width: 16px; height: 16px; margin: 0; flex: none; }
 .rfx .rfx-notesrow { display: grid; grid-template-columns: 1fr 110px; gap: 0 12px; }
+.rfx .rfx-isfixer { display: flex; align-items: center; gap: 16px; min-height: 34px; }
+.rfx .rfx-isfixer[hidden], .rfx .rfx-isfixer label[hidden] { display: none; }
+.rfx .rfx-isfixer label { display: flex; align-items: center; gap: 6px; margin: 0; }
+.rfx .rfx-isfixer input { width: 16px; height: 16px; margin: 0; padding: 0; border: 0; background: none; flex: none; }
+.rfx .rfx-isfixer select { width: 64px; margin: 0; }

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, MOD, RIFLE, KEVLAR } from './sim/world.mjs';
-import { saleAfter, buyAfter, readAttempt, bargainer, haggleKey } from '../scripts/core/haggle.js';
+import { saleAfter, buyAfter, readAttempt, bargainer, BARGAINERS, haggleKey } from '../scripts/core/haggle.js';
 import { foldOrder, npcTotal, goodsPay, forPlayer, actionsFor, bonusFor } from '../scripts/core/orders.js';
 
 test('selling: 10% over market from Rank 1, 20% from Rank 9, and never worse than the offer', () => {
@@ -14,7 +14,7 @@ test('buying: 10% off, or six for the price of five from Rank 3, whichever saves
 test('an attempt is read from its two totals: a tie is no deal, and a claimed win is ignored', () => {
   assert.equal(readAttempt({ side: 'buy', mine: 20, theirs: 20, rank: 6, won: true }).won, false); assert.equal(readAttempt({ side: 'buy', mine: 21, theirs: 20, rank: 6 }).won, true);
   for (const bad of [{ side: 'x', mine: 1, theirs: 0, rank: 6 }, { side: 'buy', mine: '30', theirs: 0, rank: 6 }, { side: 'buy', mine: 30, theirs: 0, rank: 0 }, { side: 'buy', mine: 30, theirs: 0, rank: 99 }]) assert.equal(readAttempt(bad), null);
-  assert.deepEqual([bargainer('exceptional').base, bargainer('nonsense').base], [18, 11]);
+  assert.deepEqual([Object.values(BARGAINERS).map((b) => b.base), bargainer('nonsense').base], [[6, 8, 10, 12, 13, 14, 16, 18], 10]);
 });
 
 const offer = (npc = {}, o = {}) => ({ type: 'npcoffer', role: 'executor', author: 'gm', orderId: 'n', time: 1, fixerActorId: 'IVARS', fixerUserId: 'steven', routeId: 'fixer:IVARS', line: { uuid: RIFLE.uuid, name: 'Assault Rifle', unitPrice: 500, qty: 2, unitSize: 1 }, total: 1000, live: true, ...o,

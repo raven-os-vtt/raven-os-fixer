@@ -226,7 +226,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (b) lines.push({ won: b.won, text: `${first} haggled with the supplier: ${b.mine} against ${b.theirs}. ${b.won ? `Won: ${eb(buyAfter(o.line.unitPrice, o.line.qty, b.rank).cost)} instead of ${eb(list)} (${buyAfter(o.line.unitPrice, o.line.qty, b.rank).deal}).` : `${b.mine === b.theirs ? 'A tie is no deal' : 'No deal'}: the list price stands.`}` });
     if (rank >= 1 && !isGM) {
       const h = `${DEFAULT_ACTIVITIES.haggle}h`;
-      if (can['haggle-sale']) { const more = saleAfter(o.authorizedTotal, list, rank) - o.authorizedTotal; if (more > 0) open.push({ side: 'sale', text: `Haggle · ${h} · win +${eb(more)}`, title: `Roll against ${o.npc.opponent?.label ?? 'an ordinary buyer'}. If you lose, the offer stays as it is.` }); }
+      if (can['haggle-sale']) { const more = saleAfter(o.authorizedTotal, list, rank) - o.authorizedTotal; if (more > 0) open.push({ side: 'sale', text: `Haggle · ${h} · win +${eb(more)}`, title: `Roll against ${o.npc.opponent?.label ?? 'a regular buyer'}. If you lose, the offer stays as it is.` }); }
       if (can['haggle-buy']) { const less = list - buyAfter(o.line.unitPrice, o.line.qty, rank).cost; if (less > 0) open.push({ side: 'buy', text: `Haggle with the supplier · ${h} · win −${eb(less)}`, title: 'What you save is yours. If you lose, you pay the list price.' }); }
     }
     return lines.length || open.length ? { lines, open } : null;
@@ -353,7 +353,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.live && t.kind !== 'off' && !(t.kind === 'ok' && spendHours(t, cost).ok)) return this.#say(`A Haggle takes ${cost} work hours, and ${actor.name} doesn't have them.`);
     this.busy = true;
     try {
-      const opponent = side === 'buy' ? supplier() : { label: o.npc.name, base: o.npc.opponent?.base ?? 11 };
+      const opponent = side === 'buy' ? supplier() : { label: o.npc.name, base: o.npc.opponent?.base ?? 10 };
       const r = await rollHaggle(actor, opponent);
       if (!r) return this.#say('No roll was made. Nothing was spent.');
       if (!ask()) return this.#say('That order changed while you were rolling. The roll does not count and nothing was spent.');
