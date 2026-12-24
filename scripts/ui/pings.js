@@ -5,7 +5,7 @@
  */
 import { MOD, setting } from '../foundry/config.js';
 import { visibleOrders } from '../foundry/store.js';
-import { snapshot, pingFor } from '../core/pings.js';
+import { snapshot, pingFor, waitingFor } from '../core/pings.js';
 
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
 const KEEP = 4, STAY = 20000;
@@ -19,6 +19,8 @@ export function look() {
   seen = new Map(orders.map((o) => [o.id, snapshot(o)]));
   return before ? orders.map((o) => pingFor(before.get(o.id) ?? null, o, { ...user, who: names(o), eb })).filter(Boolean) : [];
 }
+/** On coming in: what was already waiting, in a line or two. */
+export const catchUp = (open) => { for (const p of waitingFor(visibleOrders(), { userId: game.user.id, isGM: game.user.isGM })) announce(p, open); };
 /** Records changed: look again once the burst is over. */
 export function watchPings(open) {
   clearTimeout(soon); soon = setTimeout(() => { for (const p of look()) announce(p, open); }, 150);
@@ -38,6 +40,6 @@ function toast(p, go) {
   main.addEventListener('click', () => { stop(); el.remove(); go(); }); shut.addEventListener('click', () => { stop(); el.remove(); });
   el.addEventListener('pointerenter', stop); el.addEventListener('pointerleave', wait);
   // One line per order: a newer one takes the place of the older.
-  el.dataset.order = p.orderId; for (const old of [...box.children]) if (old.dataset.order === p.orderId) old.remove();
+  el.dataset.order = p.orderId ?? p.tab; for (const old of [...box.children]) if (old.dataset.order === el.dataset.order) old.remove();
   box.append(el); while (box.children.length > KEEP) box.firstChild.remove(); wait();
 }

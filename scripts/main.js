@@ -1,5 +1,5 @@
 /**
- * RAVEN//OS — Fixer 0.8.0 — entry point.
+ * RAVEN//OS — Fixer 0.8.1 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
@@ -15,7 +15,7 @@ import { merchants, merchantById, campaignWeek, shelf, contacts, grantContact, s
 import { contactHours } from './core/hours.js';
 import { STATUSES } from './core/overrides.js';
 import { openFixer, refreshFixer } from './ui/app.js';
-import { look, watchPings } from './ui/pings.js';
+import { look, watchPings, catchUp } from './ui/pings.js';
 
 Hooks.once('init', () => {
   foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs`, rfxShelf: `modules/${MOD}/templates/shelf.hbs` });
@@ -47,6 +47,7 @@ Hooks.once('ready', async () => {
   priceTiers();
   if (game.user.isGM) await reconcile('ready');
   look(); // how things are now: only what changes from here on is worth a message
+  catchUp(openFixer); // and one line about what was already waiting
   addHudButton();
   Hooks.callAll(`${MOD}.ready`, game.modules.get(MOD).api);
   // Waits clear by themselves (downtime awarded, combat over, GM came back): look again once a minute while anything is open.

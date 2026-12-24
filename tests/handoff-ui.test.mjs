@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, RIFLE, KEVLAR } from './sim/world.mjs';
-import { snapshot, pingFor } from '../scripts/core/pings.js';
+import { snapshot, pingFor, waitingFor } from '../scripts/core/pings.js';
 
 const setup = (o = {}) => world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, ...o });
 const run = async (w) => { await w.gm.executor.reconcile(); await w.settle(); };
@@ -62,4 +62,13 @@ test('NPC: ticked, the GM is asked once and answers as them; the Fixer only know
   await w.steven.store.append('take', 'n1', {}); await w.settle(); const f = await open(w.steven, 'desk'); await f.act('handover', { id: 'n1', handoff: 'collection' }); await w.settle(); await run(w);
   assert.deepEqual(G(), ["handoff: Ivars is ready to hand over Assault Rifle. Rourke's side is yours."]); const h = (await open(w.steven, 'desk')).ctx.desk.holding[0]; assert.deepEqual([h.label, h.can.give], ['Waiting for Rourke', undefined]); assert.doesNotMatch(JSON.stringify(h), /\bGM\b/);
   const g = await open(w.gm, 'gm'); assert.deepEqual(g.ctx.queue[0].hand.stand, [{ side: 'npc', text: 'Hand Off as Rourke · pay 600eb', main: true }]); await g.act('stand', { id: 'n1', side: 'npc' }); await w.settle(); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS')], ['delivered', 5100]); w.close();
+});
+
+test('coming in later: one line for what was waiting, the open order first, and each wait named', async () => {
+  const w = await setup(), W = (c, userId) => waitingFor(c.store.visibleOrders(), { userId, isGM: userId === 'gm' }).map((p) => [p.tab, p.orderId, p.text]);
+  await w.place('o1'); await run(w); await w.wait(5); await w.retail('r1'); await run(w); assert.deepEqual([W(w.peon, 'peon'), W(w.steven, 'steven'), W(w.gm, 'gm')], [[['orders', 'o1', 'Assault Rifle is waiting for you.']], [['desk', 'o1', 'Assault Rifle is waiting for you.']], []]);
+  let m = (await open(w.peon, 'orders')).ctx.mine; assert.deepEqual(m.map((o) => o.id), ['o1', 'r1'], 'the delivered one is newer, and still below'); assert.match(m[0].note, /Ask the GM to call it off/);
+  await w.request('o2'); assert.deepEqual(W(w.steven, 'steven'), [['desk', null, '2 orders are waiting for you.']]);
+  await w.peon.store.append('receive', 'o1', { attempt: 0 }, 0); await w.settle(); assert.deepEqual(W(w.peon, 'peon'), []); w.gm.close(); await w.steven.store.append('give', 'o1', { attempt: 0 }, 0); await w.settle();
+  m = (await open(w.peon, 'orders')).ctx.mine.find((o) => o.id === 'o1'); assert.equal(m.label, 'Waiting for a GM to connect'); w.close();
 });

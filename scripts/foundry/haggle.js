@@ -24,8 +24,9 @@ async function fixerRoll(actor, rank) {
   return { roll, role };
 }
 const audience = () => [game.user.id, ...game.users.filter((u) => u.isGM && u.id !== game.user.id).map((u) => u.id)];
-/** 3D dice, if there are any, for the same people as the card. They are decoration: the roll never depends on them. */
-const dice3d = async (roll) => { try { if (game.modules.get('dice-so-nice')?.active) await game.dice3d?.showForRoll?.(roll, game.user, true, audience(), false); } catch (e) { warn('3D dice', e); } };
+/** 3D dice, if there are any, for the same people as the card. They are decoration: the roll waits a moment for them, never longer (in a background tab the animation does not end). */
+const DICE_WAIT = 5000;
+const dice3d = async (roll) => { try { if (game.modules.get('dice-so-nice')?.active) await Promise.race([game.dice3d?.showForRoll?.(roll, game.user, true, audience(), false), new Promise((r) => { setTimeout(r, DICE_WAIT); })]); } catch (e) { warn('3D dice', e); } };
 /** What RED's CPRRoll.roll() does (0.93.2, modules/rolls/cpr-rolls.js), without showing the dice to everyone. */
 async function rollQuietly(roll) {
   const die = async () => { const r = await new foundry.dice.Roll(roll.formula).evaluate(); await dice3d(r); return r; };
@@ -52,9 +53,10 @@ export async function rollHaggle(actor, opponent, { ask = false } = {}) {
         roll.entityData = { actor: actor.id, token: null, tokens: [], item: role?.id };
         roll.criticalCard = roll.wasCritical();
         const card = await foundry.applications.handlebars.renderTemplate(roll.rollCard, roll);
-        // All of it is between the Fixer and the GM.
+        // All of it is between the Fixer and the GM. No `rolls` on the message: Foundry tells the whole table "… privately rolled some dice" about a whisper that has them.
+        dice3d(other);
         const esc = foundry.utils.escapeHTML;
-        await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), whisper: audience(), rolls: [other], sound: CONFIG.sounds.dice,
+        await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), whisper: audience(), sound: CONFIG.sounds.dice,
           content: `${card}<div class="rfx-chat"><b>${esc(opponent.label)}: ${theirs}</b> against ${esc(actor.name)}'s ${mine}<br>${esc(outcome)}</div>` });
       } catch (e) { warn('Haggle card', e); }
     } };

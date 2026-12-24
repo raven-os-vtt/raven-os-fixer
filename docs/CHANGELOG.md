@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.8.0 (2026-12-24) — not yet run in Foundry
+## 0.8.1 (2026-12-24)
+From the first run of 0.8.0 in Foundry with three clients.
+- **Haggle:** the table no longer sees "… privately rolled some dice". The roll no longer hangs while the 3D dice can't be drawn (a tab in the background).
+- **Coming in:** one line says what was already waiting for you, and opens it.
+- **My orders and the desk:** what needs you comes first, finished orders last.
+- **Hand Off:** when both are ready and no GM is connected, the label says so. Both sides are told how to stop a deal: ask the GM to call it off.
+
+## 0.8.0 (2026-12-24)
 **The Hand Off.** A crew order no longer pays and delivers by itself the moment the Fixer has sourced it.
 - **Sourcing** spends the Fixer's work hours and sets the goods aside. Nobody pays yet.
 - **Hand Off:** the buyer and the Fixer each accept, in either order, at any time. Then money, goods and the Fixer's extra unit move together. If both are ready with no GM connected, it goes through when one connects. If the buyer has spent the money or is in a fight, it waits.

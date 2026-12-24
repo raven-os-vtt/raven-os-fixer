@@ -31,6 +31,9 @@ const esc = (t) => foundry.utils.escapeHTML(String(t ?? ''));
 let app = null;
 /** Until the Fixer sends the job, the deal shown is the one picked on screen. */
 const OPEN_FOR_DEAL = new Set([STATE.REQUESTED, STATE.ACCEPTED, STATE.REVISED, STATE.APPROVAL]);
+/** In a list: what this person can do something about, then what is still going on, then what is done. Newest first within each. */
+const DONE = new Set([STATE.DELIVERED, STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED]);
+const openFirst = (list) => { const rank = (v) => (v.can.accept || v.can.receive || v.can.give ? 0 : v.done ? 2 : 1); return list.map((v, i) => [v, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([v]) => v); };
 const over0 = (o) => o.state === STATE.DELIVERED && !o.result?.simulated;
 
 export function openFixer(opts = {}) {
@@ -102,8 +105,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const online = executorOnline();
     await this.#loadMarket(fixerChars);
     const view = (o) => this.#orderView(o, { online, isGM });
-    const mine = orders.filter((o) => o.customerUserId === user.id).map(view);
-    const desk = orders.filter((o) => o.fixerUserId === user.id).map(view);
+    const mine = openFirst(orders.filter((o) => o.customerUserId === user.id).map(view));
+    const desk = openFirst(orders.filter((o) => o.fixerUserId === user.id).map(view));
     const waiting = (o) => o.can.fulfil || o.can.take || o.can.handover;
     const holding = desk.filter((o) => o.hand && !waiting(o)), todo = desk.filter(waiting), queue = isGM ? gmQueue(orders, { now: serverNow() }).map(view) : [];
     for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => o.can.accept || o.can.receive).length, desk: todo.length + holding.filter((o) => o.can.give).length, gm: queue.length }[t.id] || null; }
@@ -298,7 +301,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const job = !isGM && can.fulfil && o.fixerActorId ? this.#jobLine(this.#account(game.actors.get(o.fixerActorId)), this.#hoursFor(o)) : null;
     if (o.state === STATE.REQUESTED && o.fixerUserId && o.fixerUserId !== game.user.id) note ||= `Waiting for ${game.actors.get(o.fixerActorId)?.name ?? 'the Fixer'}.`;
     const pend = o.pending ? { ...o.pending, was: eb(o.pending.original), now: eb(o.pending.total), delta: `${o.pending.delta >= 0 ? '+' : '−'}${eb(Math.abs(o.pending.delta))}` } : null;
-    return { id: o.id, name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
+    return { id: o.id, done: DONE.has(o.state), name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
       customer: buyer, npc: !!npc, offer, sources, from, fixer: o.fixerActorId ? (game.actors.get(o.fixerActorId)?.name ?? '?') : 'Retail',
       hand, jump: this.jumpTo === o.id, fulfilText: this.#fulfilText(o),
       label, cls, note, pend, can, haggle: o.fixerActorId ? this.#haggleView(o, can, isGM) : null, live: o.live, parked: !!o.paused, panel, priv: priv.length ? priv : null, job, hours: o.fixerActorId && !npc ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
@@ -311,12 +314,13 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const me = isGM ? null : o.fixerUserId === game.user.id ? 'fixer' : 'customer', left = handsLeft(o), due = eb(o.charge ?? o.authorizedTotal), all = o.npc ? ['fixer', 'npc'] : ['fixer', 'customer'];
     const sides = all.map((s) => ({ who: s === me ? 'You' : s === 'fixer' ? fixer : buyer, ready: !left.includes(s) || !o.sides.includes(s), byGM: !!o.hands[s]?.gm && s !== 'npc' }));
     const stuck = o.paused.kind !== 'handoff' && !left.length;
-    const label = stuck ? WAIT[o.paused.kind]?.label ?? 'Waiting' : !left.length ? (o.kept ? 'Waiting for the GM' : 'Changing hands') : me && !left.includes(me) ? `Waiting for ${me === 'fixer' ? buyer : fixer}` : 'Ready for Hand Off';
+    const label = stuck ? WAIT[o.paused.kind]?.label ?? 'Waiting' : !left.length ? (o.kept ? 'Waiting for the GM' : online ? 'Changing hands' : 'Waiting for a GM to connect') : me && !left.includes(me) ? `Waiting for ${me === 'fixer' ? buyer : fixer}` : 'Ready for Hand Off';
     const note = stuck ? `${why(o.paused)} Both sides are ready. It changes hands by itself when this clears; nothing has been paid.`
       : !left.length ? (o.kept ? `${isGM ? 'Both sides are ready. You are holding it: let it go on, or call it off.' : 'Both of you are ready. The GM is holding this one for now.'} Nothing has been paid.` : online ? 'Both sides are ready. It changes hands now.' : 'Both sides are ready. It changes hands by itself when a GM is connected. Nothing has been paid yet.')
       : me === 'customer' ? `${fixer} has it. When you both accept, you pay ${due} and get the goods.` : me === 'fixer' ? `Not your own gear: you are holding this for ${buyer}. When ${o.npc ? 'they accept' : 'you both accept'}, ${due} and the goods change hands.` : `${fixer} has the goods. ${due} is due from ${buyer}.${o.kept ? ' You are holding this one.' : ''}`;
+    const stop = me && !stuck && !o.npc ? ' Changed your mind? Ask the GM to call it off.' : '';
     const stand = isGM ? left.map((s) => ({ side: s, text: s === 'npc' ? `Hand Off as ${buyer} · pay ${due}` : `Accept for ${s === 'fixer' ? fixer : buyer}`, main: s === 'npc' })) : [];
-    return { label, note, sides, due, stand, title: `Holding for ${buyer}: ${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}, ${due} due`, receive: `Hand Off · pay ${due}`, give: `Hand Off to ${buyer}` };
+    return { label, note: `${note}${stop}`, sides, due, stand, title: `Holding for ${buyer}: ${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}, ${due} due`, receive: `Hand Off · pay ${due}`, give: `Hand Off to ${buyer}` };
   }
   /** An NPC's terms as the Fixer weighs them: the notes, and for each handoff what comes in, goes out and stays. */
   #offerView(o, can, isGM) {

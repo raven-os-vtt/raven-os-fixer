@@ -3,7 +3,7 @@
  * Pure. Nobody is told about his own click: each line goes to the side that was waiting for it.
  * A ping is { kind, tab, orderId, text }: enough for any window (or a later hub) to open exactly that order.
  */
-import { STATE, WAIT, handsLeft, inHand } from './orders.js';
+import { STATE, WAIT, handsLeft, inHand, actionsFor } from './orders.js';
 
 const waits = (o) => inHand(o) && !!o.paused;
 /** Only what a GM has to do something about, and did not cause himself. */
@@ -48,4 +48,16 @@ export function pingFor(was, o, { userId, isGM = false, who, eb }) {
     if (to(STATE.RESOLVED)) return ping('off', tab, `${item}: the GM closed this order. See why.`);
   }
   return null;
+}
+
+/** What was already waiting for this person when they came in: at most one line for each list it is in. With one order, `orderId` opens it. */
+export function waitingFor(orders, { userId, isGM = false }) {
+  const by = { desk: [], orders: [], gm: [] };
+  for (const o of orders) {
+    if (isGM) { if (forGM(o)) by.gm.push(o); continue; }
+    const can = actionsFor(o, { userId });
+    if (can.some((a) => ['fulfil', 'take', 'handover', 'give'].includes(a))) by.desk.push(o); else if (can.some((a) => ['accept', 'receive'].includes(a))) by.orders.push(o);
+  }
+  return Object.entries(by).filter(([, l]) => l.length).map(([tab, l]) => ({ kind: 'waiting', tab, orderId: l.length === 1 ? l[0].id : null,
+    text: `${l.length === 1 ? `${l[0].line.name} is` : `${l.length} orders are`} waiting for ${isGM ? 'a GM' : 'you'}.` }));
 }
