@@ -1,5 +1,5 @@
 /**
- * RAVEN//OS — Fixer 0.8.2 — entry point.
+ * RAVEN//OS — Fixer 0.9.0 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
@@ -14,7 +14,8 @@ import { postOffer } from './foundry/offers.js';
 import { merchants, merchantById, campaignWeek, shelf, contacts, grantContact, saveMerchant } from './foundry/merchants.js';
 import { contactHours } from './core/hours.js';
 import { STATUSES } from './core/overrides.js';
-import { openFixer, refreshFixer } from './ui/app.js';
+import { openFixer, refreshFixer, postFromForm } from './ui/app.js';
+import { joinConsole, tasks } from './foundry/console.js';
 import { look, watchPings, catchUp } from './ui/pings.js';
 
 Hooks.once('init', () => {
@@ -30,8 +31,10 @@ Hooks.once('ready', async () => {
     /** { tab, actorId, orderId }: with an orderId it opens that order, in the list it belongs to. */
     open: (opts) => openFixer(opts),
     orders: () => visibleOrders(),
+    /** This user's open orders as lines: what needs them, what waits on someone else (GM: deals to step into). core/tasks.js */
+    tasks: () => tasks(),
     /** GM: post an NPC's offer without the form. { fixerActorId, name, uuid, qty, payment, handoff, bonus, notes, bargaining, opponentRank, opponentActorId } */
-    npc: Object.freeze({ offer: gmOnly(postOffer) }),
+    npc: Object.freeze({ offer: gmOnly(postOffer), form: gmOnly(postFromForm) }),
     /** Merchants and contacts. Read: anyone. grant(actorId, merchantId, on = true) and save({ id?, name, trade, size, level, fixerRank, retired }): GM. */
     merchants: Object.freeze({ list: merchants, week: campaignWeek, contacts, contactHours, shelf: async (id, week = campaignWeek()) => { const m = merchantById(id); return m ? shelf(m, week) : []; }, grant: gmOnly(grantContact), save: gmOnly(saveMerchant) }),
     catalogue: Object.freeze({ products, refresh: () => { clearCatalogue(); refreshFixer(); }, setPack: gmOnly((id, on) => game.settings.set(MOD, 'catalogPacks', { ...setting('catalogPacks'), [id]: !!on })) }),
@@ -49,6 +52,7 @@ Hooks.once('ready', async () => {
   look(); // how things are now: only what changes from here on is worth a message
   catchUp(openFixer); // and one line about what was already waiting
   addHudButton();
+  try { const hub = game.modules.get('raven-os-interface-core'); if (hub?.active) joinConsole(hub.api?.console, { open: openFixer, offerForm: gmOnly(postFromForm) }); } catch (e) { warn('console', e); }
   Hooks.callAll(`${MOD}.ready`, game.modules.get(MOD).api);
   // Waits clear by themselves (downtime awarded, combat over, GM came back): look again once a minute while anything is open.
   if (game.user.isGM) setInterval(() => { if (hasOpenWork()) scheduleReconcile('timer'); }, 60000);

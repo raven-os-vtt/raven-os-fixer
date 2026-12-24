@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 (2026-12-24)
+**The Fixer in the RAVEN//OS console** (Interface Core 0.11.0 or newer; without it nothing changes).
+- Every open order is a line in the console: what needs you, what waits on someone else, with the amount and the next step. A click opens that order here. Lines are worked out from the orders themselves, so a missed message hides nothing.
+- **GM:** the exception queue, the open deals with Hold and Let it go on, and "Send an NPC job", which opens the offer form without this window.
+- For other modules: `api.tasks()`, `api.npc.form()` and the hook `raven-os-fixer.changed`.
+
 ## 0.8.2 (2026-12-24)
 - The Fixer no longer gets a message about goods he has just sourced himself. The tick box on the NPC offer form sits beside its text.
 

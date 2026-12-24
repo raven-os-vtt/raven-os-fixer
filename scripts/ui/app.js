@@ -49,9 +49,17 @@ export function openFixer(opts = {}) {
   return app;
 }
 let pending = null;
+/** Something about the orders may have changed. The hook tells the console, also while this window is shut. */
 export function refreshFixer() {
+  Hooks.callAll(`${MOD}.changed`);
   if (!app?.rendered) return;
   clearTimeout(pending); pending = setTimeout(() => app?.rendered && app.render(), 80);
+}
+
+/** GM: the NPC offer form. Answers with a line saying what happened, or null when it was closed. */
+export async function postFromForm() {
+  const r = await npcOfferForm();
+  return r ? `Offer posted to ${r.target.name}. ${r.live ? 'It really moves money and hours.' : 'It is a preview: nothing will move.'}` : null;
 }
 
 class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -567,7 +575,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   static async #npcOffer() {
     if (!game.user.isGM || this.busy) return;
-    try { const r = await npcOfferForm(); if (r) this.#say(`Offer posted to ${r.target.name}. ${r.live ? 'It really moves money and hours.' : 'It is a preview: nothing will move.'}`); } catch (e) { this.#say(e.message); }
+    try { const said = await postFromForm(); if (said) this.#say(said); } catch (e) { this.#say(e.message); }
   }
 
   /** Exception path: a lower price goes straight through; a higher one becomes a revised offer the customer must accept. */
