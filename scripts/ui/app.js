@@ -15,7 +15,7 @@ import { downtimeStatus } from '../foundry/downtime.js';
 import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, canWithdraw, gmQueue, legacyCommitted, openOffers, npcTotal, goodsPay, bonusFor, handoffsOf, stepsDone } from '../core/orders.js';
 import { offerFigures } from '../foundry/offers.js';
 import { rollHaggle } from '../foundry/haggle.js';
-import { saleAfter, buyAfter } from '../core/haggle.js';
+import { saleAfter, buyAfter, buyDeal, extraAllowed, dealOf } from '../core/haggle.js';
 import { supplierPays } from '../core/settlement.js';
 import { npcOfferForm } from './offer-form.js';
 import { registry } from '../foundry/registry.js';
@@ -24,6 +24,9 @@ const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applicat
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
 const esc = (t) => foundry.utils.escapeHTML(String(t ?? ''));
 let app = null;
+/** Until the Fixer sends the job, the deal shown is the one picked on screen. */
+const OPEN_FOR_DEAL = new Set([STATE.REQUESTED, STATE.ACCEPTED, STATE.REVISED, STATE.APPROVAL]);
+const over0 = (o) => o.state === STATE.DELIVERED && !o.result?.simulated;
 
 export function openFixer(opts = {}) {
   app ??= new FixerApp();
@@ -63,6 +66,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   panel = null;
   /** Jobs whose special condition this player has ticked as met. Unticked until they do; only counts at the handover. */
   met = new Set();
+  /** Won supplier deals where this player would rather have the extra unit than the money off. Sent with the job. */
+  extra = new Set();
 
   #say(text) { this.status = text; this.render(); }
   #order(id) { return visibleOrders().find((o) => o.id === id); }
@@ -208,28 +213,32 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #offerView(o, can, isGM) {
     const deciding = can.take || can.handover, account = !isGM && deciding ? this.#account(game.actors.get(o.fixerActorId)) : null;
     let rows = [];
-    const met = o.handoff ? o.met : this.met.has(o.id), n = o.npc;
-    try { rows = offerFigures({ unitPrice: o.line.unitPrice, qty: o.line.qty, payment: goodsPay(o), handoff: n.handoff, bonus: (kind) => bonusFor(n, kind, met), cost: supplierPays(o, o.line.unitPrice) }); } catch { /* an unreadable offer has no figures */ }
+    const met = o.handoff ? o.met : this.met.has(o.id), n = o.npc, withDeal = this.#picked(o), keeps = dealOf(withDeal) === 'extra' ? ` and ${over0(o) ? 'kept' : isGM ? 'keeps' : 'keep'} 1 extra` : '';
+    try { rows = offerFigures({ unitPrice: o.line.unitPrice, qty: o.line.qty, payment: goodsPay(o), handoff: n.handoff, bonus: (kind) => bonusFor(n, kind, met), cost: supplierPays(withDeal, o.line.unitPrice) }); } catch { /* an unreadable offer has no figures */ }
     if ([STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED].includes(o.state)) rows = []; // it did not happen: no figures
     const over = o.state === STATE.DELIVERED && !o.result?.simulated, you = isGM ? (game.actors.get(o.fixerActorId)?.name ?? 'The Fixer').split(' ')[0] : 'You';
     if (o.handoff) rows = rows.filter((r) => r.kind === o.handoff);
     return { notes: o.npc.notes || null, name: o.npc.name,
       tick: n.condition && n.bonus > 0 && can.handover ? { on: met, amount: eb(n.bonus) } : null, promise: n.condition && n.bonus > 0 && !can.handover && !o.handoff && rows.length ? eb(n.bonus) : null,
-      rows: rows.map((r, i) => ({ kind: r.kind, label: r.kind !== 'delivery' ? (over ? 'They collected' : 'They collect') : `${you}${over ? ' delivered' : isGM ? ' delivers' : ' deliver'}`, result: r.profit === 0 ? 'No profit' : `${you} ${r.profit < 0 ? (over ? 'lost' : isGM ? 'loses' : 'lose') : (over ? 'made' : isGM ? 'makes' : 'make')} ${eb(Math.abs(r.profit))}`, total: eb(r.total), bonus: r.extra ? eb(r.extra) : null, cost: eb(r.cost), hours: r.hours,
-        good: r.profit > 0, job: account ? this.#jobLine(account, r.hours) : null, go: !!can.handover, first: i === 0, button: r.kind === 'delivery' ? 'Source and deliver' : 'Source, they collect' })) };
+      rows: rows.map((r, i) => ({ kind: r.kind, label: r.kind !== 'delivery' ? (over ? 'They collected' : 'They collect') : `${you}${over ? ' delivered' : isGM ? ' delivers' : ' deliver'}`, result: r.profit === 0 ? (keeps ? `${you}${keeps.replace(' and', '')}` : 'No profit') : `${you} ${r.profit < 0 ? (over ? 'lost' : isGM ? 'loses' : 'lose') : (over ? 'made' : isGM ? 'makes' : 'make')} ${eb(Math.abs(r.profit))}${keeps}`, total: eb(r.total), bonus: r.extra ? eb(r.extra) : null, cost: eb(r.cost), hours: r.hours,
+        good: r.profit > 0 || (r.profit === 0 && !!keeps), job: account ? this.#jobLine(account, r.hours) : null, go: !!can.handover, first: i === 0, button: r.kind === 'delivery' ? 'Source and deliver' : 'Source, they collect' })) };
   }
+  /** The order with the deal the player has picked but not sent yet. */
+  #picked(o) { return OPEN_FOR_DEAL.has(o.state) ? { ...o, deal: this.extra.has(o.id) ? 'extra' : 'off' } : o; }
   /** What a Haggle did or could do, for the Fixer whose order it is and the GM. One line per attempt, one button per attempt still open. */
   #haggleView(o, can, isGM) {
     const list = o.line.unitPrice * o.line.qty, lines = [], open = [], fixer = game.actors.get(o.fixerActorId), rank = operatorRank(fixer), first = isGM ? (fixer?.name ?? 'The Fixer').split(' ')[0] : 'You';
-    const s = o.haggle.sale, b = o.haggle.buy;
+    const s = o.haggle.sale, b = o.haggle.buy, choice = !isGM && b?.won && (can.handover || can.fulfil) && extraAllowed(o.line.qty, b.rank);
     if (s) lines.push({ won: s.won, text: `${first} haggled with ${o.npc.name}: ${s.mine} against ${s.theirs}. ${s.won ? `Won: ${eb(goodsPay(o))} for the goods.` : `${s.mine === s.theirs ? 'A tie is no deal' : 'No deal'}: the original offer stands.`}` });
-    if (b) lines.push({ won: b.won, text: `${first} haggled with the supplier: ${b.mine} against ${b.theirs}. ${b.won ? `Won: ${eb(buyAfter(o.line.unitPrice, o.line.qty, b.rank).cost)} instead of ${eb(list)} (${buyAfter(o.line.unitPrice, o.line.qty, b.rank).deal}).` : `${b.mine === b.theirs ? 'A tie is no deal' : 'No deal'}: the list price stands.`}` });
+    if (b) lines.push({ won: b.won, text: `${first} haggled with the supplier: ${b.mine} against ${b.theirs}. ${b.won ? (choice ? 'Won: choose your deal.' : dealOf(o) === 'extra' ? `Won: ${eb(list)} for ${o.line.qty + 1}. ${first === 'You' ? 'You keep' : `${first} keeps`} the extra one.` : `Won: ${eb(buyAfter(o.line.unitPrice, o.line.qty, b.rank))} instead of ${eb(list)} (${buyDeal(b.rank)}).`) : `${b.mine === b.theirs ? 'A tie is no deal' : 'No deal'}: the list price stands.`}` });
     if (rank >= 1 && !isGM) {
       const h = `${DEFAULT_ACTIVITIES.haggle}h`;
       if (can['haggle-sale']) { const more = saleAfter(o.authorizedTotal, list, rank) - o.authorizedTotal; if (more > 0) open.push({ side: 'sale', text: `Haggle · ${h} · win +${eb(more)}`, title: `Roll against ${o.npc.opponent?.label ?? 'a regular buyer'}. If you lose, the offer stays as it is.` }); }
-      if (can['haggle-buy']) { const less = list - buyAfter(o.line.unitPrice, o.line.qty, rank).cost; if (less > 0) open.push({ side: 'buy', text: `Haggle with the supplier · ${h} · win −${eb(less)}`, title: 'What you save is yours. If you lose, you pay the list price.' }); }
+      if (can['haggle-buy']) { const less = list - buyAfter(o.line.unitPrice, o.line.qty, rank), more = extraAllowed(o.line.qty, rank); if (less > 0 || more) open.push({ side: 'buy', text: `Haggle with the supplier · ${h} · win −${eb(less)}${more ? ' or 1 extra' : ''}`, title: 'What you save is yours. If you lose, you pay the list price.' }); }
     }
-    return lines.length || open.length ? { lines, open } : null;
+    const pick = choice ? { id: o.id, extra: this.extra.has(o.id), off: `${buyDeal(b.rank)}: pay ${eb(buyAfter(o.line.unitPrice, o.line.qty, b.rank))}`,
+      one: `Pay ${eb(list)} · ${o.npc?.name ?? game.actors.get(o.customerActorId)?.name ?? 'the client'} gets ${o.line.qty} · you keep 1${o.line.unitSize > 1 ? ` (a pack of ${o.line.unitSize})` : ''}` } : null;
+    return lines.length || open.length ? { lines, open, pick } : null;
   }
   /** The recovery panel for one order: what is done, outstanding and uncertain, what is committed, and what each choice would do. */
   #panelView(o) {
@@ -256,7 +265,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       done: steps(v.a.done), outstanding: steps(v.a.outstanding), uncertain: steps(v.a.uncertain),
       characters: `${o.npc ? `${o.npc.name} (NPC customer)` : `${who(o.customerActorId)} (customer)`}${o.fixerActorId ? `, ${who(o.fixerActorId)} (Fixer)` : ''}`,
       eb: ebLines.join('; ') || 'None', hours: c.hours ? `${who(c.hours.actorId)}: ${c.hours.hours} work hours${c.hours.refunded !== null ? ' (given back)' : ''}` : 'None',
-      items: c.items?.delivered ? `${c.items.amount} × ${c.items.name} delivered to ${who(c.items.actorId)}` : c.items?.have ? `${c.items.have} of ${c.items.want} items found (uncertain)` : o.npc ? 'For an NPC: nothing is put on a sheet' : 'Nothing delivered',
+      items: c.items?.delivered ? `${c.items.amount} × ${c.items.name} delivered to ${who(c.items.actorId)}` : c.items?.have ? `${c.items.have} of ${c.items.want} items found (uncertain)` : c.extra ? `${c.extra.amount} × ${c.extra.name} extra received by ${who(c.extra.actorId)}` : o.npc ? 'For an NPC: nothing is put on a sheet' : 'Nothing delivered',
       consequence: p.mode === 'review' ? `Nothing is undone. ${live ? 'The settlement stops where it is: it' : 'It'} no longer continues by itself, the players cannot cancel it, and it stays in this queue until you choose Resume, Refund or Resolve manually. Other orders carry on as usual.`
         : p.mode === 'manual' ? 'Everything above stays exactly as it is, on purpose: money, work hours and merchandise are neither returned nor completed. The order is closed, your explanation is kept with it, and it is never processed again.'
         : p.mode === 'refund' ? (refund.blocked.length ? '' : `${adj.length ? 'Only what each character\'s own record confirms is reversed, from balances as they are now.' : 'Nothing has to be given back.'} Once the refund has begun, the order can no longer be resumed.`)
@@ -278,6 +287,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     root.querySelector('.rfx-type')?.addEventListener('change', (ev) => { this.type = ev.target.value; this.render(); });
     root.querySelector('.rfx-char')?.addEventListener('change', (ev) => { this.actorId = ev.target.value; this.render(); });
+    for (const r of root.querySelectorAll('input[data-deal]')) r.addEventListener('change', () => { if (r.value === 'extra') this.extra.add(r.dataset.deal); else this.extra.delete(r.dataset.deal); this.render(); });
     for (const box of root.querySelectorAll('input[data-met]')) box.addEventListener('change', () => { if (box.checked) this.met.add(box.dataset.met); else this.met.delete(box.dataset.met); this.render(); });
     const priv = root.querySelector('.rfx-panel textarea[name="gmNote"]');
     if (priv) {
@@ -338,7 +348,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.busy) return; // a second click while the first is on its way does nothing
     this.busy = true;
     try {
-      await append('fulfil', o.id, { total, rev: o.authorizedRev, hours: this.#hoursFor(o), supplyRoute: 'abstract' }, o.authorizedRev, `Fulfilled ${o.line.name} ×${o.line.qty} at ${eb(total)}.`);
+      await append('fulfil', o.id, { total, rev: o.authorizedRev, deal: this.extra.has(o.id) ? 'extra' : 'off', hours: this.#hoursFor(o), supplyRoute: 'abstract' }, o.authorizedRev, `Fulfilled ${o.line.name} ×${o.line.qty} at ${eb(total)}.`);
       this.#say(`Fulfilled ${o.line.name} for ${game.actors.get(o.customerActorId)?.name} at ${eb(total)}. ${executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.'}`);
     } catch (e) { this.#say(e.message); } finally { this.busy = false; }
   }
@@ -376,7 +386,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const met = this.met.has(o.id) && o.npc.bonus > 0, total = npcTotal(o, handoff, met), delivery = handoff === 'delivery';
     if (this.busy) return; this.busy = true;
     try {
-      await append('fulfil', o.id, { total, rev: 0, handoff, met, hours: fixerSourcingHours(categoryOf(o.line.unitPrice), { delivery }), supplyRoute: 'abstract' }, 0, `${delivery ? 'Delivers' : 'Hands over'} ${o.line.name} ×${o.line.qty} to ${o.npc.name} for ${eb(total)}.`);
+      await append('fulfil', o.id, { total, rev: 0, handoff, met, deal: this.extra.has(o.id) ? 'extra' : 'off', hours: fixerSourcingHours(categoryOf(o.line.unitPrice), { delivery }), supplyRoute: 'abstract' }, 0, `${delivery ? 'Delivers' : 'Hands over'} ${o.line.name} ×${o.line.qty} to ${o.npc.name} for ${eb(total)}.`);
       this.#say(`${o.line.name} ×${o.line.qty} for ${o.npc.name}: ${eb(total)}. ${executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.'}`);
     } catch (e) { this.#say(e.message); } finally { this.busy = false; }
   }

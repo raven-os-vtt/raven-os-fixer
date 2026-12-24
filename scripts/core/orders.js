@@ -44,7 +44,7 @@
  * edited (changed after it was written) and role ('customer' | 'fixer' | 'executor', from which record it sits in).
  * Nothing here moves money. A click is an authorization; only the executor settles.
  */
-import { readAttempt, saleAfter, validOpponent } from './haggle.js';
+import { readAttempt, saleAfter, validOpponent, dealOf } from './haggle.js';
 
 export const STATE = Object.freeze({
   REQUESTED: 'requested', ACCEPTED: 'accepted', REVISED: 'revised', READY: 'ready', SETTLING: 'settling', DELIVERED: 'delivered',
@@ -74,8 +74,8 @@ export const WAIT = Object.freeze({
   'downtime-setup': { label: 'Awaiting GM: downtime not set up', gm: true }, 'live-off': { label: 'Awaiting GM: live settlement is off', gm: true },
 });
 const waitOf = (e) => (WAIT[e.kind] ? { kind: e.kind, reason: e.reason || WAIT[e.kind].label, private: e.private ?? null } : null);
-export const STEP_LABEL = Object.freeze({ time: 'work hours spent', wallet: 'payment made', item: 'item delivered' });
-export const stepsDone = (o) => ['time', 'wallet', 'item'].filter((s) => o.steps?.[s]).map((s) => STEP_LABEL[s]);
+export const STEP_LABEL = Object.freeze({ time: 'work hours spent', wallet: 'payment made', item: 'item delivered', extra: 'extra unit received' });
+export const stepsDone = (o) => ['time', 'wallet', 'item', 'extra'].filter((s) => o.steps?.[s]).map((s) => STEP_LABEL[s]);
 const whole = (n) => Number.isSafeInteger(n) && n >= 0;
 
 export function validRequest(e) {
@@ -109,7 +109,7 @@ export function foldOrder(events) {
   const notes = [], npc = req.npc && req.type === 'npcoffer' ? { ...req.npc } : null;
   const o = {
     id: req.orderId, v: req.v ?? 1, created: req.time,
-    customerUserId: npc ? null : req.author, customerActorId: npc ? null : req.customerActorId, npc, handoff: null, met: false, haggle: { sale: null, buy: null }, // an NPC has no player and no sheet
+    customerUserId: npc ? null : req.author, customerActorId: npc ? null : req.customerActorId, npc, handoff: null, met: false, haggle: { sale: null, buy: null }, deal: 'off', // an NPC has no player and no sheet
     fixerUserId: req.fixerUserId ?? null, fixerActorId: req.fixerActorId ?? null, routeId: req.routeId,
     line: { ...req.line }, delivery: req.delivery ?? { kind: 'inventory' },
     originalTotal: req.total, authorizedTotal: req.total, authorizedRev: 0, lastRev: 0,
@@ -125,7 +125,7 @@ export function foldOrder(events) {
     // A request edited afterwards must not change what anyone is shown either: put back the terms the settlement was made on.
     if (e.terms && req.edited) { const { customerActorId, fixerActorId, fixerUserId, routeId, line, delivery, total } = e.terms; Object.assign(o, { customerActorId, fixerActorId, fixerUserId, routeId, line: { ...line }, delivery, authorizedTotal: total }); if (e.terms.npc) o.npc = { ...e.terms.npc }; }
     if (e.terms?.handoff) { o.handoff = e.terms.handoff; o.met = e.terms.met === true; }
-    if (e.terms?.haggle) o.haggle = { ...e.terms.haggle }; };
+    if (e.terms?.haggle) { o.haggle = { ...e.terms.haggle }; o.deal = e.terms.deal ?? 'off'; } };
   let loose = null; // a claim that no longer fits the player records in front of it (one of them may have been removed)
   if (!found) tampered('The request was removed after its settlement had started.');
   else if (req.edited) tampered('The request was changed after it was sent.');
@@ -196,15 +196,15 @@ export function foldOrder(events) {
       case 'fulfil':
         if (o.npc) { // accepted first, with a handoff the offer allows, for exactly what that handoff pays
           if (o.state !== STATE.ACCEPTED || !handoffsOf(o.npc).includes(e.handoff) || e.total !== npcTotal(o, e.handoff, e.met === true)) { notes.push('Ignored a handover that did not match an accepted offer.'); break; }
-          o.handoff = e.handoff; o.met = e.met === true && o.npc.bonus > 0; o.charge = e.total; o.hours = e.hours ?? null; o.supplyRoute = e.supplyRoute ?? 'abstract'; o.state = STATE.READY; break;
+          o.handoff = e.handoff; o.met = e.met === true && o.npc.bonus > 0; o.charge = e.total; o.hours = e.hours ?? null; o.supplyRoute = e.supplyRoute ?? 'abstract'; o.deal = dealOf({ ...o, deal: e.deal }); o.state = STATE.READY; break;
         }
         if (o.state === STATE.APPROVAL && o.held?.state === STATE.REQUESTED && e.rev === o.authorizedRev && whole(e.total) && e.total <= o.authorizedTotal) {
-          o.charge = e.total; o.hours = e.hours ?? null; o.held.state = STATE.READY; break; // the Fixer's work waits with the order; nothing moves before approval
+          o.charge = e.total; o.hours = e.hours ?? null; o.deal = dealOf({ ...o, deal: e.deal }); o.held.state = STATE.READY; break; // the Fixer's work waits with the order; nothing moves before approval
         }
         if (o.state !== STATE.REQUESTED) { notes.push('Ignored a fulfil that did not match an open, approved order.'); break; }
         if (e.rev !== o.authorizedRev) { notes.push('Ignored a fulfil for terms that are no longer current.'); break; }
         if (!whole(e.total) || e.total > o.authorizedTotal) { notes.push('Ignored a fulfil above the approved total.'); break; }
-        o.charge = e.total; o.state = STATE.READY; o.hours = e.hours ?? null; o.supplyRoute = e.supplyRoute ?? 'abstract';
+        o.charge = e.total; o.deal = dealOf({ ...o, deal: e.deal }); o.state = STATE.READY; o.hours = e.hours ?? null; o.supplyRoute = e.supplyRoute ?? 'abstract';
         break;
       case 'hold': // executor: this order needs an explicit GM decision before anything else happens
         if ((o.state === STATE.REQUESTED || o.state === STATE.READY) && !o.approved) { o.held = { state: o.state, reason: e.reason || 'Needs GM approval.' }; o.state = STATE.APPROVAL; o.reason = o.held.reason; }
@@ -299,7 +299,7 @@ function strayCompensation(o) {
 }
 /** The terms a claim is made on, kept in the ledger with it. */
 export const termsOf = (o) => ({ created: o.created, customerUserId: o.customerUserId, customerActorId: o.customerActorId, fixerUserId: o.fixerUserId, fixerActorId: o.fixerActorId, routeId: o.routeId,
-  line: { ...o.line }, delivery: o.delivery, total: o.authorizedTotal, charge: o.charge, haggle: { ...o.haggle }, ...(o.npc ? { npc: { ...o.npc }, handoff: o.handoff, met: o.met } : {}) });
+  line: { ...o.line }, delivery: o.delivery, total: o.authorizedTotal, charge: o.charge, haggle: { ...o.haggle }, deal: o.deal, ...(o.npc ? { npc: { ...o.npc }, handoff: o.handoff, met: o.met } : {}) });
 /** The request is gone, but a live settlement was started on it: rebuild the order from the claim's own terms. */
 function fromClaim(sorted) {
   const c = sorted.find((e) => e.type === 'settling' && e.role === 'executor' && e.live && e.terms);
@@ -316,7 +316,7 @@ export function forPlayer(o, userId) {
   const own = (actorId) => (actorId === o.customerActorId && o.customerUserId === userId) || (!!actorId && actorId === o.fixerActorId && o.fixerUserId === userId);
   const wait = (w) => (w ? { ...w, private: w.private && own(w.private.actorId) ? { actorId: w.private.actorId, text: w.private.text } : null } : w);
   const isolated = o.claim?.live && (o.state === STATE.ATTENTION || o.state === STATE.RECONCILE);
-  return { ...o, haggle: o.fixerUserId === userId ? o.haggle : { sale: null, buy: null }, notes: [], // what a Fixer got out of a supplier is his business
+  return { ...o, haggle: o.fixerUserId === userId ? o.haggle : { sale: null, buy: null }, deal: o.fixerUserId === userId ? o.deal : 'off', notes: [], // what a Fixer got out of a supplier is his business
     waiting: wait(o.waiting), paused: wait(o.paused), claim: o.claim ? { live: o.claim.live } : null, review: null, withdrawn: null, decidedBy: null,
     reason: isolated ? null : o.reason, result: isolated ? null : o.result, reconcile: null,
     refund: o.refund ? { ...o.refund, adjust: o.refund.adjust.filter((x) => own(x.actorId)) } : null,

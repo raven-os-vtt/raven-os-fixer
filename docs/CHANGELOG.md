@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.8 (2026-12-23) — not yet run in Foundry
+- **Five or more: money off, or one extra.** A won Haggle with the supplier for 5 or more of the same thing (Operator 3+) lets the Fixer choose: 10% (20%) off, or pay the list price and keep one more unit himself. The client always gets everything they asked for, at the same terms. It replaces "six for the price of five".
+- The extra unit (a pack of ten for ammunition) goes into the Fixer's own inventory as the last step, once, with its own mark. Before that step the order can still be refunded; after it, a refund is refused, like for any delivered item.
+
 ## 0.5.7 (2026-12-23)
 - How a client bargains uses the levels Kieran approved: Inexperienced 6, Casual 8, Regular 10 (default), Experienced 12, Shrewd 13, Professional 14, Expert 16, Legendary 18. These are COOL + Trading. "Is a Fixer?" adds an Operator Rank on top, once. An actor's own sheet already includes it. Offers already out keep the number they were written with.
 

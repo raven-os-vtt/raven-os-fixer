@@ -9,7 +9,7 @@ import { resolveOverride, filterOffers } from './overrides.js';
 import { fixerSourcingHours, retailHours, spendHours } from './hours.js';
 import { identityWait } from './identity.js';
 import { handoffsOf, npcTotal, bonusFor } from './orders.js';
-import { buyAfter } from './haggle.js';
+import { buyAfter, dealOf } from './haggle.js';
 
 /**
  * facts: { product | null, customer: {exists, identity (core/identity.js), wealth, inCombat, time}, fixer?: {exists, identity, wealth, rank, sameGroup, time},
@@ -61,7 +61,9 @@ export function buildPlan(order, facts) {
   if (short) return short;
 
   // Personal inventory is the only destination so far: never deliver into a fight. The whole settlement waits.
-  if (customer.inCombat) return { ok: false, wait: 'combat', problems: ['The buyer is in combat. Nothing moves until it ends.'] };
+  if (customer.inCombat) return fighting('The buyer');
+  const more = extraUnit(order, product, unit);
+  if (more.extra && fixer.inCombat) return fighting('The Fixer');
 
   const category = categoryOf(product.price, facts.tiers);
   // One transaction, one charge of time: the Fixer's sourcing, or the buyer's own retail order (not per item).
@@ -75,7 +77,7 @@ export function buildPlan(order, facts) {
     ok: true, problems: [],
     charge: finalCharge, supplierCost, category, unit,
     wallets: [{ actorId: order.customerActorId, delta: -finalCharge, lines: [[-finalCharge, `Fixer order ${order.id}: ${order.line.name} ×${order.line.qty}`]] }],
-    deliver: { uuid: product.uuid, name: product.name, amount, qty: order.line.qty, unitSize: unit.size, to: order.customerActorId, mode: 'inventory' },
+    deliver: { uuid: product.uuid, name: product.name, amount, qty: order.line.qty, unitSize: unit.size, to: order.customerActorId, mode: 'inventory' }, ...more,
     time,
   };
   if (viaFixer) plan.wallets.push({ actorId: order.fixerActorId, delta: finalCharge - supplierCost, private: true,
@@ -84,7 +86,10 @@ export function buildPlan(order, facts) {
 }
 
 /** What the supplier gets for this order's goods at this unit price. */
-export const supplierPays = (order, unitPrice) => (order.haggle?.buy?.won ? buyAfter(unitPrice, order.line.qty, order.haggle.buy.rank).cost : lineTotal(unitPrice, order.line.qty));
+export const supplierPays = (order, unitPrice) => (order.haggle?.buy?.won && dealOf(order) === 'off' ? buyAfter(unitPrice, order.line.qty, order.haggle.buy.rank) : lineTotal(unitPrice, order.line.qty));
+/** The extra unit of a Haggle deal: one sale unit of the same thing, into the Fixer's own inventory. {} when there is none. */
+const extraUnit = (order, product, unit) => (order.fixerActorId && dealOf(order) === 'extra' ? { extra: { uuid: product.uuid, name: product.name, amount: unit.size, to: order.fixerActorId } } : {});
+const fighting = (who) => ({ ok: false, wait: 'combat', problems: [`${who} is in combat. Nothing moves until it ends.`] });
 
 /**
  * An NPC's order. The same sourcing, reach, hours and till, with one wallet instead of two: the Fixer pays the supplier
@@ -105,6 +110,8 @@ function npcPlan(order, facts) {
   const unit = purchaseUnit(product), supplierCost = supplierPays(order, quoted.price);
   const short = fundsShort({ fixerActorId: order.fixerActorId, customerActorId: null }, { customer: Infinity, fixer: fixer.wealth }, { charge, supplierCost });
   if (short) return short;
+  const more = extraUnit(order, product, unit);
+  if (more.extra && fixer.inCombat) return fighting('The Fixer');
   const category = categoryOf(quoted.price, facts.tiers);
   const t = timeFor(order.fixerActorId, 'fixer', fixer, fixerSourcingHours(category, { delivery: delivered }, facts.activities), facts.live);
   if (!t.time) return t;
@@ -112,7 +119,7 @@ function npcPlan(order, facts) {
     ok: true, problems: [], charge, supplierCost, category, unit, npc: { name: npc.name, handoff: order.handoff, bonus, condition: !!npc.condition },
     wallets: [{ actorId: order.fixerActorId, delta: charge - supplierCost, private: true,
       lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [charge - bonus, `Payment from ${npc.name}, order ${order.id}`], ...(bonus ? [[bonus, `${npc.condition ? 'Bonus' : 'Delivery bonus'} from ${npc.name}, order ${order.id}`]] : [])] }],
-    deliver: { uuid: product.uuid, name: product.name, amount: order.line.qty * unit.size, qty: order.line.qty, unitSize: unit.size, to: null, mode: 'npc' },
+    deliver: { uuid: product.uuid, name: product.name, amount: order.line.qty * unit.size, qty: order.line.qty, unitSize: unit.size, to: null, mode: 'npc' }, ...more,
     time: t.time,
   };
 }

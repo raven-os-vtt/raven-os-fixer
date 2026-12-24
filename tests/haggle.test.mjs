@@ -2,14 +2,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, MOD, RIFLE, KEVLAR } from './sim/world.mjs';
-import { saleAfter, buyAfter, readAttempt, bargainer, BARGAINERS, haggleKey } from '../scripts/core/haggle.js';
+import { saleAfter, buyAfter, extraAllowed, dealOf, readAttempt, bargainer, BARGAINERS, haggleKey } from '../scripts/core/haggle.js';
 import { foldOrder, npcTotal, goodsPay, forPlayer, actionsFor, bonusFor } from '../scripts/core/orders.js';
 
 test('selling: 10% over market from Rank 1, 20% from Rank 9, and never worse than the offer', () => {
   assert.deepEqual([saleAfter(1000, 1000, 6), saleAfter(1000, 1000, 9), saleAfter(900, 1000, 6), saleAfter(1100, 1000, 6), saleAfter(1300, 1000, 6)], [1100, 1200, 1100, 1100, 1300]);
 });
-test('buying: 10% off, or six for the price of five from Rank 3, whichever saves more; never both', () => {
-  assert.deepEqual([buyAfter(500, 2, 6), buyAfter(500, 6, 6), buyAfter(500, 6, 2), buyAfter(500, 12, 6), buyAfter(500, 6, 9), buyAfter(500, 5, 6)].map((x) => x.cost), [900, 2500, 2700, 5400, 2400, 2250]);
+test('buying: 10% off, 20% from Rank 9; from Rank 3 and five units the other deal is one extra, never both', () => {
+  assert.deepEqual([buyAfter(500, 2, 6), buyAfter(100, 5, 6), buyAfter(500, 6, 9)], [900, 450, 2400]);
+  assert.deepEqual([[5, 3], [6, 10], [4, 6], [5, 2]].map(([q, r]) => extraAllowed(q, r)), [true, true, false, false]);
+  const o = (deal, qty = 5, mine = 30, rank = 6) => ({ deal, line: { qty }, haggle: { buy: { won: mine > 20, rank } } });
+  assert.deepEqual([dealOf(o('extra')), dealOf(o('off')), dealOf(o('extra', 4)), dealOf(o('extra', 5, 10)), dealOf(o('extra', 5, 30, 2)), dealOf(o('nonsense'))], ['extra', 'off', 'off', 'off', 'off', 'off']);
 });
 test('an attempt is read from its two totals: a tie is no deal, and a claimed win is ignored', () => {
   assert.equal(readAttempt({ side: 'buy', mine: 20, theirs: 20, rank: 6, won: true }).won, false); assert.equal(readAttempt({ side: 'buy', mine: 21, theirs: 20, rank: 6 }).won, true);
@@ -108,4 +111,38 @@ test('random: haggles, walk-aways, two GMs and dying clients. Money and hours al
     assert.deepEqual([w.eb('IVARS'), spent], [money, hours + tries * 0.5], `run ${i}: ${o.state}`); w.close();
   }
   assert.ok(ends.delivered > 20 && ends.declined > 3, JSON.stringify(ends));
+});
+
+/* ---------------- five or more: one extra for the Fixer (0.5.8) ---------------- */
+const extras = (w, id = 'n') => w.A('IVARS').items.filter((i) => i.flags?.[MOD]?.extra === id).length;
+const five = async (w, deal, { mine = 30, qty = 5 } = {}) => { await post(w, { product: KEVLAR, qty, total: 300, bonus: 0 }); await take(w); await haggle(w, 'buy', mine, 20); await w.steven.store.append('fulfil', 'n', { total: 300, rev: 0, handoff: 'collection', met: false, deal }); await w.settle(); };
+test('NPC order for five, extra chosen: list price paid, one unit on the Fixer\'s sheet, the client\'s terms unchanged', async () => {
+  const w = await world({ fixer: 1000 }); await five(w, 'extra'); await run(w); await run(w);
+  assert.equal(w.order('n').state, 'delivered'); assert.equal(w.eb('IVARS'), 1000 - 250 + 300); assert.equal(extras(w), 1); assert.equal(w.order('n').charge, 300); w.close();
+});
+for (const [name, deal, opts, paid] of [['money off chosen', 'off', {}, 225], ['the Haggle was lost', 'extra', { mine: 10 }, 250], ['only four', 'extra', { qty: 4 }, 180], ['nothing said (an older window)', undefined, {}, 225]]) test(`no extra unit: ${name}`, async () => {
+  const w = await world({ fixer: 1000 }); await five(w, deal, opts); await run(w); await run(w); assert.equal(w.order('n').state, 'delivered'); assert.deepEqual([w.eb('IVARS'), extras(w)], [1000 - paid + 300, 0]); w.close();
+});
+const crewFive = async (w, deal = 'extra') => { await w.request('o1', KEVLAR, 250); await haggle(w, 'buy', 30, 10, 'o1'); await w.steven.store.append('fulfil', 'o1', { total: 250, rev: 0, deal }); await w.settle(); };
+test('crew order for five: the customer gets five, the Fixer one, and the customer is not told', async () => {
+  const w = await world({ fixer: 600 }); await crewFive(w); await run(w); await run(w);
+  assert.equal(w.order('o1').state, 'delivered'); assert.deepEqual([w.items('RONIN', 'o1'), extras(w, 'o1'), w.items('IVARS', 'o1'), w.eb('RONIN'), w.eb('IVARS')], [5, 1, 0, 250, 600]);
+  const seen = w.peon.store.visibleOrders()[0]; assert.deepEqual([seen.deal, JSON.stringify(seen.result).includes('extra')], ['off', false]); w.close();
+});
+for (const at of ['time', 'wallet', 'item', 'extra']) test(`the GM's browser dies after "${at}": five and one, once`, async () => {
+  const w = await world({ fixer: 600 }); const gm2 = await w.join('gm2'); await crewFive(w); w.gm.executor.testing.failAfter = at; await w.gm.executor.reconcile().catch(() => {}); w.gm.close(); await w.wait(90); await w.takeOver(gm2); await run(w, gm2);
+  assert.equal(w.order('o1', gm2).state, 'delivered'); assert.deepEqual([w.items('RONIN', 'o1'), extras(w, 'o1'), w.eb('IVARS')], [5, 1, 600]); w.close();
+});
+test('refund: possible until the extra unit is there, refused after it, and it can still be finished', async () => {
+  let w = await world({ fixer: 1000 }); await five(w, 'extra'); w.gm.executor.testing.failAfter = 'wallet'; await run(w); await w.gm.executor.gmReview('n'); await w.wait(80);
+  await w.gm.executor.gmResolve('n', 'refund'); await run(w); assert.equal(w.order('n').state, 'refunded'); assert.deepEqual([w.eb('IVARS'), extras(w)], [1000, 0]); w.close();
+  w = await world({ fixer: 1000 }); await five(w, 'extra'); w.gm.executor.testing.failAfter = 'extra'; await run(w); await w.gm.executor.gmReview('n'); await w.wait(80);
+  await assert.rejects(w.gm.executor.gmResolve('n', 'refund'), /already has the extra unit/); assert.match(w.gm.executor.breakdown(w.gm.executor.assessOrder('n')).kept.join(), /1 × Kevlar extra received by Ivars/);
+  await w.gm.executor.gmResolve('n', 'resume'); await run(w); assert.equal(w.order('n').state, 'delivered'); assert.equal(extras(w), 1); w.close();
+});
+test('the Fixer is in a fight: nothing starts; if it breaks out part-way, only the extra unit waits', async () => {
+  let w = await world({ fixer: 1000 }); const fight = [{ started: true, combatants: [{ actorId: 'IVARS' }] }]; await five(w, 'extra'); await w.gm.send({ op: 'combats', value: fight }); await run(w);
+  assert.deepEqual([w.order('n').state, w.order('n').waiting?.kind, w.eb('IVARS')], ['ready', 'combat', 1000]); await w.gm.send({ op: 'combats', value: [] }); await run(w); assert.equal(w.order('n').state, 'delivered'); assert.equal(extras(w), 1); w.close();
+  w = await world({ fixer: 600 }); await crewFive(w); w.gm.executor.testing.beforeItem = () => w.gm.send({ op: 'combats', value: fight }); await run(w); assert.deepEqual([w.order('o1').paused?.kind, w.items('RONIN', 'o1'), extras(w, 'o1')], ['combat', 5, 0]);
+  await w.gm.send({ op: 'combats', value: [] }); await run(w); assert.equal(w.order('o1').state, 'delivered'); assert.deepEqual([w.items('RONIN', 'o1'), extras(w, 'o1')], [5, 1]); w.close();
 });

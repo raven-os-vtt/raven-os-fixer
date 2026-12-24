@@ -125,3 +125,6 @@
 .rfx .rfx-isfixer label { display: flex; align-items: center; gap: 6px; margin: 0; }
 .rfx .rfx-isfixer input { width: 16px; height: 16px; margin: 0; padding: 0; border: 0; background: none; flex: none; }
 .rfx .rfx-isfixer select { width: 64px; margin: 0; }
+.rfx .rfx-deal { margin: 4px 0 0 24px; }
+.rfx .rfx-deal label { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-size: 12px; color: var(--text, #f5e9ea); cursor: pointer; }
+.rfx .rfx-deal input { width: 16px; height: 16px; margin: 0; padding: 0; flex: none; }

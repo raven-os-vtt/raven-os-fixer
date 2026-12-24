@@ -11,6 +11,7 @@
  *             The claim stores the plan, so a recovery carries out exactly what was claimed.
  *   time      Crew Tools spend tagged with the order id, then our hours bank + a per-order mark on the actor.
  *   wallet    one update per wallet: new balance, ledger lines and a per-order "paid" mark, written together.
+ *   extra     only for a Haggle deal that has one: one more unit, for the Fixer.
  *   item      created with the order id in its flags, never merged into a stack.
  *   settled   the receipt.
  * If a client dies part-way, any GM client takes over after a delay by winning a numbered "resume" page and
@@ -45,7 +46,7 @@ import { downtimeStatus, hoursOf, findSpend, spendDays } from './downtime.js';
 export const testing = { failAfter: null, stuckMs: 30000, noBackoff: false, beforeWallet: null, beforeItem: null, failAfterRefund: null, beforeRefund: null };
 class Interrupted extends Error { constructor(msg, died = false) { super(msg); this.died = died; } }
 const now = serverNow; // records carry the server's time stamps
-const STEP = { time: 1, wallet: 2, item: 3 };
+const STEP = { time: 1, wallet: 2, item: 3, extra: 4 };
 let queue = Promise.resolve(), timer = null;
 
 export const isExecutor = () => game.user.isGM;
@@ -66,7 +67,7 @@ async function facts(order) {
     const ok = !!order.npc || eligibleFixers({ userId: order.customerUserId, actorId: order.customerActorId }, groups().list, fixerCandidates())
       .some((f) => f.actorId === order.fixerActorId && f.fixerUserId === order.fixerUserId);
     fixer = { exists: fActor?.type === 'character', identity: identity(order.fixerUserId, order.fixerActorId), sameGroup: ok,
-      wealth: Number(fActor?.system?.wealth?.value) || 0, rank: operatorRank(fActor), time: fActor ? downtimeStatus(fActor) : null };
+      wealth: Number(fActor?.system?.wealth?.value) || 0, rank: operatorRank(fActor), inCombat: inCombat(order.fixerActorId), time: fActor ? downtimeStatus(fActor) : null };
   }
   return { product, customer, fixer, live, overrides: setting('overrides'), tiers: await priceTiers(), options: { requireSources: setting('requireSources') } };
 }
@@ -156,20 +157,24 @@ async function stepWallet(order, plan) {
   if (updates.length) await Actor.updateDocuments(updates, { render: false }); // both wallets in one request
 }
 
-async function stepItem(order, plan) {
-  const actor = game.actors.get(plan.deliver.to);
-  if (!actor) throw new Error('The buyer is missing.');
-  const have = actor.items.filter((i) => i.flags?.[MOD]?.order === order.id).length;
-  const doc = await fromUuid(plan.deliver.uuid);
+const stepItem = (order, plan) => give(plan.deliver, 'order', order.id, 'The buyer is missing.');
+/** The extra unit of a Haggle deal, into the Fixer's own inventory. Its own mark, so it is never taken for the client's goods. */
+const stepExtra = (order, plan) => give(plan.extra, 'extra', order.id, 'The Fixer is missing.');
+/** Put goods on a sheet once: what already carries this order's mark is not given again. */
+async function give({ to, uuid, amount }, mark, orderId, missing) {
+  const actor = game.actors.get(to);
+  if (!actor) throw new Error(missing);
+  const have = actor.items.filter((i) => i.flags?.[MOD]?.[mark] === orderId).length;
+  const doc = await fromUuid(uuid);
   if (!doc) throw new Error('The item is no longer in the catalogue.');
   const stackable = doc.system?.amount !== undefined;
-  const want = stackable ? 1 : plan.deliver.amount;
+  const want = stackable ? 1 : amount;
   if (have >= want) return;
   // Some, but not all, of the items are there: never top a delivery up blind. A GM reconciles it.
   if (have > 0) throw new Error(`Only ${have} of ${want} items carry this order's mark. Delivery may be partial.`);
   const data = doc.toObject(); delete data._id;
-  data.flags = { ...(data.flags ?? {}), [MOD]: { order: order.id } };
-  if (stackable) data.system.amount = plan.deliver.amount;
+  data.flags = { ...(data.flags ?? {}), [MOD]: { [mark]: orderId } };
+  if (stackable) data.system.amount = amount;
   // CPRsplitStack: RED must not merge this into an existing stack, or the order mark would be lost.
   await actor.createEmbeddedDocuments('Item', Array.from({ length: want - have }, () => foundry.utils.deepClone(data)), { CPRsplitStack: true });
 }
@@ -233,13 +238,18 @@ async function runLive(order, plan, attempt, myResume) {
       if (inCombat(plan.deliver.to)) return await notNow(combat);
       await stepItem(order, plan); await mark('item');
     }
+    if (!done.extra && plan.extra) {
+      await stillMine(order.id, myResume);
+      if (inCombat(plan.extra.to)) return await notNow({ ...combat, problems: ['The Fixer is in combat. The extra unit follows when it ends.'] });
+      await stepExtra(order, plan); await mark('extra');
+    }
     await stillMine(order.id, myResume);
     await append('settled', order.id, { ok: true, simulated: false, result: { ...publicPlan(plan), simulated: false }, gmOnly: plan }, 0,
       `Settled: ${order.line.name} ×${order.line.qty}, ${eb(plan.charge)}.`);
   } catch (e) {
     if (e instanceof Interrupted) { warn(`order ${order.id}: ${e.message}`); if (e.died) throw e; return; }
     // Something no longer adds up after the claim. Isolate it for the GM with exactly what did and did not happen.
-    const progress = ['time', 'wallet', ...(plan.deliver.mode === 'npc' ? [] : ['item'])].map((s) => `${s}: ${done[s] ? 'done' : 'not done'}`).join(', ');
+    const progress = ['time', 'wallet', ...(plan.deliver.mode === 'npc' ? [] : ['item']), ...(plan.extra ? ['extra'] : [])].map((s) => `${s}: ${done[s] ? 'done' : 'not done'}`).join(', ');
     await append('settled', order.id, { ok: false, simulated: false, result: { ok: false, simulated: false, problems: [`Settlement stopped: ${e.message}`, `Steps — ${progress}.`] } }, 0, `Stopped: ${e.message} (${progress})`);
   }
 }
@@ -332,7 +342,7 @@ async function check(order) {
 /** Is whatever parked this settlement gone? */
 function pauseCleared(order) {
   const plan = order.claim.plan;
-  if (order.paused.kind === 'combat') return !inCombat(plan.deliver.to);
+  if (order.paused.kind === 'combat') return !inCombat(plan.deliver.to) && !inCombat(plan.extra?.to);
   if (order.paused.kind === 'identity') return !!order.steps.wallet || !unconfirmed(order);
   if (order.paused.kind.startsWith('funds')) return !order.steps.wallet ? !shortNow(order, plan) : true;
   return true;
@@ -399,7 +409,9 @@ export function proofsOf(order) {
   const amount = plan?.deliver?.amount ?? order.line.qty * (order.line.unitSize ?? 1);
   const stack = got.length ? got[0].system?.amount !== undefined : null; // a stack is one item, however many it holds
   const item = { applies: !order.npc, actorId: buyer?.id ?? null, exists: !!buyer, want: got.length ? (stack ? 1 : amount) : 1, have: got.length, name: plan?.deliver?.name ?? order.line.name, amount };
-  return { time, wallets, item };
+  const keeper = A(plan?.extra?.to), kept = keeper ? keeper.items.filter((i) => i.flags?.[MOD]?.extra === order.id) : [];
+  const extra = { applies: !!plan?.extra, actorId: plan?.extra?.to ?? null, exists: !!keeper, want: kept.length && kept[0].system?.amount === undefined ? plan.extra.amount : 1, have: kept.length, name: plan?.extra?.name ?? order.line.name, amount: plan?.extra?.amount ?? 0 };
+  return { time, wallets, item, extra };
 }
 /** Everything a GM is shown about one order, with the fingerprint that must still match when they confirm. */
 export function assessOrder(orderId) {
@@ -416,6 +428,7 @@ export function breakdown(v) {
   for (const e of c.eb) if (e.delta !== 0) kept.push(`${actorName(e.actorId)} ${e.delta < 0 ? `paid ${eb(-e.delta)}` : `received ${eb(e.delta)} net`}${e.refunded !== null ? ' (already given back)' : ''}`);
   if (c.hours) kept.push(`${actorName(c.hours.actorId)} spent ${c.hours.hours} work hours${c.hours.refunded !== null ? ' (already given back)' : ''}`);
   if (c.items?.delivered) kept.push(`${c.items.amount} × ${c.items.name} delivered to ${actorName(c.items.actorId)}`);
+  if (c.extra) kept.push(`${c.extra.amount} × ${c.extra.name} extra received by ${actorName(c.extra.actorId)}`);
   for (const s of v.a.outstanding) outstanding.push(`${STEP_NAME[s]}: ${v.a.steps[s].text}`);
   for (const s of v.a.uncertain) uncertain.push(`${STEP_NAME[s]}: ${v.a.steps[s].text}`);
   return { kept, outstanding, uncertain };
@@ -562,7 +575,7 @@ export async function gmDecide(order, decision, reason = '') {
   if (decision === 'close') {
     if (order.claim?.live && assessOrder(order.id)?.a.anything) throw new Error('Something was already committed for this order. Use Resolve instead of Close.');
     // Whatever the records say: if any character still carries this order's mark, money, hours or goods moved.
-    const marked = game.actors.filter((a) => { const f = a.flags?.[MOD]; return f?.paid?.[order.id] !== undefined || f?.hours?.tx?.[order.id] !== undefined || a.items.some((i) => i.flags?.[MOD]?.order === order.id); });
+    const marked = game.actors.filter((a) => { const f = a.flags?.[MOD]; return f?.paid?.[order.id] !== undefined || f?.hours?.tx?.[order.id] !== undefined || a.items.some((i) => i.flags?.[MOD]?.order === order.id || i.flags?.[MOD]?.extra === order.id); });
     if (marked.length && !order.claim?.live) throw new Error(`Something was already committed for this order (see ${marked.map((a) => a.name).join(', ')}), but its settlement record cannot be read. Sort it out by hand first; it stays in this queue.`);
   }
   if (decision === 'close' && order.npc && order.state !== STATE.ATTENTION) reason ||= 'The offer was withdrawn.';

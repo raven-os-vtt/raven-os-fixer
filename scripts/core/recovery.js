@@ -9,12 +9,13 @@
  *   time:    { applies, actorId, exists, charged: hours | null, spendDays: n | null, refunded: hours | null },
  *   wallets: [{ actorId, exists, paid: delta | null, refunded: delta | null, wealth }],
  *   item:    { actorId, exists, want, have, name, amount, applies? (false: an NPC's order, nothing is put on a sheet) },
+ *   extra?:  the same shape, for the one extra unit a Haggle deal gives the Fixer (none: no such deal),
  * }
  */
 import { DAY_HOURS } from './hours.js';
 
-export const STEPS = Object.freeze(['time', 'wallet', 'item']);
-export const STEP_NAME = Object.freeze({ time: 'Work hours', wallet: 'Payment', item: 'Delivery' });
+export const STEPS = Object.freeze(['time', 'wallet', 'item', 'extra']);
+export const STEP_NAME = Object.freeze({ time: 'Work hours', wallet: 'Payment', item: 'Delivery', extra: 'Extra unit' });
 
 export function assess(order, proofs) {
   const mark = order.steps ?? {}, steps = {};
@@ -41,13 +42,23 @@ export function assess(order, proofs) {
   else if (mark.item) steps.item = { status: 'done', moved: true, text: `${i.amount} × ${i.name} delivered (the record says so; it is no longer in the buyer's inventory under this order).` };
   else steps.item = { status: 'outstanding', text: `${i.amount} × ${i.name} not delivered.` };
 
+  // The extra unit of a Haggle deal comes last, and only when the deal has one.
+  const x = proofs.extra;
+  if (!x?.applies) steps.extra = { status: 'na', text: 'No extra unit in this deal.' };
+  else if (!x.exists) steps.extra = { status: 'uncertain', text: 'The Fixer no longer exists.' };
+  else if (x.have >= x.want) steps.extra = { status: 'done', text: `${x.amount} × ${x.name} extra received.` };
+  else if (x.have > 0) steps.extra = { status: 'uncertain', text: `Only ${x.have} of ${x.want} extra items carry this order's mark.` };
+  else if (mark.extra) steps.extra = { status: 'done', moved: true, text: `${x.amount} × ${x.name} extra received (the record says so; it is no longer in the Fixer's inventory under this order).` };
+  else steps.extra = { status: 'outstanding', text: `${x.amount} × ${x.name} extra not received.` };
+
   const list = (status) => STEPS.filter((s) => steps[s].status === status);
   const committed = {
     eb: w.filter((x) => x.paid !== null).map((x) => ({ actorId: x.actorId, delta: x.paid, refunded: x.refunded })),
     hours: t?.applies && (t.charged !== null || t.spendDays) ? { actorId: t.actorId, hours: t.charged !== null ? t.charged : t.spendDays * DAY_HOURS, refunded: t.refunded } : null,
     items: i && i.applies !== false ? { actorId: i.actorId, have: i.have, want: i.want, name: i.name, amount: i.amount, delivered: steps.item.status === 'done' } : null,
+    extra: x?.applies && steps.extra.status === 'done' ? { actorId: x.actorId, name: x.name, amount: x.amount } : null,
   };
-  const anything = committed.eb.length > 0 || !!committed.hours || (i?.have ?? 0) > 0 || !!mark.item;
+  const anything = committed.eb.length > 0 || !!committed.hours || (i?.have ?? 0) > 0 || !!mark.item || (x?.have ?? 0) > 0 || !!mark.extra;
   return { steps, done: list('done'), outstanding: list('outstanding'), uncertain: list('uncertain'), committed, anything };
 }
 
@@ -60,6 +71,8 @@ export function refundPlan(order, a, proofs) {
   const blocked = [];
   if (a.steps.item.status === 'done') blocked.push('The merchandise was delivered. A refund never takes an item back: resume to finish the receipt, or resolve manually.');
   if (a.steps.item.status === 'uncertain') blocked.push(`Delivery is uncertain. ${a.steps.item.text}`);
+  if (a.steps.extra.status === 'done') blocked.push('The Fixer already has the extra unit. A refund never takes an item back: resume to finish the receipt, or resolve manually.');
+  if (a.steps.extra.status === 'uncertain') blocked.push(a.steps.extra.text);
   if (a.steps.wallet.status === 'uncertain') blocked.push(a.steps.wallet.text);
   if (a.steps.time.status === 'uncertain') blocked.push(a.steps.time.text);
   const adjust = [];
@@ -94,4 +107,4 @@ export function withdrawal(order, a, proofs) {
 
 /** A fingerprint of everything a GM was shown. If it differs when they confirm, they are shown the new state first. */
 export const signature = (order, a) => JSON.stringify([order.state, order.attempt, order.resumes, order.reviews, order.decisions, !!order.compensating, !!order.began, order.paused?.kind ?? null,
-  STEPS.map((s) => [!!order.steps?.[s], a.steps[s].status, !!a.steps[s].partial]), a.committed.eb.map((e) => [e.actorId, e.delta, e.refunded]), a.committed.hours && [a.committed.hours.hours, a.committed.hours.refunded], a.committed.items?.have ?? null]);
+  STEPS.map((s) => [!!order.steps?.[s], a.steps[s].status, !!a.steps[s].partial]), a.committed.eb.map((e) => [e.actorId, e.delta, e.refunded]), a.committed.hours && [a.committed.hours.hours, a.committed.hours.refunded], a.committed.items?.have ?? null, a.committed.extra?.amount ?? null]);

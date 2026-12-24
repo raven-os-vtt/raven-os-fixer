@@ -8,6 +8,8 @@
   {{#if (eq side "gm")}}{{#if priv}}<details class="rfx-priv"><summary>Private GM note</summary>{{#each priv}}<p>{{text}} <i>({{by}})</i></p>{{/each}}</details>{{/if}}{{/if}}
   {{#if gmDetail}}<div class="over note">Log: {{gmDetail}}</div>{{/if}}
   {{#each haggle.lines}}<div class="rfx-haggled {{#if won}}won{{/if}}">{{text}}</div>{{/each}}
+  {{#if haggle.pick}}<div class="rfx-deal" role="radiogroup" aria-label="Your deal"><label><input type="radio" name="deal-{{haggle.pick.id}}" value="off" data-deal="{{haggle.pick.id}}" {{#unless haggle.pick.extra}}checked{{/unless}}> {{haggle.pick.off}}</label>
+    <label><input type="radio" name="deal-{{haggle.pick.id}}" value="extra" data-deal="{{haggle.pick.id}}" {{#if haggle.pick.extra}}checked{{/if}}> {{haggle.pick.one}}</label></div>{{/if}}
   {{#if offer}}
   {{#if offer.notes}}<div class="rfx-notes"><b>Special notes</b>{{offer.notes}}</div>{{/if}}
   {{#if offer.promise}}<div class="over note">Bonus: {{offer.promise}} if the special condition is met.</div>{{/if}}

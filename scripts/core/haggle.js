@@ -23,11 +23,16 @@ const share = (total, rank) => Math.round((total * percent(rank)) / 100);
 
 /** Selling: 10% (20% from Rank 9) above the MARKET price, never below what is already offered. */
 export const saleAfter = (offer, market, rank) => Math.max(offer, market + share(market, rank));
-/** Buying: 10% (20%) off, or from Rank 3 one free when buying 5 or more (so 6 for the price of 5), whichever saves more. */
-export function buyAfter(unitPrice, qty, rank) {
-  const list = unitPrice * qty, off = share(list, rank), free = rank >= 3 && qty >= 6 ? unitPrice : 0;
-  return free > off ? { cost: list - free, deal: 'one free' } : { cost: list - off, deal: `${percent(rank)}% off` };
-}
+/** Buying: 10% off the list price (20% from Rank 9). */
+export const buyAfter = (unitPrice, qty, rank) => unitPrice * qty - share(unitPrice * qty, rank);
+export const buyDeal = (rank) => `${percent(rank)}% off`;
+/**
+ * The other deal, from Rank 3 when buying 5 or more of the same thing: pay the list price and get one more of it free.
+ * The Fixer chooses; the client still gets everything they asked for, and the extra one is the Fixer's (Kieran, 2026-12-23).
+ */
+export const extraAllowed = (qty, rank) => rank >= 3 && qty >= 5;
+/** The deal an order really carries: 'extra' only when it was chosen, won and allowed. Never both. */
+export const dealOf = (order) => (order.deal === 'extra' && order.haggle?.buy?.won && extraAllowed(order.line.qty, order.haggle.buy.rank) ? 'extra' : 'off');
 /** A recorded attempt, read back: who won is worked out from the two totals, never taken from the record. */
 export function readAttempt(e) {
   const ok = SIDES.includes(e?.side) && [e.mine, e.theirs, e.rank].every(Number.isSafeInteger) && e.rank >= 1 && e.rank <= 10;
