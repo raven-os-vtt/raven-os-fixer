@@ -87,8 +87,30 @@ test('held with the Hand Off switched off for the world: still held', async () =
 test('NPC: by itself as before; ticked, it waits for the GM\'s one click; a hold can still be put on it', async () => {
   let w = await setup(); await post(w, 'n1'); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS'), hours(w)], ['delivered', 5100, 35.5]); w.close();
   w = await setup(); await post(w, 'n1', { play: true }); await run(w); assert.deepEqual([w.order('n1').paused?.kind, w.eb('IVARS'), orders.gmQueue([w.order('n1')]).length], ['handoff', 5000, 1]); assert.deepEqual(acts(w, 'n1', 'steven'), []);
-  assert.deepEqual(acts(w, 'n1', 'gm').slice(0, 2), ['stand-npc', 'calloff']); await w.gm.executor.gmKeep('n1', true); await w.settle(); await w.gm.executor.gmStand('n1', 'npc'); await w.settle(); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS')], ['delivered', 5100]); w.close();
+  assert.deepEqual(acts(w, 'n1', 'gm'), ['stand-npc', 'calloff']); await w.gm.executor.gmStand('n1', 'npc'); await w.settle(); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS')], ['delivered', 5100]); w.close();
   w = await setup(); await post(w, 'n1', { play: true }); await run(w); await w.gm.executor.gmCallOff('n1', { keepHours: true }); await w.settle(); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS'), hours(w)], ['refunded', 5000, 35.5]); w.close();
+});
+test('NPC not ticked: holding the offer beforehand gives it a Hand Off after all', async () => {
+  const w = await setup(); await w.gm.store.append('npcoffer', 'n1', { fixerActorId: 'IVARS', fixerUserId: 'steven', routeId: 'fixer:IVARS', line: { uuid: RIFLE.uuid, name: RIFLE.name, img: '', type: RIFLE.type, unitPrice: 500, qty: 1, unitSize: 1 }, total: 600, live: true, npc: { name: 'Rourke', handoff: 'collection', bonus: 0, notes: '' } }); await w.settle();
+  await w.steven.store.append('take', 'n1', {}); await w.settle(); await w.gm.executor.gmKeep('n1', true); await w.settle(); await w.steven.store.append('fulfil', 'n1', { total: 600, rev: 0, handoff: 'collection', met: false }); await w.settle(); await run(w); assert.equal(w.order('n1').paused?.kind, 'handoff');
+  await w.gm.executor.gmStand('n1', 'npc'); await w.settle(); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS')], ['delivered', 5100]); w.close();
+});
+for (const seed of [3, 4, 5]) test(`random: accepts, holds, denials, two GMs, dying browsers (seed ${seed}). Every order is paid and delivered, or neither`, async () => {
+  let x = seed; const rnd = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; };
+  for (let round = 0; round < 8; round++) {
+    const w = await setup({ latency: () => rnd(9) }), gm2 = await w.join('gm2'), ids = ['a', 'b', 'c', 'd'], quiet = (p) => p.catch(() => {});
+    for (const id of ids) await w.place(id);
+    for (let n = 0; n < 40; n++) { const id = ids[rnd(4)], g = rnd(2) ? w.gm : gm2, o = w.order(id), a = o.attempt;
+      const does = [() => w.peon.store.append('receive', id, { attempt: a }, a), () => w.steven.store.append('give', id, { attempt: a }, a), () => g.executor.reconcile(), () => g.executor.reconcile(), () => g.executor.gmKeep(id, !o.kept), () => g.executor.gmStand(id, rnd(2) ? 'fixer' : 'customer'), () => g.executor.gmCallOff(id, { keepHours: !!rnd(2) }),
+        () => { if (!rnd(3)) g.executor.testing.failAfter = ['time', 'wallet', 'item'][rnd(3)]; }][rnd(8)];
+      const p = quiet(Promise.resolve().then(does)); if (rnd(3)) await p; await w.wait(rnd(12)); }
+    for (const g of [w.gm, gm2]) g.executor.testing.failAfter = null; await w.wait(200); await w.settle();
+    for (const id of ids) { if (w.order(id).kept) await quiet(w.gm.executor.gmKeep(id, false)); }
+    for (let n = 0; n < 6; n++) { await w.takeOver(w.gm); await w.takeOver(gm2); for (const id of ids) for (const s of ['fixer', 'customer']) await quiet(w.gm.executor.gmStand(id, s)); await w.settle(); }
+    const end = ids.map((id) => w.order(id)), sold = end.filter((o) => o.state === 'delivered'), off = end.filter((o) => o.state === 'refunded');
+    assert.equal(sold.length + off.length, 4, end.map((o) => `${o.state}/${o.paused?.kind}`).join()); for (const o of end) assert.equal(w.items('RONIN', o.id), o.state === 'delivered' ? 1 : 0);
+    assert.deepEqual([w.eb('RONIN'), w.eb('IVARS')], [5000 - 500 * sold.length, 5000]); assert.equal(hours(w), 40 - 5 * (sold.length + off.filter((o) => o.keepHours).length)); w.close();
+  }
 });
 test('retail and a Fixer\'s own order have no Hand Off', async () => {
   const w = await setup(); await w.retail('r1'); await run(w); assert.equal(w.order('r1').state, 'delivered'); assert.ok(!acts(w, 'r1', 'gm').includes('keep')); w.close();

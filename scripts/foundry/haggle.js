@@ -1,7 +1,8 @@
 /**
- * foundry/haggle.js — the roll itself. The Fixer's side is RED-Core's own Haggle ability roll, with its dialog (LUCK,
- * situational modifiers), its criticals and its chat card, read from 0.93.2's `_onRoll`. The other side is one number
- * plus the same critical die. Whoever sits at the Fixer's screen rolls both: this is a table of friends.
+ * foundry/haggle.js — the roll itself. The Fixer's side is RED-Core's own Haggle ability roll, with its criticals and its
+ * chat card, read from 0.93.2. The other side is one number plus the same critical die. Whoever sits at the Fixer's screen
+ * rolls both: this is a table of friends. It rolls at once; RED's dialog (LUCK, situational modifiers) only opens when asked
+ * for. Card and dice are for the Fixer and the GMs (0.8.0): RED itself would show both to the whole table.
  */
 import { warn } from './config.js';
 import { operatorRank } from './crew.js';
@@ -22,15 +23,25 @@ async function fixerRoll(actor, rank) {
   roll.roleValue = rank; // the book uses the Operator Rank; some sheets carry an old number on the ability
   return { roll, role };
 }
+const audience = () => [game.user.id, ...game.users.filter((u) => u.isGM && u.id !== game.user.id).map((u) => u.id)];
+/** 3D dice, if there are any, for the same people as the card. They are decoration: the roll never depends on them. */
+const dice3d = async (roll) => { try { if (game.modules.get('dice-so-nice')?.active) await game.dice3d?.showForRoll?.(roll, game.user, true, audience(), false); } catch (e) { warn('3D dice', e); } };
+/** What RED's CPRRoll.roll() does (0.93.2, modules/rolls/cpr-rolls.js), without showing the dice to everyone. */
+async function rollQuietly(roll) {
+  const die = async () => { const r = await new foundry.dice.Roll(roll.formula).evaluate(); await dice3d(r); return r; };
+  roll._roll = await die(); roll.initialRoll = roll._roll.total; roll.faces = roll._roll.terms[0].results.map((r) => r.result);
+  if (roll.wasCritical() && roll.calculateCritical) { roll._critRoll = await die(); roll.criticalRoll = roll._critRoll.total; }
+  roll._computeResult();
+}
 /**
  * Roll one attempt. Resolves to null when the player closed the dialog (nothing happened), else to the two totals and a
  * `show()` that posts the cards. The caller records the attempt first, so nothing is announced that was not kept.
  */
-export async function rollHaggle(actor, opponent) {
+export async function rollHaggle(actor, opponent, { ask = false } = {}) {
   const rank = operatorRank(actor);
   const { roll, role } = await fixerRoll(actor, rank);
-  if (!(await roll.handleRollDialog({ type: 'macro', ctrlKey: false, metaKey: false }, actor, role))) return null;
-  await roll.roll();
+  if (ask && !(await roll.handleRollDialog({ type: 'macro', ctrlKey: false, metaKey: false }, actor, role))) return null;
+  await rollQuietly(roll);
   const other = await new foundry.dice.Roll(`1d10red + ${opponent.base}`).evaluate();
   const mine = Math.trunc(roll.resultTotal), theirs = Math.trunc(other.total);
   return { mine, theirs, rank,
@@ -39,12 +50,12 @@ export async function rollHaggle(actor, opponent) {
         const luck = Number(roll.luck) || 0, have = Number(actor.system.stats.luck.value) || 0;
         if (luck > 0) await actor.update({ 'system.stats.luck.value': have - Math.min(luck, have) });
         roll.entityData = { actor: actor.id, token: null, tokens: [], item: role?.id };
-        const CPRChat = (await import(`${sys()}/chat/cpr-chat.js`)).default;
-        await CPRChat.RenderRollCard(roll);
-        // What the deal was worth is between the Fixer and the GM.
+        roll.criticalCard = roll.wasCritical();
+        const card = await foundry.applications.handlebars.renderTemplate(roll.rollCard, roll);
+        // All of it is between the Fixer and the GM.
         const esc = foundry.utils.escapeHTML;
-        await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), whisper: [game.user.id, ...game.users.filter((u) => u.isGM).map((u) => u.id)], rolls: [other],
-          content: `<div class="rfx-chat"><b>${esc(opponent.label)}: ${theirs}</b> against ${esc(actor.name)}'s ${mine}<br>${esc(outcome)}</div>` });
+        await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), whisper: audience(), rolls: [other], sound: CONFIG.sounds.dice,
+          content: `${card}<div class="rfx-chat"><b>${esc(opponent.label)}: ${theirs}</b> against ${esc(actor.name)}'s ${mine}<br>${esc(outcome)}</div>` });
       } catch (e) { warn('Haggle card', e); }
     } };
 }

@@ -364,7 +364,7 @@ export function forPlayer(o, userId) {
   const wait = (w) => (w ? { ...w, private: w.private && own(w.private.actorId) ? { actorId: w.private.actorId, text: w.private.text } : null } : w);
   const isolated = o.claim?.live && (o.state === STATE.ATTENTION || o.state === STATE.RECONCILE);
   return { ...o, haggle: o.fixerUserId === userId ? o.haggle : { sale: null, buy: null }, deal: o.fixerUserId === userId ? o.deal : 'off', notes: [], // what a Fixer got out of a supplier, and who that is, is his business
-    ...(o.fixerUserId === userId ? {} : { source: null, sourcedAt: null, returns: 0, returned: null, hours: null }),
+    ...(o.fixerUserId === userId ? {} : { source: null, sourcedAt: null, returns: 0, returned: null, hours: null, keepHours: false }),
     kept: o.kept ? { at: o.kept.at } : null, waiting: wait(o.waiting), paused: wait(o.paused), claim: o.claim ? { live: o.claim.live } : null, review: null, withdrawn: null, decidedBy: null,
     reason: isolated ? null : o.reason, result: isolated ? null : o.result, reconcile: null,
     refund: o.refund ? { ...o.refund, adjust: o.refund.adjust.filter((x) => own(x.actorId)) } : null,
@@ -396,7 +396,7 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
   const waits = inHand(order) && !!order.paused, left = waits ? handsLeft(order) : [];
   if (mine && left.includes('customer')) a.push('receive');
   if (fixer && left.includes('fixer')) a.push('give');
-  if (isGM) a.push(...left.map((s) => `stand-${s}`), ...(waits ? ['calloff'] : []), ...(canKeep(order) && !order.claim !== waits ? [order.kept ? 'letgo' : 'keep'] : []));
+  if (isGM) a.push(...left.map((s) => `stand-${s}`), ...(waits ? ['calloff'] : []), ...(canKeep(order) && !order.claim !== waits && !left.includes('npc') ? [order.kept ? 'letgo' : 'keep'] : []));
   if (isGM && order.state === STATE.APPROVAL) a.push('approve', 'reject');
   if (isGM && !a.includes('close') && ((order.state === STATE.ATTENTION && !(order.claim?.live && Object.keys(order.steps).length)) || (order.state === STATE.READY && order.waiting && WAIT[order.waiting.kind]?.gm))) a.push('close');
   // Recovery: a started live settlement is never closed outright. It is paused for review, then resolved.

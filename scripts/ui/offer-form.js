@@ -24,7 +24,7 @@ export async function npcOfferForm() {
   let picked = null, rival = null; // the item, and the actor on the other side when it is not a preset
   const people = game.actors.filter((a) => ['character', 'mook'].includes(a.type)).sort((a, b) => a.name.localeCompare(b.name));
   const read = (form) => { const f = form.elements, num = (n) => (f[n].value.trim() === '' ? NaN : Number(f[n].value)); const [fixerActorId, fixerUserId] = f.fixer.value.split(':');
-    return { fixerActorId, fixerUserId, name: f.name.value.trim(), uuid: picked?.uuid ?? null, qty: num('qty'), payment: num('payment'), handoff: f.handoff.value, bonus: num('bonus'), notes: f.notes.value.trim(), bargaining: f.bargaining.value === 'actor' ? 'regular' : f.bargaining.value, opponentRank: f.bargaining.value !== 'actor' && f.isFixer.checked ? Number(f.rank.value) : 0, opponentActorId: f.bargaining.value === 'actor' ? rival?.id ?? null : null }; };
+    return { fixerActorId, fixerUserId, name: f.name.value.trim(), uuid: picked?.uuid ?? null, qty: num('qty'), payment: num('payment'), handoff: f.handoff.value, bonus: num('bonus'), play: f.play.checked, notes: f.notes.value.trim(), bargaining: f.bargaining.value === 'actor' ? 'regular' : f.bargaining.value, opponentRank: f.bargaining.value !== 'actor' && f.isFixer.checked ? Number(f.rank.value) : 0, opponentActorId: f.bargaining.value === 'actor' ? rival?.id ?? null : null }; };
   const content = `<div class="ros-root ros-pad rfx-form rfx-offer">
     <div class="rfx-two"><label>For<select name="fixer">${targets.map((t) => `<option value="${t.key}">${esc(t.name)} · Operator ${t.rank}${t.shared ? ` · ${esc(t.player)}` : ''}</option>`).join('')}</select></label>
       <label>Who is asking<input type="text" name="name" maxlength="80" placeholder="e.g. Rourke" autocomplete="off" autofocus></label></div>
@@ -39,6 +39,7 @@ export async function npcOfferForm() {
       <div class="rfx-hits" role="listbox" aria-label="Matching actors"></div></div>
     <div class="rfx-notesrow"><label>Special notes (the Fixer reads these)<textarea name="notes" rows="2" maxlength="600" placeholder="e.g. Black tie. My people don't deal with anyone in a tracksuit."></textarea></label>
       <label title="Paid once, if the Fixer says at the handover that the special condition was met.">Bonus (eb)<input type="number" name="bonus" min="0" step="1" value="0"></label></div>
+    <label class="rfx-play" title="Off: the job finishes by itself once the Fixer has the goods."><input type="checkbox" name="play"> I'll handle this Hand Off <i>(it waits for you once the Fixer has the goods)</i></label>
     <div class="rfx-sum" role="status"></div></div>`;
   return DialogV2.prompt({ window: { title: 'New NPC offer', icon: 'fas fa-handshake' }, classes: ['ros', 'rfx'], position: { width: 560 }, rejectClose: false, content,
     render: (_ev, dialog) => {

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0 (2026-12-24) — not yet run in Foundry
+**The Hand Off.** A crew order no longer pays and delivers by itself the moment the Fixer has sourced it.
+- **Sourcing** spends the Fixer's work hours and sets the goods aside. Nobody pays yet.
+- **Hand Off:** the buyer and the Fixer each accept, in either order, at any time. Then money, goods and the Fixer's extra unit move together. If both are ready with no GM connected, it goes through when one connects. If the buyer has spent the money or is in a fight, it waits.
+- The Fixer desk lists what he is **holding for others** apart from his own jobs, with who is ready and what is due.
+- **The GM** can accept for someone who is away, hold a deal before or while it waits, let it go on, or call it off. Calling it off shows what it does first, and lets the GM choose: hours back (the normal choice) or spent. Nothing asks the GM for a routine deal.
+- **NPC jobs** still finish by themselves. New on the offer form: "I'll handle this Hand Off". Then the job waits for one click by the GM, as the NPC.
+- Retail orders, previews and a Fixer's order for himself have no Hand Off. A world setting ("Crew orders end with a Hand Off") brings the old way back.
+
+**Messages.** A small private note on screen when an order comes in, comes back, is priced, is ready for its Hand Off, is delivered or is called off. A click opens that order. Each player can switch them off. Other modules can listen to the hook `raven-os-fixer.ping`, and `api.open({ orderId, tab })` opens one order.
+
+**From the play test**
+- **Shop:** where a Fixer can get it too, "Buy retail" and "Ask <Fixer>" stand side by side with price and hours, and nothing is chosen beforehand.
+- **Haggle** rolls at once; Ctrl-click opens RED's dialog for LUCK. The card and the 3D dice are for the Fixer and the GMs only.
+- After a won Haggle with a choice of deal, the private line no longer names a price the Fixer may not take.
+- The Fulfil button shows the hours, and a contact says in a line what he can do.
+- A revised offer shows Accept and Decline, no longer Cancel as well.
+
 ## 0.7.0 (2026-12-23) — not yet run in Foundry
 (0.6.0 was the parked identity build.)
 

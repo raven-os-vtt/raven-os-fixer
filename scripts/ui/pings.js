@@ -1,0 +1,43 @@
+/**
+ * ui/pings.js — small private notes on this player's own screen. A click opens exactly that order, in its own list.
+ * Nothing is sent to anyone: every client compares the orders it may see with how they were a moment ago.
+ * Every ping is also announced as the hook "raven-os-fixer.ping" (with `open()`), so another window can list them later.
+ */
+import { MOD, setting } from '../foundry/config.js';
+import { visibleOrders } from '../foundry/store.js';
+import { snapshot, pingFor } from '../core/pings.js';
+
+const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
+const KEEP = 4, STAY = 20000;
+let seen = null, soon = null;
+const first = (id, or) => (game.actors.get(id)?.name ?? or).split(' ')[0];
+const names = (o) => ({ fixer: first(o.fixerActorId, 'Your Fixer'), buyer: o.npc ? o.npc.name : first(o.customerActorId, 'Someone') });
+
+/** Compare with the last look. The first look only learns how things are. Returns what is new. */
+export function look() {
+  const user = { userId: game.user.id, isGM: game.user.isGM }, orders = visibleOrders(), before = seen;
+  seen = new Map(orders.map((o) => [o.id, snapshot(o)]));
+  return before ? orders.map((o) => pingFor(before.get(o.id) ?? null, o, { ...user, who: names(o), eb })).filter(Boolean) : [];
+}
+/** Records changed: look again once the burst is over. */
+export function watchPings(open) {
+  clearTimeout(soon); soon = setTimeout(() => { for (const p of look()) announce(p, open); }, 150);
+}
+function announce(p, open) {
+  const go = () => open({ tab: p.tab, orderId: p.orderId });
+  Hooks.callAll(`${MOD}.ping`, { ...p, open: go });
+  if (setting('pings') !== false) toast(p, go);
+}
+function toast(p, go) {
+  let box = document.getElementById('rfx-pings');
+  if (!box) { box = document.createElement('div'); box.id = 'rfx-pings'; box.setAttribute('role', 'log'); box.setAttribute('aria-label', 'Fixer messages'); document.body.append(box); }
+  const el = document.createElement('div'), main = document.createElement('button'), shut = document.createElement('button');
+  el.className = `rfx-ping ${p.kind}`; main.type = shut.type = 'button'; main.className = 'go'; shut.className = 'shut'; shut.textContent = '×'; shut.setAttribute('aria-label', 'Dismiss');
+  const head = document.createElement('b'); head.textContent = p.tab === 'gm' ? 'Fixer · GM' : 'Fixer'; const text = document.createElement('span'); text.textContent = p.text; main.append(head, text); el.append(main, shut);
+  let timer; const wait = () => { timer = setTimeout(() => el.remove(), STAY); }, stop = () => clearTimeout(timer);
+  main.addEventListener('click', () => { stop(); el.remove(); go(); }); shut.addEventListener('click', () => { stop(); el.remove(); });
+  el.addEventListener('pointerenter', stop); el.addEventListener('pointerleave', wait);
+  // One line per order: a newer one takes the place of the older.
+  el.dataset.order = p.orderId; for (const old of [...box.children]) if (old.dataset.order === p.orderId) old.remove();
+  box.append(el); while (box.children.length > KEEP) box.firstChild.remove(); wait();
+}

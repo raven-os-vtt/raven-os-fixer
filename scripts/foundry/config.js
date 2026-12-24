@@ -24,6 +24,7 @@ export function registerSettings(onChange) {
   game.settings.register(MOD, 'useCrews', { name: 'Use RAVEN//OS crews as commerce groups', hint: 'When no commerce groups are set here, each crew (from the HQ Extension) is a group: players only see Fixers and orders inside their own crew.', scope: 'world', config: true, type: Boolean, default: true, onChange });
   game.settings.register(MOD, 'requireSources', { name: 'Items without a book reference need review', hint: 'Off: third-party gear with a price but no source can be bought. On: it waits for a GM override.', scope: 'world', config: true, type: Boolean, default: false, onChange });
   game.settings.register(MOD, 'supplierHaggle', { name: 'How hard suppliers bargain', hint: 'What a Fixer rolls against when he Haggles over goods from an ordinary search (COOL + Trading as one number). Merchants he knows have a level of their own.', scope: 'world', config: true, type: String, choices: Object.fromEntries(Object.entries(BARGAINERS).map(([k, b]) => [k, `${b.label} (${b.base})`])), default: 'professional', onChange });
+  game.settings.register(MOD, 'pings', { name: 'Fixer messages on my screen', hint: 'A small private note when an order needs you or is done. Click it to open that order.', scope: 'client', config: true, type: Boolean, default: true });
   game.settings.register(MOD, 'showSheetButton', { name: 'Show "Fixer" in the character sheet menu', scope: 'world', config: true, type: Boolean, default: true });
 }
 export const setting = (key) => game.settings.get(MOD, key);

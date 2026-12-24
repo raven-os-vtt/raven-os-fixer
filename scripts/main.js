@@ -1,12 +1,12 @@
 /**
- * RAVEN//OS — Fixer 0.7.0 — entry point.
+ * RAVEN//OS — Fixer 0.8.0 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
 import { products, clearCatalogue, priceTiers } from './foundry/catalogue.js';
 import { groups, fixersFor, fixerCandidates, identity } from './foundry/crew.js';
 import { isOurs, allOrders, visibleOrders, provision } from './foundry/store.js';
-import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck } from './foundry/executor.js';
+import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, gmStand, gmKeep, gmCallOff } from './foundry/executor.js';
 import { registry } from './foundry/registry.js';
 import { DEFAULT_ACTIVITIES, DAY_HOURS, spendHours, fixerSourcingHours, potentialHours } from './core/hours.js';
 import { downtimeStatus } from './foundry/downtime.js';
@@ -15,6 +15,7 @@ import { merchants, merchantById, campaignWeek, shelf, contacts, grantContact, s
 import { contactHours } from './core/hours.js';
 import { STATUSES } from './core/overrides.js';
 import { openFixer, refreshFixer } from './ui/app.js';
+import { look, watchPings } from './ui/pings.js';
 
 Hooks.once('init', () => {
   foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs`, rfxShelf: `modules/${MOD}/templates/shelf.hbs` });
@@ -26,6 +27,7 @@ Hooks.once('ready', async () => {
   game.modules.get(MOD).api = Object.freeze({
     version: game.modules.get(MOD).version,
     live: Object.freeze({ on: () => setting('liveMode'), allowed: liveAllowed, actors: () => [...(setting('liveActors') ?? [])], setActors: gmOnly((ids) => game.settings.set(MOD, 'liveActors', [...new Set(ids ?? [])])) }),
+    /** { tab, actorId, orderId }: with an orderId it opens that order, in the list it belongs to. */
     open: (opts) => openFixer(opts),
     orders: () => visibleOrders(),
     /** GM: post an NPC's offer without the form. { fixerActorId, name, uuid, qty, payment, handoff, bonus, notes, bargaining, opponentRank, opponentActorId } */
@@ -40,10 +42,11 @@ Hooks.once('ready', async () => {
       /** { kind, days (whole, available), reserved, bank } of a character you own. Read only. */
       account: (actorId) => { const a = game.actors.get(actorId); if (!a?.isOwner) throw new Error('Not your character.'); return downtimeStatus(a); } }),
     executor: Object.freeze({ online: executorOnline, reconcile: gmOnly(() => reconcile('api')), provision: gmOnly(provision), allOrders: gmOnly(allOrders), testing,
-      assess: gmOnly(assessOrder), review: gmOnly(gmReview), resolve: gmOnly(gmResolve), withdraw: gmOnly(gmWithdraw), ack: gmOnly(gmAck) }),
+      assess: gmOnly(assessOrder), review: gmOnly(gmReview), resolve: gmOnly(gmResolve), withdraw: gmOnly(gmWithdraw), ack: gmOnly(gmAck), stand: gmOnly(gmStand), keep: gmOnly(gmKeep), callOff: gmOnly(gmCallOff) }),
   });
   priceTiers();
   if (game.user.isGM) await reconcile('ready');
+  look(); // how things are now: only what changes from here on is worth a message
   addHudButton();
   Hooks.callAll(`${MOD}.ready`, game.modules.get(MOD).api);
   // Waits clear by themselves (downtime awarded, combat over, GM came back): look again once a minute while anything is open.
@@ -52,7 +55,7 @@ Hooks.once('ready', async () => {
 });
 
 // Records changed anywhere: redraw open windows; a GM client reconciles. No sockets needed: documents sync by themselves.
-const onPage = (page) => { if (isOurs(page?.parent)) { refreshFixer(); scheduleReconcile('record'); } };
+const onPage = (page) => { if (isOurs(page?.parent)) { refreshFixer(); scheduleReconcile('record'); if (game.ready) watchPings(openFixer); } };
 for (const h of ['createJournalEntryPage', 'updateJournalEntryPage', 'deleteJournalEntryPage']) Hooks.on(h, onPage);
 Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });
 // The campaign date moves on: only a new week changes anything here. Combat rounds move it by seconds, so the week is compared.

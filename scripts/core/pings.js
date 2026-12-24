@@ -1,0 +1,51 @@
+/**
+ * core/pings.js — what is worth telling one person about one order, worked out from how it was and how it is now.
+ * Pure. Nobody is told about his own click: each line goes to the side that was waiting for it.
+ * A ping is { kind, tab, orderId, text }: enough for any window (or a later hub) to open exactly that order.
+ */
+import { STATE, WAIT, handsLeft, inHand } from './orders.js';
+
+const waits = (o) => inHand(o) && !!o.paused;
+/** Only what a GM has to do something about, and did not cause himself. */
+const forGM = (o) => (o.state === STATE.APPROVAL ? 'approval' : o.state === STATE.ATTENTION || o.state === STATE.RECONCILE ? 'trouble'
+  : waits(o) && handsLeft(o).includes('npc') ? 'npc' : (o.state === STATE.READY && WAIT[o.waiting?.kind]?.gm) || (o.state === STATE.SETTLING && WAIT[o.paused?.kind]?.gm) ? 'trouble' : null);
+
+/** The part of an order that pings look at. Kept from one look to the next. */
+export const snapshot = (o) => ({ state: o.state, waits: waits(o), left: waits(o) ? handsLeft(o) : [], returns: o.returns ?? 0, rev: o.pending?.rev ?? null, gm: forGM(o) });
+
+/** `was` is the earlier snapshot, or null for an order never seen before. `who` has the names { fixer, buyer }, `eb` writes an amount. */
+export function pingFor(was, o, { userId, isGM = false, who, eb }) {
+  const now = snapshot(o), item = `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}`, to = (s) => now.state === s && was?.state !== s;
+  const ping = (kind, tab, text) => ({ kind, tab, orderId: o.id, text });
+  if (isGM) {
+    if (!now.gm || now.gm === was?.gm) return null;
+    return now.gm === 'npc' ? ping('handoff', 'gm', `${who.fixer} is ready to hand over ${item}. ${who.buyer}'s side is yours.`) : now.gm === 'approval' ? ping('approval', 'gm', `${who.buyer} asks for ${item}. It needs your approval.`) : ping('trouble', 'gm', `${item} for ${who.buyer} needs you.`);
+  }
+  const fixer = o.fixerUserId === userId, mine = o.customerUserId === userId;
+  if (fixer) {
+    if (!was && now.state === STATE.REQUESTED) return ping('order', 'desk', o.npc ? `${who.buyer} has a job for you: ${item}, ${eb(o.authorizedTotal)}.` : `${who.buyer} asks you for ${item}, up to ${eb(o.authorizedTotal)}.`);
+    if (!was) return null;
+    if (now.returns > was.returns) return ping('returned', 'desk', `${item} for ${who.buyer} came back to you. ${o.returned?.reason ?? ''}`.trim());
+    if (was.state === STATE.REVISED && now.state === STATE.REQUESTED) return ping('accepted', 'desk', `${who.buyer} accepts ${eb(o.authorizedTotal)} for ${item}. Yours to source.`);
+    if (was.state === STATE.REVISED && now.state === STATE.DECLINED && o.reason === 'Revised offer declined.') return ping('declined', 'desk', `${who.buyer} says no to your price for ${item}.`);
+    if (to(STATE.CANCELLED)) return ping('cancelled', 'desk', o.reason ? `${item}: ${o.reason}` : `${who.buyer} no longer wants ${item}.`);
+    if (to(STATE.DELIVERED)) return ping('delivered', 'desk', `${item} went to ${who.buyer}.${o.result && !o.result.simulated ? ` ${eb(o.result.charge)} paid.` : ''}`);
+  }
+  if (mine && !fixer) {
+    if (!was) return null;
+    if (now.rev !== null && now.rev !== was.rev) return ping('revised', 'orders', `${who.fixer} asks ${eb(o.pending.total)} for ${item}.`);
+    if (to(STATE.DECLINED) && o.reason !== 'Revised offer declined.') return ping('declined', 'orders', `${item}: ${o.reason || 'turned down.'}`);
+    if (to(STATE.CANCELLED) && o.reason) return ping('cancelled', 'orders', `${item}: ${o.reason}`);
+    if (to(STATE.DELIVERED)) return ping('delivered', 'orders', o.result?.simulated ? `${item}: delivered as a preview.` : `${item} is yours.`);
+  }
+  if (was && (fixer || mine)) {
+    const side = fixer ? 'fixer' : 'customer', other = fixer ? who.buyer : who.fixer, tab = fixer ? 'desk' : 'orders';
+    if (now.left.includes(side)) {
+      if (!was.waits) return ping('handoff', tab, fixer ? `You have ${item} for ${who.buyer}. Ready for the Hand Off.` : `${who.fixer} has your ${item}. Ready for the Hand Off.`);
+      if (was.left.length > now.left.length) return ping('handoff', tab, `${other} is ready to hand off ${item}. Waiting for you.`);
+    }
+    if (to(STATE.REFUNDED)) return ping('off', tab, `${item}: the GM ${o.calledOff ? 'called the deal off' : 'refunded this order'}.`);
+    if (to(STATE.RESOLVED)) return ping('off', tab, `${item}: the GM closed this order. See why.`);
+  }
+  return null;
+}

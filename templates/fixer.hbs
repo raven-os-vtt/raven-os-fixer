@@ -38,12 +38,12 @@
         <div class="rfx-line total"><span>Price</span><b>{{detail.price}}</b></div>
         <p class="ros-note">Just looking. You can't order this until one of your characters is set up to shop: ask your GM.</p>
       {{else if detail.routes.length}}
-        <h3 class="ros-hd cyan">Buy from</h3>
-        <div class="rfx-routes">{{#each detail.routes}}<button type="button" class="ros-pill cyan {{#if on}}on{{/if}}" data-action="route" data-route="{{id}}" aria-pressed="{{on}}">{{label}}</button>{{/each}}</div>
+        <h3 class="ros-hd cyan">{{#if detail.choose}}How do you want to get it?{{else}}Buy from{{/if}}</h3>
+        <div class="rfx-ways">{{#each detail.routes}}<button type="button" class="rfx-way {{#if on}}on{{/if}}" data-action="route" data-route="{{id}}" aria-pressed="{{on}}"><b>{{label}}</b><span>{{price}} · {{cost}}</span><small>{{how}}</small></button>{{/each}}</div>
         <div class="rfx-line"><span>Quantity</span><span class="rfx-qty"><button type="button" class="ros-step" data-action="qty" data-d="-1" aria-label="Less">−</button><b>{{detail.qty}}</b><button type="button" class="ros-step" data-action="qty" data-d="1" aria-label="More">+</button></span></div>
         <div class="rfx-line"><span>You get</span><b>{{detail.gets}} × {{detail.name}}</b></div>
         <div class="rfx-line"><span>For</span><b>{{#if actor}}{{actor.name}}{{else}}—{{/if}}</b></div>
-        <div class="rfx-line total"><span>Total, all in</span><b>{{detail.total}}</b></div>
+        {{#if detail.total}}<div class="rfx-line total"><span>Total, all in</span><b>{{detail.total}}</b></div>{{/if}}
         {{#if detail.time}}<p class="ros-note">{{detail.time}}.{{#if detail.job}} {{detail.job}}{{/if}}</p>{{/if}}
         {{#if detail.account}}{{> rfxAccount detail.account}}{{/if}}
         {{#if detail.needsApproval}}<p class="rfx-warn">Restricted: this order waits for the GM's approval before anything moves.</p>{{/if}}
@@ -70,6 +70,7 @@
     {{#each accounts}}{{> rfxAccount this}}{{/each}}
     <h3 class="ros-hd">To fulfil · {{desk.todo.length}}</h3>
     {{#each desk.todo}}{{> rfxOrder this side="fixer"}}{{else}}<p class="ros-empty">Nothing waiting for you.</p>{{/each}}
+    {{#if desk.holding.length}}<h3 class="ros-hd yellow">Holding for others · {{desk.holding.length}}</h3>{{#each desk.holding}}{{> rfxOrder this side="fixer"}}{{/each}}{{/if}}
     {{#if desk.rest.length}}<h3 class="ros-hd cyan">Other jobs</h3>{{#each desk.rest}}{{> rfxOrder this side="fixer"}}{{/each}}{{/if}}
   </div>
   {{/if}}
@@ -104,6 +105,9 @@
   <div class="rfx-orders ros-scroll ros-pad">
     <h3 class="ros-hd yellow">Needs a GM decision · {{queue.length}}</h3>
     {{#each queue}}{{> rfxOrder this side="gm"}}{{else}}<p class="ros-empty">Nothing needs you. Routine orders settle by themselves.</p>{{/each}}
+    {{#if hands.length}}<h3 class="ros-hd cyan">Hand Offs · {{hands.length}}</h3>
+    <p class="ros-note">These go through by themselves once both players accept. Step in only if you want to.</p>
+    {{#each hands}}{{> rfxOrder this side="gm"}}{{/each}}{{/if}}
     {{#if offers.length}}<h3 class="ros-hd cyan">NPC offers out · {{offers.length}}</h3>
     {{#each offers}}{{> rfxOrder this side="gm"}}{{/each}}{{/if}}
     {{#if legacy.length}}<h3 class="ros-hd">Closed earlier with resources committed · {{legacy.length}}</h3>
@@ -116,7 +120,7 @@
   {{/if}}
 
   <footer class="ros-bottom">
-    {{#if (eq tab "shop")}}{{#if detail.button}}<button type="button" class="ros-btn gear" data-action="request" {{#if noRecord}}disabled{{/if}} {{#if busy}}disabled{{/if}}>{{detail.button}}</button>{{/if}}{{/if}}
+    {{#if (eq tab "shop")}}{{#if detail.choose}}<button type="button" class="ros-btn gear" disabled>Choose how to get it</button>{{/if}}{{#if detail.button}}<button type="button" class="ros-btn gear" data-action="request" {{#if noRecord}}disabled{{/if}} {{#if busy}}disabled{{/if}}>{{detail.button}}</button>{{/if}}{{/if}}
     {{#if (eq tab "gm")}}<button type="button" class="ros-btn gear" data-action="npcOffer">New NPC offer…</button>{{/if}}
     {{#if (eq tab "merchants")}}<button type="button" class="ros-btn gear" data-action="merchantEdit" data-id="">Add merchant…</button>{{/if}}
     <span class="ros-status" role="status">{{status}}</span>

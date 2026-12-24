@@ -1,11 +1,13 @@
-<div class="ros-row rfx-order {{cls}}">
+<div class="ros-row rfx-order {{cls}} {{#if jump}}jump{{/if}}" data-order="{{id}}">
   <div class="top"><span class="nm"><img class="ros-ico" src="{{img}}" alt="" onerror="this.style.display='none'"><a data-action="openItem" data-uuid="{{uuid}}">{{name}}</a> ×{{qty}}</span>
     {{#if npc}}<span class="rfx-chip npc">NPC</span>{{/if}}{{#if live}}<span class="rfx-chip attention">Live</span>{{/if}}<span class="rfx-chip state {{cls}}">{{label}}</span><span class="rfx-price">{{#if charge}}{{charge}}{{else}}{{total}}{{/if}}</span></div>
-  <small>{{#if npc}}{{customer}} offers {{total}} for the goods{{#if (eq side "gm")}} · {{fixer}}{{/if}}{{else}}{{#if (eq side "customer")}}From {{fixer}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}} · approved up to {{total}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}{{/if}}</small>
+  <small>{{#if npc}}{{customer}} offers {{total}} for the goods{{#if (eq side "gm")}} · {{fixer}}{{/if}}{{else}}{{#if (eq side "customer")}}From {{fixer}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}}{{#unless hand}} · approved up to {{total}}{{/unless}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}{{/if}}</small>
   {{#if pend}}<div class="rfx-rev"><span>Revised offer: <s>{{pend.was}}</s> → <b>{{pend.now}}</b> ({{pend.delta}})</span>{{#if pend.reason}}<span class="why">“{{pend.reason}}”</span>{{/if}}</div>{{/if}}
+  {{#if hand}}<div class="rfx-hand" role="group" aria-label="Hand Off">{{#if (eq side "fixer")}}<b>{{hand.title}}</b>{{/if}}
+    <span class="who">{{#each hand.sides}}<i class="{{#if ready}}on{{/if}}">{{who}}: {{#if ready}}ready{{#if byGM}} (GM){{/if}}{{else}}not yet{{/if}}</i>{{/each}}</span></div>{{/if}}
   {{#if note}}<div class="over note">{{note}}</div>{{/if}}
   {{#if from}}<div class="over note">{{from}}</div>{{/if}}
-  {{#if sources}}<div class="rfx-deal rfx-from" role="radiogroup" aria-label="Where to get it"><b>Get it from</b>{{#each sources.options}}<label title="{{title}}"><input type="radio" name="from-{{../sources.id}}" value="{{key}}" data-from="{{../sources.id}}" {{#if on}}checked{{/if}}> {{text}} <i>{{hours}}</i></label>{{/each}}</div>{{/if}}
+  {{#if sources}}<div class="rfx-deal rfx-from" role="radiogroup" aria-label="Where to get it"><b>Get it from</b>{{#each sources.options}}<label title="{{title}}"><input type="radio" name="from-{{../sources.id}}" value="{{key}}" data-from="{{../sources.id}}" {{#if on}}checked{{/if}}> <span>{{text}} <i>{{hours}}</i>{{#if says}}<em>“{{says}}”</em>{{/if}}</span></label>{{/each}}</div>{{/if}}
   {{#if job}}<div class="over note">{{job}}</div>{{/if}}
   {{#if (eq side "gm")}}{{#if priv}}<details class="rfx-priv"><summary>Private GM note</summary>{{#each priv}}<p>{{text}} <i>({{by}})</i></p>{{/each}}</details>{{/if}}{{/if}}
   {{#if gmDetail}}<div class="over note">Log: {{gmDetail}}</div>{{/if}}
@@ -24,7 +26,9 @@
   {{/if}}
   <div class="rfx-acts">
     {{#if can.take}}<button type="button" class="ros-btn small rfx-go" data-action="take" data-id="{{id}}">Accept</button>{{/if}}
-    {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" data-action="fulfil" data-id="{{id}}">Fulfil · {{total}}</button>{{/if}}
+    {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" data-action="fulfil" data-id="{{id}}">{{fulfilText}}</button>{{/if}}
+    {{#if can.receive}}<button type="button" class="ros-btn small rfx-go" data-action="receive" data-id="{{id}}">{{hand.receive}}</button>{{/if}}
+    {{#if can.give}}<button type="button" class="ros-btn small rfx-go" data-action="give" data-id="{{id}}">{{hand.give}}</button>{{/if}}
     {{#each haggle.open}}<button type="button" class="ros-btn small set" data-action="haggle" data-side="{{side}}" data-id="{{../id}}" title="{{title}}">{{text}}</button>{{/each}}
     {{#if can.accept}}<button type="button" class="ros-btn small rfx-go" data-action="accept" data-id="{{id}}">Accept {{pend.now}}</button>{{/if}}
     {{#if can.decline}}<button type="button" class="ros-mini" data-action="decline" data-id="{{id}}">Decline</button>{{/if}}
@@ -34,6 +38,10 @@
     {{#if can.approve}}<button type="button" class="ros-btn small rfx-go" data-action="approve" data-id="{{id}}">Approve</button>{{/if}}
     {{#if can.reject}}<button type="button" class="ros-mini bad" data-action="reject" data-id="{{id}}">Don't approve</button>{{/if}}
     {{#if (eq side "gm")}}{{#unless panel}}
+    {{#each hand.stand}}<button type="button" class="ros-btn small {{#if main}}rfx-go{{else}}set{{/if}}" data-action="stand" data-side="{{side}}" data-id="{{../id}}">{{text}}</button>{{/each}}
+    {{#if can.letgo}}<button type="button" class="ros-btn small set" data-action="letgo" data-id="{{id}}">Let it go on</button>{{/if}}
+    {{#if can.keep}}<button type="button" class="ros-mini cyan" data-action="keep" data-id="{{id}}" title="Nothing changes hands until you let it go on.">Hold this deal</button>{{/if}}
+    {{#if can.calloff}}<button type="button" class="ros-mini bad" data-action="calloff" data-id="{{id}}">Call it off…</button>{{/if}}
     {{#if can.resolve}}<button type="button" class="ros-btn small rfx-go" data-action="resolve" data-id="{{id}}">Resolve…</button>{{/if}}
     {{#if can.withdraw}}{{#unless can.resolve}}<button type="button" class="ros-mini cyan" data-action="withdraw" data-id="{{id}}">Withdraw refund request…</button>{{/unless}}{{/if}}
     {{#if can.review}}<button type="button" class="ros-mini cyan" data-action="review" data-id="{{id}}">Pause for review…</button>{{/if}}
@@ -44,6 +52,12 @@
   {{#if panel}}
   <div class="rfx-panel" role="group" aria-label="{{panel.title}}">
     <h4 class="ros-hd cyan">{{panel.title}}</h4>
+    {{#if (eq panel.mode "calloff")}}
+    <div class="rfx-facts"><div><b>Eurobucks</b><span>{{panel.money}}</span></div><div><b>Work hours</b><span>{{panel.time}}</span></div><div><b>Goods</b><span>{{panel.goods}}</span></div></div>
+    <div class="rfx-acts"><button type="button" class="ros-btn small rfx-go" data-action="callOffGo" data-keep="false" {{#if panel.busy}}disabled{{/if}}>{{panel.give}}</button>
+      {{#if panel.keep}}<button type="button" class="ros-btn small" data-action="callOffGo" data-keep="true" {{#if panel.busy}}disabled{{/if}}>{{panel.keep}}</button>{{/if}}
+      <button type="button" class="ros-mini" data-action="panelShut">Not now</button></div>
+    {{else}}
     {{#if panel.changed}}<div class="ros-banner"><span>This order changed while the panel was open. It now shows the new state: check it before you confirm.</span></div>{{/if}}
     <div class="rfx-facts">
       <div><b>Done</b><span>{{#each panel.done}}<i>{{name}}:</i> {{text}} {{else}}Nothing yet.{{/each}}</span></div>
@@ -90,6 +104,7 @@
       <p class="ros-note">{{panel.consequence}}</p>
       <div class="rfx-acts"><button type="button" class="ros-btn small rfx-go" data-action="panelGo" data-go="withdraw" {{#unless panel.canWithdraw}}disabled{{/unless}} {{#if panel.busy}}disabled{{/if}}>Withdraw request</button>
         <button type="button" class="ros-mini" data-action="panelShut">Leave it</button></div>
+    {{/if}}
     {{/if}}
   </div>
   {{/if}}
