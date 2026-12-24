@@ -214,7 +214,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const over = o.state === STATE.DELIVERED && !o.result?.simulated, you = isGM ? (game.actors.get(o.fixerActorId)?.name ?? 'The Fixer').split(' ')[0] : 'You';
     if (o.handoff) rows = rows.filter((r) => r.kind === o.handoff);
     return { notes: o.npc.notes || null, name: o.npc.name,
-      tick: n.condition && n.bonus > 0 && can.handover ? { on: met, amount: eb(n.bonus) } : null, promise: n.condition && n.bonus > 0 && !can.handover && !o.handoff ? eb(n.bonus) : null,
+      tick: n.condition && n.bonus > 0 && can.handover ? { on: met, amount: eb(n.bonus) } : null, promise: n.condition && n.bonus > 0 && !can.handover && !o.handoff && rows.length ? eb(n.bonus) : null,
       rows: rows.map((r, i) => ({ kind: r.kind, label: r.kind !== 'delivery' ? (over ? 'They collected' : 'They collect') : `${you}${over ? ' delivered' : isGM ? ' delivers' : ' deliver'}`, result: r.profit === 0 ? 'No profit' : `${you} ${r.profit < 0 ? (over ? 'lost' : isGM ? 'loses' : 'lose') : (over ? 'made' : isGM ? 'makes' : 'make')} ${eb(Math.abs(r.profit))}`, total: eb(r.total), bonus: r.extra ? eb(r.extra) : null, cost: eb(r.cost), hours: r.hours,
         good: r.profit > 0, job: account ? this.#jobLine(account, r.hours) : null, go: !!can.handover, first: i === 0, button: r.kind === 'delivery' ? 'Source and deliver' : 'Source, they collect' })) };
   }
@@ -222,8 +222,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #haggleView(o, can, isGM) {
     const list = o.line.unitPrice * o.line.qty, lines = [], open = [], fixer = game.actors.get(o.fixerActorId), rank = operatorRank(fixer), first = isGM ? (fixer?.name ?? 'The Fixer').split(' ')[0] : 'You';
     const s = o.haggle.sale, b = o.haggle.buy;
-    if (s) lines.push({ won: s.won, text: `${first} haggled with ${o.npc.name}: ${s.mine} against ${s.theirs}. ${s.won ? `Won: ${eb(goodsPay(o))} for the goods.` : 'No deal: the original offer stands.'}` });
-    if (b) lines.push({ won: b.won, text: `${first} haggled with the supplier: ${b.mine} against ${b.theirs}. ${b.won ? `Won: ${eb(buyAfter(o.line.unitPrice, o.line.qty, b.rank).cost)} instead of ${eb(list)} (${buyAfter(o.line.unitPrice, o.line.qty, b.rank).deal}).` : 'No deal: the list price stands.'}` });
+    if (s) lines.push({ won: s.won, text: `${first} haggled with ${o.npc.name}: ${s.mine} against ${s.theirs}. ${s.won ? `Won: ${eb(goodsPay(o))} for the goods.` : `${s.mine === s.theirs ? 'A tie is no deal' : 'No deal'}: the original offer stands.`}` });
+    if (b) lines.push({ won: b.won, text: `${first} haggled with the supplier: ${b.mine} against ${b.theirs}. ${b.won ? `Won: ${eb(buyAfter(o.line.unitPrice, o.line.qty, b.rank).cost)} instead of ${eb(list)} (${buyAfter(o.line.unitPrice, o.line.qty, b.rank).deal}).` : `${b.mine === b.theirs ? 'A tie is no deal' : 'No deal'}: the list price stands.`}` });
     if (rank >= 1 && !isGM) {
       const h = `${DEFAULT_ACTIVITIES.haggle}h`;
       if (can['haggle-sale']) { const more = saleAfter(o.authorizedTotal, list, rank) - o.authorizedTotal; if (more > 0) open.push({ side: 'sale', text: `Haggle · ${h} · win +${eb(more)}`, title: `Roll against ${o.npc.opponent?.label ?? 'an ordinary buyer'}. If you lose, the offer stays as it is.` }); }

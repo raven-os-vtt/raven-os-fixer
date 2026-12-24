@@ -20,8 +20,8 @@
   {{/if}}
   <div class="rfx-acts">
     {{#if can.take}}<button type="button" class="ros-btn small rfx-go" data-action="take" data-id="{{id}}">Accept</button>{{/if}}
-    {{#each haggle.open}}<button type="button" class="ros-btn small set" data-action="haggle" data-side="{{side}}" data-id="{{../id}}" title="{{title}}">{{text}}</button>{{/each}}
     {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" data-action="fulfil" data-id="{{id}}">Fulfil · {{total}}</button>{{/if}}
+    {{#each haggle.open}}<button type="button" class="ros-btn small set" data-action="haggle" data-side="{{side}}" data-id="{{../id}}" title="{{title}}">{{text}}</button>{{/each}}
     {{#if can.accept}}<button type="button" class="ros-btn small rfx-go" data-action="accept" data-id="{{id}}">Accept {{pend.now}}</button>{{/if}}
     {{#if can.decline}}<button type="button" class="ros-mini" data-action="decline" data-id="{{id}}">Decline</button>{{/if}}
     {{#if can.revise}}<button type="button" class="ros-mini cyan" data-action="reprice" data-id="{{id}}">Change price…</button>{{/if}}

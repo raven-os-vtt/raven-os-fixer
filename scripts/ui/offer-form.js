@@ -65,7 +65,7 @@ export async function npcOfferForm() {
           if (qtyOk) lines.push(`<p>Market price <b>${eb(picked.price * v.qty)}</b>${unit.size > 1 ? ` (sold as a ${unit.label}: ${v.qty * unit.size} in all)` : ''}.</p>`);
           if (qtyOk && payOk && bonusOk && !bad.length) for (const x of offerFigures({ unitPrice: picked.price, qty: v.qty, payment: v.payment, handoff: v.handoff }, tiers))
             lines.push(`<p>${esc(t.name.split(' ')[0])} makes <b class="${x.profit > 0 ? 'good' : 'bad'}">${eb(x.profit)}</b> for ${x.hours} work hours ${HANDOFF_LABEL[x.kind]}${v.bonus > 0 ? `, or ${eb(x.profit + v.bonus)} with the bonus` : ''}.</p>`);
-          if (qtyOk && payOk && !bad.length) { const won = saleAfter(v.payment, picked.price * v.qty, t.rank); lines.push(won > v.payment ? `<p>If he wins a Haggle with them, they pay <b>${eb(won)}</b> for the goods.</p>` : '<p>This already pays at least what a won Haggle would, so he won\'t need to roll.</p>'); }
+          if (qtyOk && payOk && !bad.length) { const won = saleAfter(v.payment, picked.price * v.qty, t.rank); lines.push(won > v.payment ? `<p>If ${esc(t.name.split(' ')[0])} wins a Haggle with them, they pay <b>${eb(won)}</b> for the goods.</p>` : '<p>This already pays at least what a won Haggle would, so there is nothing to roll for.</p>'); }
         }
         if (bad.length) lines.push(`<p class="bad">${esc(bad.join(' '))}</p>`); else if (miss.length) lines.push(`<p>Still needed: ${miss.join(', ')}.</p>`);
         sum.innerHTML = lines.join(''); if (ok) ok.disabled = !!(miss.length || bad.length);
