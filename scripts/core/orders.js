@@ -307,7 +307,7 @@ export function foldOrder(events) {
         break;
       case 'meet': { // GM, as the dealer or the client: says something, starts trouble, and how it ends
         if ((e.rev ?? 0) !== o.meets || verdict(o) || !mayMove(o, e.go, e.as)) { notes.push('Ignored a move that no longer applied.'); break; }
-        o.meets += 1; o.meet = { go: e.go, note: e.note ? String(e.note) : null, at: e.time, as: e.as }; if (e.go === 'take') o.took = true;
+        o.meets += 1; o.meet = { go: e.go, note: e.note ? String(e.note) : null, at: e.time, as: e.as }; if (e.go === 'take') o.took = { note: o.meet.note };
         if (e.go === 'shit') o.trouble = { as: e.as, at: e.time }; if (['say', 'shit'].includes(e.go)) o.talk = [...o.talk, { go: e.go, as: e.as, note: o.meet.note }].slice(-6);
         break;
       }

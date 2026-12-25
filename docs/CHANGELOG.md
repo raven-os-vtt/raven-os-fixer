@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.1 (2026-12-25)
+- The "Just in" card makes room for messages instead of lying on top of them, and a deal that fell through is told once, not twice.
+- Walking off without paying reads as that, with the GM's line. The icon on a message sits in the middle.
+
 ## 0.15.0 (2026-12-25)
 - **"Start shit…"** instead of "Grab it and run". Nothing is taken or paid: the deal shows "It's going sideways", it is played out at the table, and then the GM says how it ended. At the client: they pay after all, they got away with it, the Fixer keeps the goods, or the goods are gone. At the dealer: handed over after all, the dealer keeps the money, no deal, or the Fixer took it without paying.
 - **Face to face:** what a dealer or client says at a meeting is a card with who is speaking, not a message.

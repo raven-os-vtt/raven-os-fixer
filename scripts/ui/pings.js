@@ -35,7 +35,7 @@ function announce(p, open) {
   Hooks.callAll(`${MOD}.ping`, { ...p, open: go });
   if (p.face) { const o = visibleOrders().find((x) => x.id === p.orderId); if (o) showFace(o, { name: p.from, img: o.meet?.as === 'client' ? o.npc?.img : null, place: `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}` }, go); return; } // part of the scene, whatever the setting for messages says
   // Goods for you come with a card of their own (ui/news.js).
-  if (setting('pings') !== false && !(p.kind === 'delivered' && p.tab === 'orders') && !['ready', 'found'].includes(p.kind)) toast(p, go);
+  if (setting('pings') !== false && !(p.kind === 'delivered' && p.tab === 'orders') && !['ready', 'found'].includes(p.kind) && !p.card) toast(p, go);
 }
 /** An order moved on: what was said about it before is no longer true ("Waiting for you"). */
 function drop(id) { for (const old of [...(document.getElementById('rfx-pings')?.querySelectorAll('.rfx-ping') ?? [])]) if (old.dataset.order === id) old.remove(); }
@@ -57,7 +57,8 @@ function tidy(box) {
 }
 function toast(p, go) {
   let box = document.getElementById('rfx-pings');
-  if (!box) { box = document.createElement('div'); box.id = 'rfx-pings'; box.setAttribute('role', 'log'); box.setAttribute('aria-label', 'Fixer messages'); document.body.append(box); new MutationObserver(() => { if (notes(box).length < 2) box.querySelector('.rfx-clear')?.remove(); }).observe(box, { childList: true }); }
+  if (!box) { box = document.createElement('div'); box.id = 'rfx-pings'; box.setAttribute('role', 'log'); box.setAttribute('aria-label', 'Fixer messages'); document.body.append(box); new MutationObserver(() => { if (notes(box).length < 2) box.querySelector('.rfx-clear')?.remove(); }).observe(box, { childList: true });
+    new ResizeObserver(() => document.documentElement.style.setProperty('--rfx-pings', `${box.offsetHeight ? box.offsetHeight + 8 : 0}px`)).observe(box); } // the "Just in" card makes room (styles/fixer.css)
   const el = document.createElement('div'), main = document.createElement('button'), shut = document.createElement('button'), [title, icon] = LOOK[p.kind] ?? (p.tab === 'gigs' ? LOOK.gig : ['Fixer', 'fa-handshake']);
   el.className = `rfx-ping ${p.kind}`; main.type = shut.type = 'button'; main.className = 'go'; shut.className = 'shut'; shut.textContent = '×'; shut.setAttribute('aria-label', 'Dismiss');
   main.innerHTML = `<i class="app fa-solid ${icon}" aria-hidden="true"></i><span class="txt"><span class="top"><b></b><small>${p.tab === 'gm' ? 'Fixer · GM' : p.tab === 'gigs' ? 'Gigs' : 'Fixer'} · now</small></span><span class="msg"></span></span>`; main.querySelector('b').textContent = p.from ?? title; main.querySelector('.msg').textContent = p.text; el.append(main, shut);

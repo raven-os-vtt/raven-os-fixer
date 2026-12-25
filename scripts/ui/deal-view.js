@@ -46,7 +46,7 @@ export function dealView(o, can, x) {
           : `${buyer} has to pay ${due}. Only their own click does that.`;
     } else {
       label = his ? (on === 'place' ? 'In the stash' : 'You have it') : `${fixer} has it`;
-      note = hers ? `${fixer} tells you when it's ready.` : his ? { on: `It's on your sheet, marked “for ${buyer}”.${o.npc ? '' : ' Drop it in a stash if that is easier.'} ${o.npc ? `${buyer} pays ${due}.` : 'Then tell them it is ready.'}`, place: `It's ${where?.how ?? 'in'} ${where?.name}, marked “for ${buyer}”.`, buyer: `${buyer} has it already.`, none: o.npc ? "You don't have it on you any more." : "It isn't on you or in a stash any more. If you handed it over, say it's ready." }[at] : `${fixer} ${o.took ? 'took it from the dealer without paying' : 'paid the dealer'} and carries it for ${buyer}.`;
+      note = hers ? `${fixer} tells you when it's ready.` : his ? { on: `It's on your sheet, marked “for ${buyer}”.${o.npc ? '' : ' Drop it in a stash if that is easier.'} ${o.npc ? `${buyer} pays ${due}.` : 'Then tell them it is ready.'}`, place: `It's ${where?.how ?? 'in'} ${where?.name}, marked “for ${buyer}”.`, buyer: `${buyer} has it already.`, none: o.npc ? "You don't have it on you any more." : "It isn't on you or in a stash any more. If you handed it over, say it's ready." }[at] : `${fixer} ${o.took ? 'took it from the dealer without paying' : 'paid the dealer'} and carries it for ${buyer}.${o.took?.note ? ` “${o.took.note}”` : ''}`;
     }
   } else if (o.state === 'settling') note = online ? 'One moment.' : 'It goes on when a GM is connected.';
   const more = [];

@@ -18,7 +18,7 @@ export const snapshot = (o) => ({ state: o.state, waits: waits(o), left: waits(o
 /** `was` is the earlier snapshot, or null for an order never seen before. `who` has the names { fixer, buyer }, `eb` writes an amount. */
 export function pingFor(was, o, { userId, isGM = false, who, eb }) {
   const now = snapshot(o), item = `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}`, to = (s) => now.state === s && was?.state !== s;
-  const ping = (kind, tab, text) => ({ kind, tab, orderId: o.id, text });
+  const ping = (kind, tab, text, card = false) => ({ kind, tab, orderId: o.id, text, ...(card ? { card } : {}) }); // card: told by a card of its own (ui/news.js), so no message as well
   if (isGM) {
     if (!now.gm && now.way && !was?.way) return ping('news', 'gm', `${o.fixerActorId && o.fixerActorId !== o.customerActorId ? `${who.fixer} has ${item} coming for ${who.buyer}` : `${who.buyer} has ${item} coming`}. Step in if you like.`);
     if (!now.gm || now.gm === was?.gm) return null;
@@ -59,14 +59,14 @@ export function pingFor(was, o, { userId, isGM = false, who, eb }) {
 /** A deal on the track: what the other side, the dealer or a GM just did. */
 function onTrack(was, now, o, { fixer, who, eb, item, ping }) {
   const tab = fixer ? 'desk' : 'orders', side = fixer ? 'customer' : 'fixer', other = fixer ? who.buyer : who.fixer;
-  if (o.state === STATE.ENDED && was.state !== STATE.ENDED) return o.ended?.how === 'agreed' ? ping('off', tab, `${item}: you and ${other} called it off.`) : fixer && ['walked', 'kept'].includes(o.ended?.how) ? null : ping('off', tab, fixer ? `${item}: it went wrong. See what happened.` : `${item}: it came to nothing. You paid nothing.`);
+  if (o.state === STATE.ENDED && was.state !== STATE.ENDED) return o.ended?.how === 'agreed' ? ping('off', tab, `${item}: you and ${other} called it off.`) : fixer && ['walked', 'kept'].includes(o.ended?.how) ? null : ping('off', tab, fixer ? `${item}: it went wrong. See what happened.` : `${item}: it came to nothing. You paid nothing.`, true);
   if (o.state === STATE.REFUNDED && was.state !== STATE.REFUNDED && o.undone) return ping('off', tab, `${item}: the GM took the whole deal back.`);
   if (!now.t) return null;
   if (o.out[side] && was.out && !was.out.split('/')[side === 'customer' ? 0 : 1].startsWith('true')) return ping('out', tab, `${other} wants to end the deal over ${item}.`);
   if (fixer) {
     if (now.t === 'found' && was.t !== 'found') return ping('found', tab, `The dealer has ${item}: ${eb(dealerPrice(o))}.`);
     if (o.meets > (was.meets ?? 0) && ['say', 'shit'].includes(o.meet?.go) && (o.meet.note || o.meet.go === 'shit')) return { ...ping(o.meet.go === 'shit' ? 'shit' : 'said', tab, o.meet.note ? `“${o.meet.note}”` : `It's going sideways over ${item}.`), from: o.meet.as === 'client' ? who.buyer : 'The dealer', face: true }; // said to his face, not over the phone
-    if (now.t === 'has' && was.t === 'dealer') return ping('accepted', tab, `The dealer hands you ${item}.`);
+    if (now.t === 'has' && was.t === 'dealer') return o.took ? ping('accepted', tab, `You have ${item}, and you kept your money.${o.took.note ? ` “${o.took.note}”` : ''}`) : ping('accepted', tab, `The dealer hands you ${item}.`);
     if (now.t === 'found' && now.ask !== was.ask) return ping('revised', tab, `The dealer wants ${eb(dealerPrice(o))} for ${item} now.`);
     if (now.no !== was.no && now.no) return ping('declined', tab, `${who.buyer} says no to ${eb(o.refused.total)}. It stays ${eb(o.charge)}.`);
     if (was.rev !== null && now.rev === null && now.charge !== was.charge) return ping('accepted', tab, `${who.buyer} is fine with ${eb(o.charge)} for ${item}.`);
