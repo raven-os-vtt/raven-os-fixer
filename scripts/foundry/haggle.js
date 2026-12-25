@@ -6,6 +6,7 @@
  */
 import { warn } from './config.js';
 import { operatorRank } from './crew.js';
+import { dieOf } from '../core/haggle.js';
 
 const sys = () => `/systems/${game.system.id}/modules`;
 /** COOL + Trading + Operator Rank of a character or mook, as one number (wounds and other passing modifiers left out). */
@@ -59,9 +60,9 @@ export async function rollHaggle(actor, opponent, { ask = false } = {}) {
         const card = await foundry.applications.handlebars.renderTemplate(roll.rollCard, roll);
         // All of it is between the Fixer and the GM. No `rolls` on the message: Foundry tells the whole table "… privately rolled some dice" about a whisper that has them.
         dice3d(other);
-        const esc = foundry.utils.escapeHTML;
+        const esc = foundry.utils.escapeHTML, sum = (who, total, die) => `<div class="rfx-roll"><b>${esc(who)}</b><span>${die ? `${total - die.total} + <i class="rfx-die" title="The die">${die.text}</i> = ` : ''}<b>${total}</b></span></div>`;
         await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), whisper: audience(), sound: CONFIG.sounds.dice,
-          content: `${card}<div class="rfx-chat"><b>${esc(opponent.label)}: ${theirs}</b> against ${esc(actor.name)}'s ${mine}<br>${esc(outcome)}</div>` });
+          content: `${card}<div class="rfx-chat">${sum(actor.name, mine, dieOf(roll))}${sum(opponent.label, theirs, dieOf(other))}<p>${esc(outcome)}</p></div>` });
       } catch (e) { warn('Haggle card', e); }
     } };
 }

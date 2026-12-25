@@ -1,7 +1,7 @@
 /**
  * core/gigs.js (pure). A gig: a job a GM sends to one player, some, or everyone (0.11.0). Like an order it is the replay of
  * records in time order, each in a journal only its author can write:
- *   GM (ledger):   gig · gigedit (pay and dates) · gigstate (done, failed, withdrawn, paid, or open again)
+ *   GM (ledger):   gig · gigedit (pay and dates) · gigadd (puts people on it) · gigstate (done, failed, withdrawn, paid, or open again)
  *   player:        gigsay (in, or out) · gigshare (tells others) · gigtalk (haggles over the pay)
  *
  * Whoever knows about it may tell others, or everyone. The pay is per person. A Fixer of Operator Rank 5 or more who knows
@@ -35,12 +35,13 @@ export function foldGig(events, now = 0) {
   const sorted = [...events].filter((e) => !e.edited).sort((a, b) => a.time - b.time || String(a.type).localeCompare(String(b.type)));
   const first = sorted.find((e) => e.type === 'gig' && e.role === 'executor'), terms = first && readGig(first);
   if (!terms) return null;
-  const g = { id: first.orderId, ...terms, basePay: terms.pay, created: first.time, updated: first.time, state: 'open', states: 0, edits: 0, note: null, haggle: null, all: terms.to === 'all', knows: new Set(terms.to === 'all' ? [] : terms.to), told: new Map(), said: new Map() };
+  const g = { id: first.orderId, ...terms, basePay: terms.pay, created: first.time, updated: first.time, state: 'open', states: 0, edits: 0, adds: 0, added: new Set(), note: null, haggle: null, all: terms.to === 'all', knows: new Set(terms.to === 'all' ? [] : terms.to), told: new Map(), said: new Map() };
   const knows = (u) => g.all || g.knows.has(u), shut = (at) => !!g.acceptBy && Number.isFinite(at) && at > g.acceptBy;
   for (const e of sorted) {
     if (e === first) continue;
     if (e.role === 'executor') {
       if (e.type === 'gigedit' && (e.rev ?? 0) === g.edits) { g.edits += 1; if (whole(e.pay)) g.basePay = e.pay; if ('acceptBy' in e) g.acceptBy = day(e.acceptBy); if ('finishBy' in e) g.finishBy = day(e.finishBy); if (text(e.pitch, 1200)) g.pitch = text(e.pitch, 1200); g.updated = e.time; }
+      if (e.type === 'gigadd' && (e.rev ?? 0) === g.adds && !OVER.has(g.state)) { g.adds += 1; for (const u of (Array.isArray(e.users) ? e.users : []).filter((x) => typeof x === 'string' && x)) { g.knows.add(u); g.added.add(u); g.said.set(u, { answer: 'in', at: e.time, n: g.said.get(u)?.n ?? 0 }); } g.updated = e.time; }
       if (e.type === 'gigstate' && (e.rev ?? 0) === g.states && GIG_STATES.includes(e.to)) { g.states += 1; g.state = e.to; g.note = text(e.note, 300) || null; g.updated = e.time; }
       continue;
     }
@@ -60,7 +61,7 @@ export function foldGig(events, now = 0) {
   g.late = g.state === 'open' && !!g.finishBy && now > g.finishBy && g.in.length > 0;
   return g;
 }
-const TYPES = new Set(['gig', 'gigedit', 'gigstate', 'gigsay', 'gigshare', 'gigtalk']);
+const TYPES = new Set(['gig', 'gigedit', 'gigadd', 'gigstate', 'gigsay', 'gigshare', 'gigtalk']);
 export function gigsFrom(events, now) {
   const by = new Map(); for (const e of events) { if (!TYPES.has(e.type) || !e.orderId) continue; if (!by.has(e.orderId)) by.set(e.orderId, []); by.get(e.orderId).push(e); }
   return [...by.values()].map((l) => foldGig(l, now)).filter(Boolean).sort((a, b) => b.created - a.created);
@@ -71,7 +72,7 @@ export const gigDone = (g) => g.over || g.expired;
 
 /** What someone may do. `rank`: this player's highest Operator Rank. */
 export function gigActions(g, { userId, isGM = false, rank = 0 } = {}) {
-  if (isGM) return g.over ? ['reopen'] : g.state === 'done' ? ['pay', 'paid', 'reopen'] : [...(g.in.length ? ['done', 'failed'] : []), 'edit', 'withdraw'];
+  if (isGM) return g.over ? ['reopen'] : g.state === 'done' ? ['pay', 'add', 'paid', 'reopen'] : [...(g.in.length ? ['done', 'failed'] : []), 'add', 'edit', 'withdraw'];
   if (!knowsGig(g, userId) || g.over) return [];
   const said = g.said.get(userId)?.answer ?? null, a = [];
   if (g.state === 'open') { if (!g.shut && said !== 'in') a.push('in'); if (said === 'in' || (!g.shut && said !== 'out')) a.push('out'); if (!g.shut) a.push('share'); }
@@ -100,7 +101,7 @@ export function gigTasks(gigs, { userId, isGM = false, who, eb, when, names }) {
   return out;
 }
 /** What is worth a message, from how a gig was to how it is. `was` null: never seen before. */
-export const gigShot = (g) => ({ states: g.states, state: g.state, edits: g.edits, in: g.in.length, out: g.out.length, haggle: !!g.haggle, known: g.all ? 'all' : [...g.knows].join() });
+export const gigShot = (g) => ({ states: g.states, state: g.state, edits: g.edits, in: g.in.length, out: g.out.length, haggle: !!g.haggle, added: [...g.added].join(), known: g.all ? 'all' : [...g.knows].join() });
 export function gigPing(was, g, { userId, isGM = false, who, eb }) {
   const ping = (kind, text) => ({ kind, tab: 'gigs', gigId: g.id, orderId: `gig-${g.id}`, text }), now = gigShot(g), last = (l) => [...g.said].filter(([, s]) => s.answer === l).sort((a, b) => b[1].at - a[1].at)[0]?.[0];
   if (isGM) {
@@ -111,9 +112,25 @@ export function gigPing(was, g, { userId, isGM = false, who, eb }) {
   }
   if (!knowsGig(g, userId)) return null;
   const knew = was && (was.known === 'all' || was.known.split(',').includes(userId)), said = g.said.get(userId)?.answer, teller = g.told.get(userId) ?? g.toldAll;
+  if (g.added.has(userId) && said === 'in' && g.state !== 'paid' && !(was?.added ?? '').split(',').includes(userId) && was) return ping('gig', `Your GM put you on ${g.title}.`);
   if (!knew) return g.shut || said || g.toldAll === userId ? null : ping('gig', `${teller && teller !== userId ? `${who(teller)} tells you about a gig: ` : `${g.client} has a gig for you: `}${g.title}, ${eb(g.pay)} each.`);
   if (now.haggle && !was.haggle && g.haggle.by !== userId && g.haggle.won) return ping('gig', `${who(g.haggle.by)} got you ${eb(g.pay)} each for ${g.title}.`);
   if (now.states > was.states && said === 'in') return ping('gig', { done: `${g.title} is done. Your GM pays you out.`, paid: `${g.title}: paid.`, failed: `${g.title} failed.${g.note ? ` ${g.note}` : ''}`, withdrawn: `${g.client} called off ${g.title}.${g.note ? ` ${g.note}` : ''}`, open: `${g.title} is on again.` }[g.state]);
   if (now.edits > was.edits && said !== 'out') return ping('gig', `The terms of ${g.title} changed. Have a look.`);
   return null;
+}
+
+/* ---- paying: which gig an applied Crew Tools payout belongs to ---- */
+/** What the payout says it is for. Crew Tools cuts its fields at 100 characters. */
+export const payNote = (g) => `${g.title}, for ${g.client}`.slice(0, 100).trim();
+/**
+ * `record`: the payout as Crew Tools wrote it down. `expected`: the gig whose "Pay the crew" was pressed last on this screen, or null.
+ * It has to carry that gig's name or note (a GM may have changed one of them); without an expected gig both have to fit, and only one gig may.
+ */
+export function gigPaidBy(record, gigs, expected = null) {
+  if (!record || record.correctsRecordId || !Array.isArray(record.participants) || !record.participants.length) return null;
+  const label = text(record.sessionLabel, 100), note = text(record.notes, 100), due = gigs.filter((g) => g.state === 'done');
+  const byName = (g) => label === g.title.slice(0, 100).trim(), byNote = (g) => note === payNote(g), mine = due.find((g) => g.id === expected);
+  if (mine && (byName(mine) || byNote(mine))) return mine;
+  const fit = due.filter((g) => byName(g) && byNote(g)); return fit.length === 1 ? fit[0] : null;
 }

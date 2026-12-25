@@ -1,6 +1,6 @@
 /**
- * ui/offer-form.js — the GM's form for an NPC offer. Filled in once. It shows the market price and what the Fixer would
- * make beside the payment, because an offer at market price leaves the Fixer nothing for the work.
+ * ui/offer-form.js — the GM's form for an NPC offer. Filled in once. The payment fills itself in at the market price and
+ * follows the item and the amount, until a GM types a price. Below it: what the Fixer would make, also with a won Haggle.
  */
 import { setting } from '../foundry/config.js';
 import { products, priceTiers } from '../foundry/catalogue.js';
@@ -21,7 +21,7 @@ export async function npcOfferForm() {
   const targets = offerTargets();
   if (!targets.length) throw new Error('No Fixer can take an offer yet. Their player has to have that character assigned, or be paired with it in the crew editor.');
   const list = await products(), tiers = await priceTiers();
-  let picked = null, rival = null; // the item, and the actor on the other side when it is not a preset
+  let picked = null, rival = null, typed = false; // the item, and the actor on the other side when it is not a preset
   const people = game.actors.filter((a) => ['character', 'mook'].includes(a.type)).sort((a, b) => a.name.localeCompare(b.name));
   const read = (form) => { const f = form.elements, num = (n) => (f[n].value.trim() === '' ? NaN : Number(f[n].value)); const [fixerActorId, fixerUserId] = f.fixer.value.split(':');
     return { fixerActorId, fixerUserId, name: f.name.value.trim(), uuid: picked?.uuid ?? null, qty: num('qty'), payment: num('payment'), handoff: f.handoff.value, bonus: num('bonus'), play: f.play.checked, notes: f.notes.value.trim(), bargaining: f.bargaining.value === 'actor' ? 'regular' : f.bargaining.value, opponentRank: f.bargaining.value !== 'actor' && f.isFixer.checked ? Number(f.rank.value) : 0, opponentActorId: f.bargaining.value === 'actor' ? rival?.id ?? null : null }; };
@@ -31,7 +31,7 @@ export async function npcOfferForm() {
     <div class="rfx-find"><label>What they want<input type="search" name="find" placeholder="Search gear…" autocomplete="off"></label>
     <div class="rfx-hits" role="listbox" aria-label="Matching gear"></div></div>
     <div class="rfx-two"><label>How many<input type="number" name="qty" min="1" max="99" step="1" value="1"></label>
-      <label>Payment for the goods (eb)<input type="number" name="payment" min="0" step="1"></label></div>
+      <label><span>Payment for the goods (eb)<button type="button" class="ros-mini cyan" data-msrp hidden>Back to market price</button></span><input type="number" name="payment" min="0" step="1" placeholder="Pick an item first"></label></div>
     <div class="rfx-two"><label>Handoff<select name="handoff"><option value="either">Either: the Fixer chooses</option><option value="collection">They collect</option><option value="delivery">The Fixer delivers</option></select></label>
       <label>How they bargain<select name="bargaining">${Object.entries(BARGAINERS).map(([k, b]) => `<option value="${k}" ${k === 'regular' ? 'selected' : ''}>${b.label} (${b.base})</option>`).join('')}<option value="actor">Use an actor's sheet…</option></select></label></div>
     <div class="rfx-isfixer" data-preset><label><input type="checkbox" name="isFixer"> Is a Fixer?</label><label hidden data-rank>Operator rank<select name="rank">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i === 3 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label></div>
@@ -53,8 +53,11 @@ export async function npcOfferForm() {
         hits.innerHTML = found.slice(0, SHOWN).map((p) => `<button type="button" class="ros-row" role="option" data-uuid="${esc(p.uuid)}"><span class="top"><span class="nm">${esc(p.name)}</span><span class="src">${esc(p.source ?? p.packLabel)}</span><span class="rfx-price">${eb(p.price)}</span></span></button>`).join('')
           + (found.length > SHOWN ? `<p class="ros-note">${found.length - SHOWN} more: keep typing.</p>` : q && !picked && !found.length ? '<p class="ros-note">Nothing by that name.</p>' : '');
       };
+      const back = root.querySelector('[data-msrp]');
+      /** The payment follows item and amount until a GM types one. */
+      const price = () => { const n = Number(f.qty.value), list = picked && Number.isSafeInteger(n) && n >= 1 ? picked.price * n : null; if (!typed) f.payment.value = list ?? ''; back.hidden = !typed || list === null || Number(f.payment.value) === list; };
       const show = () => {
-        const v = read(form), t = targets.find((x) => x.actorId === v.fixerActorId && x.userId === v.fixerUserId), lines = [], miss = [];
+        price(); const v = read(form), t = targets.find((x) => x.actorId === v.fixerActorId && x.userId === v.fixerUserId), lines = [], miss = [];
         const byActor = f.bargaining.value === 'actor'; rbox.hidden = !byActor; root.querySelector('[data-preset]').hidden = byActor; root.querySelector('[data-rank]').hidden = !f.isFixer.checked;
         if (!v.name) miss.push('who is asking'); if (!picked) miss.push('the item');
         const qtyOk = Number.isSafeInteger(v.qty) && v.qty >= 1 && v.qty <= 99, payOk = Number.isSafeInteger(v.payment) && v.payment >= 0, bonusOk = Number.isSafeInteger(v.bonus) && v.bonus >= 0;
@@ -67,12 +70,14 @@ export async function npcOfferForm() {
           if (qtyOk) lines.push(`<p>Market price <b>${eb(picked.price * v.qty)}</b>${unit.size > 1 ? ` (sold as a ${unit.label}: ${v.qty * unit.size} in all)` : ''}.</p>`);
           if (qtyOk && payOk && bonusOk && !bad.length) for (const x of offerFigures({ unitPrice: picked.price, qty: v.qty, payment: v.payment, handoff: v.handoff }, tiers))
             lines.push(`<p>${esc(t.name.split(' ')[0])} makes <b class="${x.profit > 0 ? 'good' : 'bad'}">${eb(x.profit)}</b> for ${x.hours} work hours ${HANDOFF_LABEL[x.kind]}${v.bonus > 0 ? `, or ${eb(x.profit + v.bonus)} with the bonus` : ''}.</p>`);
-          if (qtyOk && payOk && !bad.length) { const won = saleAfter(v.payment, picked.price * v.qty, t.rank); lines.push(won > v.payment ? `<p>If ${esc(t.name.split(' ')[0])} wins a Haggle with them, they pay <b>${eb(won)}</b> for the goods.</p>` : '<p>This already pays at least what a won Haggle would, so there is nothing to roll for.</p>'); }
+          if (qtyOk && payOk && !bad.length) { const won = saleAfter(v.payment, t.rank); if (won > v.payment) lines.push(`<p>If ${esc(t.name.split(' ')[0])} wins a Haggle with them, they pay <b>${eb(won)}</b> for the goods.</p>`); }
         }
         if (bad.length) lines.push(`<p class="bad">${esc(bad.join(' '))}</p>`); else if (miss.length) lines.push(`<p>Still needed: ${miss.join(', ')}.</p>`);
         sum.innerHTML = lines.join(''); if (ok) ok.disabled = !!(miss.length || bad.length);
       };
-      form.addEventListener('input', (ev) => { if (ev.target === f.find) search(); if (ev.target === f.rival) seek(); show(); });
+      form.addEventListener('input', (ev) => { if (ev.target === f.find) search(); if (ev.target === f.rival) seek(); if (ev.target === f.payment) typed = f.payment.value.trim() !== ''; show(); });
+      f.payment.addEventListener('blur', show);
+      back.addEventListener('click', (ev) => { ev.preventDefault(); typed = false; show(); });
       form.addEventListener('change', show);
       f.find.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); hits.querySelector('button')?.click(); } }); // Enter picks the first match, it does not send
       const seek = () => {
@@ -86,7 +91,7 @@ export async function npcOfferForm() {
       rhits.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-actor]'); if (!b) return; rival = game.actors.get(b.dataset.actor) ?? null; f.rival.value = rival?.name ?? ''; rhits.innerHTML = '';
         if (rival && !f.name.value.trim()) f.name.value = rival.name; show(); });
       hits.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-uuid]'); if (!b) return; picked = list.find((p) => p.uuid === b.dataset.uuid) ?? null; f.find.value = picked?.name ?? ''; hits.innerHTML = '';
-        if (picked && !f.payment.value) f.payment.focus(); show(); });
+        show(); });
       show();
     },
     ok: { label: 'Send it', class: 'rfx-go', icon: 'fas fa-paper-plane', callback: (_ev, button) => read(button.form) } })

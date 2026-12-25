@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, RIFLE, KEVLAR } from './sim/world.mjs';
-import { leadHours, readLead, DEFAULT_LEAD, awayText, dateText, spanText, progress } from '../scripts/core/transit.js';
-import { foldGig, haggled, gigActions, gigTasks, gigPing, gigShot } from '../scripts/core/gigs.js';
+import { leadHours, readLead, DEFAULT_LEAD, awayText, dateText, spanText, progress, toDays, fromDays } from '../scripts/core/transit.js';
+import { foldGig, haggled, gigActions, gigTasks, gigPing, gigShot, gigPaidBy, payNote } from '../scripts/core/gigs.js';
 import { newsFor } from '../scripts/core/news.js';
 import { tasksFor } from '../scripts/core/tasks.js';
 
@@ -17,7 +17,7 @@ test('lead times: by category, halved by a favour, none from a shelf; a bad tabl
   assert.equal(leadHours('expensive', 'ask'), 12); assert.equal(leadHours('superLuxury', 'shelf'), 0);
   assert.equal(readLead({ expensive: 6, luxury: -1, contact: 'x' }).expensive, 6); assert.equal(readLead({ luxury: -1 }).luxury, 96); assert.equal(readLead(null).contact, 24);
   assert.equal(dateText(2385833512), '8 Aug, 19:31'); assert.deepEqual([0, 60, 5400, 86400, 200000].map((s) => awayText(s, 0)), ['now', 'in 1 minute', 'in 2 hours', 'in 1 day', 'in 2 days']);
-  assert.deepEqual([24, 48, 12, 1].map(spanText), ['a day', '2 days', '12 hours', '1 hour']); assert.equal(progress({ from: 0, at: 100 }, 25), 25);
+  assert.deepEqual([24, 48, 12, 36, 1].map(spanText), ['a day', '2 days', 'half a day', '1.5 days', '1 hour']); assert.deepEqual([24, 12, 6].map(toDays), [1, .5, .25]); assert.deepEqual([1, .5, 1.5].map(fromDays), [24, 12, 36]); assert.equal(progress({ from: 0, at: 100 }, 25), 25);
 });
 test('live: the hours go at once, the goods a day later, then the Hand Off; nobody can accept before', async () => {
   const w = await world({ ...RICH, handOff: true }); await w.place('o1'); await run(w);
@@ -122,4 +122,24 @@ test('gig in the windows: sent by the GM, answered, told on, done, paid', async 
   await act(w.peon, 'gigs', 'gigIn', { id: 'G1' }, w); await act(w.peon, 'gigs', 'gigOut', { id: 'G1' }, w); await act(w.peon, 'gigs', 'gigIn', { id: 'G1' }, w); v = await view(w.gm, 'gigs'); assert.deepEqual(v.gigs.open[0].in, ['Ronin']); assert.deepEqual(v.gigs.open[0].priv, ['bait']);
   await act(alex, 'gigs', 'gigIn', { id: 'G1' }, w); assert.deepEqual((await view(w.gm, 'gigs')).gigs.open[0].in, ['Ronin']);
   await act(w.gm, 'gigs', 'gigSet', { id: 'G1', to: 'done' }, w); v = await view(w.gm, 'gigs'); assert.ok(v.gigs.open[0].can.pay && v.gigs.open[0].calls); await act(w.gm, 'gigs', 'gigSet', { id: 'G1', to: 'paid' }, w); assert.equal((await view(w.peon, 'gigs')).gigs.done[0].label, 'Paid'); w.close();
+});
+
+test('gig: a GM adds people who never said yes, also when nobody did or it is done; they hear about it and can still drop out', () => {
+  const add = (users, time, rev = 0) => ({ type: 'gigadd', role: 'executor', orderId: 'g1', time, rev, users }), o = { who: (x) => x, eb: (n) => `${n}eb` }, before = foldGig([gig()], T);
+  assert.deepEqual(gigActions(before, { isGM: true }), ['add', 'edit', 'withdraw']); let g = foldGig([gig(), add(['a', 'c'], 2)], T); assert.deepEqual(g.in, ['a', 'c']); assert.ok(gigActions(g, { isGM: true }).includes('done'));
+  assert.match(gigPing(gigShot(before), g, { userId: 'c', ...o }).text, /put you on Dry Cleaning/); assert.equal(gigPing(gigShot(g), g, { userId: 'c', ...o }), null);
+  g = foldGig([gig(), add(['a', 'c'], 2), say('c', 'out', 3), { type: 'gigstate', role: 'executor', orderId: 'g1', time: 4, to: 'done' }, add(['b'], 5, 1)], T); assert.deepEqual(g.in, ['a', 'b']); assert.ok(gigActions(g, { isGM: true }).includes('add'));
+  assert.deepEqual(foldGig([gig(), { ...add(['b'], 2), role: 'fixer', author: 'b' }], T).in, []); assert.deepEqual(foldGig([gig(), { type: 'gigstate', role: 'executor', orderId: 'g1', time: 2, to: 'withdrawn' }, add(['a'], 3)], T).in, []);
+});
+test('gig: an applied payout finds its gig, and only its own', () => {
+  const g = (id, title = 'Dry Cleaning', state = 'done') => ({ id, title, client: 'Rourke', state }), rec = (more = {}) => ({ sessionLabel: 'Dry Cleaning', notes: 'Dry Cleaning, for Rourke', participants: [{ userId: 'a' }], correctsRecordId: null, ...more }), A = g('1'), B = g('2', 'Cold Storage');
+  assert.equal(gigPaidBy(rec(), [A, B]), A); assert.equal(gigPaidBy(rec({ sessionLabel: 'Session 12' }), [A, B], '1'), A); assert.equal(gigPaidBy(rec({ sessionLabel: 'Session 12' }), [A, B]), null);
+  assert.equal(gigPaidBy(rec({ sessionLabel: 'x', notes: 'y' }), [A, B], '1'), null); assert.equal(gigPaidBy(rec(), [A, g('3')]), null); assert.equal(gigPaidBy(rec(), [A, g('3')], '3').id, '3');
+  assert.equal(gigPaidBy(rec({ correctsRecordId: 'r' }), [A], '1'), null); assert.equal(gigPaidBy(rec({ participants: [] }), [A], '1'), null); assert.equal(gigPaidBy(rec(), [g('1', 'Dry Cleaning', 'open')], '1'), null); assert.equal(payNote(g('1', 'x'.repeat(120))).length, 100);
+});
+test('gig: applying the payout closes it, with whoever was paid on it; a payout taken back does not', async () => {
+  const w = await world(RICH), gigs = w.gm.gigs; await w.gm.store.append('gig', 'G1', { title: 'Dry Cleaning', client: 'Rourke', pay: 1000, danger: 'typical', to: ['peon', 'alex'] }); await w.settle(); await act(w.peon, 'gigs', 'gigIn', { id: 'G1' }, w); await act(w.gm, 'gigs', 'gigSet', { id: 'G1', to: 'done' }, w);
+  const rec = { sessionLabel: 'Dry Cleaning', notes: 'Dry Cleaning, for Rourke', participants: [{ userId: 'peon' }, { userId: 'alex' }], correctsRecordId: null }, state = () => gigs.gigs().find((g) => g.id === 'G1');
+  assert.equal(await gigs.payoutApplied(rec, () => false, 0), null); await w.settle(); assert.equal(state().state, 'done');
+  await gigs.payoutApplied(rec, () => true, 0); await w.settle(); assert.equal(state().state, 'paid'); assert.deepEqual([...state().in].sort(), ['alex', 'peon']); w.close();
 });

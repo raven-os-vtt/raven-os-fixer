@@ -54,12 +54,24 @@ export async function gigEditForm(g) {
     render: (_ev, dialog) => wireDates(dialog.element ?? dialog, dates), ok: { label: 'Change it', class: 'rfx-go', callback: (_ev, b) => ({ pay: Number(b.form.elements.pay.value), ...dates }) } });
   return data ? editGig(g.id, data) : null;
 }
-/** A player tells others about a gig, or everyone. */
+const crewOf = (userId) => { const c = groups().list.filter((g) => g.members.some((m) => m.userId === userId)); return { name: c.length === 1 ? c[0].name : 'Your crew', users: new Set(c.flatMap((g) => g.members.map((m) => m.userId))) }; };
+/** Tick boxes for a crew, and everyone else folded away below it. */
+const crewChooser = (list, crew, ticked) => { const ours = list.filter((p) => crew.users.has(p.id)), rest = list.filter((p) => !crew.users.has(p.id)), box = chooser(ours, 'user');
+  return `${ours.length ? `<b class="rfx-crewname">${esc(crew.name)}</b>${ticked ? box.replaceAll('type="checkbox"', 'type="checkbox" checked') : box}` : ''}${rest.length ? `<details class="rfx-others" ${ours.length ? '' : 'open'}><summary>Someone outside the crew</summary>${chooser(rest, 'user')}</details>` : ''}`; };
+const askWho = ({ title, icon, note, list, crew, ticked, ok }) => DialogV2.prompt({ window: { title, icon }, classes: ['ros', 'rfx'], position: { width: 440 }, rejectClose: false,
+  content: `<div class="ros-root ros-pad rfx-form"><p class="ros-note">${note}</p>${crewChooser(list, crew, ticked)}</div>`,
+  render: (_ev, dialog) => { const root = dialog.element ?? dialog, go = root.querySelector('button[data-action="ok"]'), show = () => { if (go) go.disabled = !root.querySelector('input[name="user"]:checked'); }; root.addEventListener('change', show); show(); },
+  ok: { label: ok, class: 'rfx-go', callback: (_ev, b) => [...b.form.querySelectorAll('input[name="user"]:checked')].map((x) => x.value) } });
+/** A player tells the crew about a gig: all of them unless some are unticked, and others if they like. */
 export async function shareForm(g) {
-  const left = players().filter((p) => p.id !== game.user.id && !g.all && !g.knows.has(p.id)); if (!left.length) throw new Error('Everyone knows about it already.');
-  const to = await DialogV2.prompt({ window: { title: `Tell someone about ${g.title}`, icon: 'fas fa-bullhorn' }, classes: ['ros', 'rfx'], position: { width: 440 }, rejectClose: false,
-    content: `<div class="ros-root ros-pad rfx-form"><p class="ros-note">They see the whole pitch and can say yes or no by themselves.</p>${chooser(left, 'user')}<label class="rfx-play"><input type="checkbox" name="all"> Everyone</label></div>`,
-    ok: { label: 'Tell them', class: 'rfx-go', callback: (_ev, b) => (b.form.elements.all.checked ? 'all' : [...b.form.querySelectorAll('input[name="user"]:checked')].map((x) => x.value)) } });
-  if (!to) return null; if (to !== 'all' && !to.length) throw new Error('Tick who to tell.');
-  await shareGig(g.id, to); return to;
+  const list = players().filter((p) => p.id !== game.user.id && !g.all && !g.knows.has(p.id)); if (!list.length) throw new Error('Everyone knows about it already.');
+  const to = await askWho({ title: `Tell the Crew · ${g.title}`, icon: 'fas fa-bullhorn', note: 'They see the whole pitch and can say yes or no by themselves.', list, crew: crewOf(game.user.id), ticked: true, ok: 'Tell them' });
+  if (!to?.length) return null; await shareGig(g.id, to); return to;
+}
+/** GM: who was there but never pressed "I'm in". Resolves to user ids, or null. */
+export async function addForm(g) {
+  const list = players().filter((p) => !g.in.includes(p.id)); if (!list.length) throw new Error('Everyone is on it already.');
+  const crews = groups().list, near = crews.filter((c) => c.members.some((m) => g.in.includes(m.userId))), of = near.length ? near : crews, crew = { name: of.length === 1 ? of[0].name : 'The crews', users: new Set(of.flatMap((c) => c.members.map((m) => m.userId))) };
+  const users = await askWho({ title: `Who else was on ${g.title}?`, icon: 'fas fa-user-plus', note: 'They count as in, and get paid with the rest.', list, crew, ticked: false, ok: 'Add them' });
+  return users?.length ? users : null;
 }

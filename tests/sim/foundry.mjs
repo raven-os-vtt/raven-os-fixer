@@ -207,7 +207,7 @@ export class Client {
     writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
     for (const sub of ['core', 'foundry', 'ui']) { mkdirSync(join(dir, sub)); for (const f of readdirSync(join(ROOT, 'scripts', sub))) writeFileSync(join(dir, sub, f), `const { ${GLOBALS.join(', ')} } = globalThis['${key}'];\n${readFileSync(join(ROOT, 'scripts', sub, f), 'utf8')}`); }
     const imp = (f) => import(pathToFileURL(join(dir, f)).href);
-    this.game = game; this.executor = await imp('foundry/executor.js'); this.store = await imp('foundry/store.js'); this.downtime = await imp('foundry/downtime.js'); this.merchants = await imp('foundry/merchants.js'); this.orders = await imp('core/orders.js'); this.ui = await imp('ui/app.js');
+    this.game = game; this.executor = await imp('foundry/executor.js'); this.store = await imp('foundry/store.js'); this.downtime = await imp('foundry/downtime.js'); this.merchants = await imp('foundry/merchants.js'); this.orders = await imp('core/orders.js'); this.gigs = await imp('foundry/gigs.js'); this.ui = await imp('ui/app.js');
     rmSync(dir, { recursive: true, force: true });
     return this;
   }

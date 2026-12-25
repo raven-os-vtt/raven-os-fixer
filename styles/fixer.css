@@ -222,3 +222,18 @@
 #rfx-fanfare p { margin: 2px 0 6px; color: #e8c9cd; } #rfx-fanfare blockquote { margin: 4px 0 10px; padding: 0 0 0 10px; border-left: 2px solid #5ef6ff; color: #f5e9ea; font-size: 14.5px; }
 #rfx-fanfare button { width: auto; height: 28px; min-height: 0; margin: 0; padding: 0 12px; border: 1px solid #145a63; border-radius: 0; background: #061a1f; color: #5ef6ff; font: 700 12px/1 Rajdhani, 'Arial Narrow', sans-serif; letter-spacing: .08em; text-transform: uppercase; box-shadow: none; cursor: pointer; } #rfx-fanfare button:hover { border-color: #5ef6ff; } #rfx-fanfare [data-shut] { height: 24px; border: 0; background: none; color: #c98d96; font-size: 18px; }
 @keyframes rfx-in { from { opacity: 0; transform: translate(-50%, -18px); } } @media (prefers-reduced-motion: no-preference) { #rfx-fanfare { animation: rfx-in .35s ease-out; } }
+
+/* ---- 0.12.0: colours that say what a thing is (Kieran, 2026-12-25), the die on the Haggle card ---- */
+.ros.rfx .rfx-offer label, .ros.rfx .rfx-gigform label, .ros.rfx .rfx-gigform .rfx-date > span { color: var(--cyan, #5ef6ff); }
+.ros.rfx .rfx-offer label i, .ros.rfx .rfx-offer label option, .ros.rfx .rfx-gigform .rfx-people label { color: var(--soft, #e8c9cd); }
+.ros.rfx .rfx-offer .rfx-isfixer label { color: var(--amber, #ffa940); }
+.rfx .rfx-offer label > span { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 17px; }
+.rfx .rfx-offer [data-msrp] { width: auto; height: 17px; line-height: 1; } .rfx .rfx-offer [data-msrp][hidden] { display: none; }
+.rfx .rfx-crewname { display: block; margin: 8px 0 2px; color: var(--cyan, #5ef6ff); font-size: 12px; }
+.rfx .rfx-others { margin-top: 8px; } .rfx .rfx-others summary { cursor: pointer; font-size: 12px; color: var(--muted, #c98d96); }
+/* Kit and Visual Tools both colour buttons later than a module's own styles, hence !important. */
+.ros.ros.rfx .ros-pill.rfx-green, .ros.ros.rfx .ros-mini.rfx-green { color: var(--green, #3fffa8) !important; border-color: #1c6b4a !important; background: #06180f !important; }
+.ros.ros.rfx .ros-pill.rfx-green.on { color: #04120b !important; border-color: var(--green, #3fffa8) !important; background: var(--green, #3fffa8) !important; }
+.ros.ros.rfx .ros-pill.rfx-purple { color: var(--purple, #c79bff) !important; border-color: #4a3470 !important; background: #120b1c !important; }
+.ros.ros.rfx .ros-pill.rfx-green:hover { border-color: var(--green, #3fffa8) !important; } .ros.ros.rfx .ros-pill.rfx-purple:hover { border-color: var(--purple, #c79bff) !important; }
+.rfx-chat .rfx-roll { display: flex; justify-content: space-between; gap: 10px; } .rfx-chat .rfx-roll .rfx-die { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid currentColor; font-style: normal; font-weight: 700; text-align: center; } .rfx-chat p { margin: 4px 0 0; }

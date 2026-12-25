@@ -2,11 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, MOD, RIFLE, KEVLAR } from './sim/world.mjs';
-import { saleAfter, buyAfter, extraAllowed, dealOf, readAttempt, bargainer, BARGAINERS, haggleKey } from '../scripts/core/haggle.js';
+import { saleAfter, saleAfterOld, dieOf, buyAfter, extraAllowed, dealOf, readAttempt, bargainer, BARGAINERS, haggleKey } from '../scripts/core/haggle.js';
 import { foldOrder, npcTotal, goodsPay, forPlayer, actionsFor, bonusFor } from '../scripts/core/orders.js';
 
 test('selling: 10% over market from Rank 1, 20% from Rank 9, and never worse than the offer', () => {
-  assert.deepEqual([saleAfter(1000, 1000, 6), saleAfter(1000, 1000, 9), saleAfter(900, 1000, 6), saleAfter(1100, 1000, 6), saleAfter(1300, 1000, 6)], [1100, 1200, 1100, 1100, 1300]);
+  assert.deepEqual([saleAfterOld(1000, 1000, 6), saleAfterOld(1000, 1000, 9), saleAfterOld(900, 1000, 6), saleAfterOld(1100, 1000, 6), saleAfterOld(1300, 1000, 6)], [1100, 1200, 1100, 1100, 1300]);
+  assert.deepEqual([saleAfter(500, 6), saleAfter(600, 6), saleAfter(600, 9), saleAfter(0, 6)], [550, 660, 720, 0]);
+  const d = (...results) => dieOf({ dice: [{ results }] }); assert.deepEqual(d({ result: 7, active: true }), { text: '7', total: 7 }); assert.deepEqual(d({ result: 10, active: true }, { result: 4, active: true, cprBonus: true }), { text: '10 + 4', total: 14 });
+  assert.deepEqual(d({ result: 1, active: true }, { result: 6, count: -6, active: true, cprBonus: true }), { text: '1 − 6', total: -5 }); assert.equal(dieOf({}), null);
 });
 test('buying: 10% off, 20% from Rank 9; from Rank 3 and five units the other deal is one extra, never both', () => {
   assert.deepEqual([buyAfter(500, 2, 6), buyAfter(100, 5, 6), buyAfter(500, 6, 9)], [900, 450, 2400]);
@@ -145,4 +148,12 @@ test('the Fixer is in a fight: nothing starts; if it breaks out part-way, only t
   assert.deepEqual([w.order('n').state, w.order('n').waiting?.kind, w.eb('IVARS')], ['ready', 'combat', 1000]); await w.gm.send({ op: 'combats', value: [] }); await run(w); assert.equal(w.order('n').state, 'delivered'); assert.equal(extras(w), 1); w.close();
   w = await world({ fixer: 600 }); await crewFive(w); w.gm.executor.testing.beforeItem = () => w.gm.send({ op: 'combats', value: fight }); await run(w); assert.deepEqual([w.order('o1').paused?.kind, w.items('RONIN', 'o1'), extras(w, 'o1')], ['combat', 5, 0]);
   await w.gm.send({ op: 'combats', value: [] }); await run(w); assert.equal(w.order('o1').state, 'delivered'); assert.deepEqual([w.items('RONIN', 'o1'), extras(w, 'o1')], [5, 1]); w.close();
+});
+
+test('a client Haggle builds on what the GM offered; one from before 0.12.0 keeps its price', async () => {
+  const sale = (onOffer) => foldOrder([offer(), { ...roll('sale', 2, 30, 5), ...(onOffer ? { onOffer } : {}) }]);
+  const old = sale(false), now = sale(true); assert.equal(goodsPay(old), 1100); assert.equal(goodsPay(now), Math.round(now.authorizedTotal * 1.1));
+  const w = await world({ fixer: 2000 }); await post(w, { total: 1300, bonus: 0 }); await w.steven.store.append('haggle', 'n', { side: 'sale', mine: 30, theirs: 10, rank: 6, opponent: 'x', onOffer: true }, 0); await w.settle();
+  await take(w); assert.equal(goodsPay(w.order('n')), 1430); await w.steven.store.append('fulfil', 'n', { total: 1430, rev: 0, handoff: 'collection', met: false }); await w.settle(); await run(w); await run(w);
+  assert.equal(w.order('n').state, 'delivered'); assert.equal(w.eb('IVARS'), 2430); w.close();
 });

@@ -47,7 +47,7 @@ test('an NPC job shows hours and profit for the picked source', async () => {
 });
 test('contacts tab: ask first, then the hours; shelf with what is left; players without a Fixer do not have it', async () => {
   const w = await setup(); let c = await open(w.steven, 'contacts'); assert.deepEqual([c.ctx.fixers[0].hours, c.ctx.fixers[0].known.length, c.ctx.fixers[0].trades.length], [12, 0, 5]);
-  yes(w.steven, false); await c.act('look', { actor: 'IVARS', trade: 'weapons' }); await w.settle(); assert.equal(w.gm.merchants.contacts().length, 0); assert.match(w.steven.dialogs[0], /12 work hours<\/b>, once[\s\S]*Draws 2 downtime days\. Leaves 3 downtime days and 4h banked/);
+  yes(w.steven, false); await c.act('look', { actor: 'IVARS', trade: 'weapons' }); await w.settle(); assert.equal(w.gm.merchants.contacts().length, 0); assert.match(w.steven.dialogs[0], /12 work hours.*will have 3 downtime days and 4h left/);
   yes(w.steven); assert.match(await c.act('look', { actor: 'IVARS', trade: 'weapons' }), /Word is out/); await w.settle(); c = await open(w.steven, 'contacts'); assert.equal(c.ctx.fixers[0].waits.length, 1); await run(w); c = await open(w.steven, 'contacts'); assert.deepEqual([c.ctx.fixers[0].waits.length, c.ctx.fixers[0].known.length, c.ctx.fixers[0].account.bank], [0, 1, 4]);
   await know(w); await w.gm.merchants.grantContact('IVARS', 'rfxSwitchback'); await w.settle(); c = await open(w.steven, 'contacts'); assert.equal(c.ctx.fixers[0].trades.find((t) => t.id === 'weapons').none, true); assert.ok(c.ctx.fixers[0].known.every((k) => k.lines.length >= 4)); assert.equal((await open(w.peon, 'contacts')).ctx.tab, 'shop'); w.close();
 });

@@ -203,7 +203,7 @@ test('private GM note: a GM reads it back; nothing a player\'s window, orders or
 test('the window keeps whole days and banked work hours apart, for the player\'s own character only', async () => {
   const w = await world({ days: 7, buyer: 5000 }); await w.request('o1');
   let c = await w.steven.ui.openFixer({ tab: 'desk' })._prepareContext();
-  assert.deepEqual(c.accounts.map((a) => [a.name, a.days, a.bank, a.potential]), [['Ivars', 7, 0, 56]]); assert.match(c.desk.todo[0].job, /Draws 1 downtime day\. Leaves 6 downtime days and 3h banked/);
+  assert.deepEqual(c.accounts.map((a) => [a.name, a.days, a.bank, a.potential]), [['Ivars', 7, 0, 56]]); assert.match(c.desk.todo[0].job, /This takes 5h\. You have 7 downtime days, and will have 6 downtime days and 3h left/);
   await w.steven.store.append('fulfil', 'o1', { total: 500, rev: 0, hours: 5 }); await w.gm.executor.reconcile(); await w.settle(); c = await w.steven.ui.openFixer({ tab: 'desk' })._prepareContext(); assert.deepEqual([c.accounts[0].days, c.accounts[0].bank], [6, 3]);
   assert.equal(JSON.stringify(await w.peon.ui.openFixer({ tab: 'orders' })._prepareContext()).includes('banked'), false); w.close();
 });

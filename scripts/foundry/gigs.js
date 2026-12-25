@@ -2,7 +2,7 @@
 import { allEvents, append, outboxOf } from './store.js';
 import { charactersOf, myFixers, operatorRank } from './crew.js';
 import { rollHaggle } from './haggle.js';
-import { gigsFrom, gigActions, knowsGig, readGig, haggled, winText, HAGGLE_RANK } from '../core/gigs.js';
+import { gigsFrom, gigActions, knowsGig, readGig, haggled, winText, gigPaidBy, HAGGLE_RANK } from '../core/gigs.js';
 
 const world = () => Number(game.time?.worldTime) || 0;
 export const gigs = () => gigsFrom(allEvents(), world());
@@ -46,5 +46,21 @@ export async function postGig(data) {
   return { id, ...t };
 }
 export async function editGig(id, { pay, acceptBy, finishBy }) { const g = mine(id, 'edit'); if (!Number.isSafeInteger(pay) || pay < 0) throw new Error('The pay has to be a whole number of eb.'); await append('gigedit', id, { pay, acceptBy: acceptBy ?? null, finishBy: finishBy ?? null }, g.edits, `Terms changed: ${pay}eb each.`); return g; }
+/** GM: puts people on a gig who were there but never said so. */
+export async function addToGig(id, users) { const g = mine(id, 'add'), who = users.filter((u) => game.users.get(u) && !g.in.includes(u)); if (!who.length) throw new Error('Tick who to add.'); if (!(await append('gigadd', id, { users: who }, g.adds, `${who.map(playerName).join(', ')} added to ${g.title}.`))) throw new Error('That was not saved. Try again.'); return g; }
+/** The gig this GM is paying right now. */
+let paying = null;
+export const expectPayout = (g) => { paying = g.id; };
+/**
+ * Crew Tools wrote down a payout this GM applied. When it was for a gig, whoever got paid counts as having been on it, and the
+ * gig is closed. It takes its record back when a payout fails halfway, so `still` is asked a moment later.
+ */
+export async function payoutApplied(record, still = () => true, wait = 1500) {
+  if (!game.user.isGM || !gigPaidBy(record, gigs(), paying)) return null;
+  if (wait) await new Promise((r) => { setTimeout(r, wait); }); if (!still()) return null;
+  const g = gigPaidBy(record, gigs(), paying); if (!g) return null; paying = null;
+  const more = [...new Set(record.participants.map((p) => p.userId))].filter((u) => game.users.get(u) && !game.users.get(u).isGM && !g.in.includes(u)); if (more.length) await addToGig(g.id, more);
+  return setGig(g.id, 'paid');
+}
 /** GM: 'done', 'failed', 'withdrawn', 'paid', or 'open' again. */
 export async function setGig(id, to, note = '') { const g = mine(id, { open: 'reopen', withdrawn: 'withdraw' }[to] ?? to); await append('gigstate', id, { to, note }, g.states, `${g.title}: ${to}. ${note}`.trim()); return g; }

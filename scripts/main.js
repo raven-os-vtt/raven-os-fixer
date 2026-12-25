@@ -1,5 +1,5 @@
 /**
- * RAVEN//OS — Fixer 0.11.2 — entry point.
+ * RAVEN//OS — Fixer 0.12.0 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
@@ -19,7 +19,7 @@ import { joinConsole, tasks } from './foundry/console.js';
 import { look, watchPings, catchUp } from './ui/pings.js';
 import { watchNews } from './ui/news.js';
 import { gigForm } from './ui/gig-form.js';
-import { visibleGigs, postGig } from './foundry/gigs.js';
+import { visibleGigs, postGig, payoutApplied } from './foundry/gigs.js';
 
 Hooks.once('init', () => {
   foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs`, rfxShelf: `modules/${MOD}/templates/shelf.hbs`, rfxGig: `modules/${MOD}/templates/gig.hbs` });
@@ -89,6 +89,12 @@ for (const h of ['createCombat', 'updateCombat', 'deleteCombat', 'createCombatan
 Hooks.on('updateActor', (actor, changes) => { if (changes?.system?.wealth !== undefined) { refreshFixer(); scheduleReconcile('wealth', 1500); } });
 // Crew Tools keeps downtime in journal pages: a change there may clear an "Awaiting downtime".
 Hooks.on('updateJournalEntryPage', (page) => { if (!isOurs(page?.parent) && game.user.isGM && page?.flags?.['pneuma-crewtools']) scheduleReconcile('downtime', 2000); });
+
+// A payout this GM applied is written down as a page in Crew Tools' ledger: the gig it paid for closes by itself.
+Hooks.on('createJournalEntryPage', (page, _o, userId) => {
+  if (userId !== game.user.id || !game.user.isGM || page?.parent?.flags?.['pneuma-crewtools']?.recordKind !== 'payoutLedger') return;
+  payoutApplied(page.flags?.['pneuma-crewtools']?.data, () => page.parent.pages.has(page.id)).then((g) => { if (g) ui.notifications.info(`${g.title} is paid and closed.`); }).catch((e) => warn('closing a paid gig', e));
+});
 
 // Ways in. Crew Tools' HUD when it's there; the RED character sheet menu always.
 let hudBtn = null;

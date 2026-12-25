@@ -15,9 +15,9 @@ import { merchants, merchantById, campaignWeek, shelf, contacts, strangers, look
 import { TRADES, SIZES, tradeOf, bargains, levelLabel, knows, leftOf, askedThisWeek, pendingOf, helloOf } from '../core/merchants.js';
 import { OPEN_SOURCE } from '../core/source.js';
 import { etaText, progress, onTheWay, leadHours, spanText } from '../core/transit.js';
-import { DANGER, gigDone, winText } from '../core/gigs.js';
-import { visibleGigs, gigCan, answerGig, haggleGig, setGig, playerName, talker } from '../foundry/gigs.js';
-import { gigForm, gigEditForm, shareForm } from './gig-form.js';
+import { DANGER, gigDone, winText, payNote } from '../core/gigs.js';
+import { visibleGigs, gigCan, answerGig, haggleGig, setGig, addToGig, expectPayout, playerName, talker } from '../foundry/gigs.js';
+import { gigForm, gigEditForm, shareForm, addForm } from './gig-form.js';
 import { delayForm, timesForm } from './dates.js';
 import { operatorCap } from '../core/reach.js';
 import { merchantForm } from './merchant-form.js';
@@ -86,7 +86,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       receive: FixerApp.#hand, give: FixerApp.#hand, stand: FixerApp.#stand, keep: FixerApp.#keep, letgo: FixerApp.#keep, calloff: FixerApp.#panelOpen, callOffGo: FixerApp.#callOffGo,
       clearDone: FixerApp.#clearDone, showDone: FixerApp.#showDone, newOrder: FixerApp.#newOrder, stock: FixerApp.#stock, stockAdd: FixerApp.#stockAdd, stockReset: FixerApp.#stockReset, fold: FixerApp.#foldAll,
       arrive: FixerApp.#arrive, delay: FixerApp.#delay, stop: FixerApp.#stop, meet: FixerApp.#meet, times: FixerApp.#times, goto: FixerApp.#goTo,
-      gigNew: FixerApp.#gigNew, gigIn: FixerApp.#gigSay, gigOut: FixerApp.#gigSay, gigShare: FixerApp.#gigShare, gigHaggle: FixerApp.#gigHaggle, gigEdit: FixerApp.#gigEdit, gigSet: FixerApp.#gigSet, gigPay: FixerApp.#gigPay,
+      gigNew: FixerApp.#gigNew, gigIn: FixerApp.#gigSay, gigOut: FixerApp.#gigSay, gigShare: FixerApp.#gigShare, gigHaggle: FixerApp.#gigHaggle, gigEdit: FixerApp.#gigEdit, gigSet: FixerApp.#gigSet, gigPay: FixerApp.#gigPay, gigAdd: FixerApp.#gigAdd,
       review: FixerApp.#panelOpen, resolve: FixerApp.#panelOpen, withdraw: FixerApp.#panelOpen, panelMode: FixerApp.#panelMode, panelGo: FixerApp.#panelGo, panelShut: FixerApp.#panelShut, ack: FixerApp.#ack,
     },
   };
@@ -172,8 +172,9 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #jobLine(account, hours) {
     if (!account?.t || !(hours > 0)) return null;
     const r = spendHours(account.t, hours), days = (n) => `${n} downtime day${n === 1 ? '' : 's'}`;
-    if (!r.ok) return 'You do not have that many hours yet.';
-    return r.drawDays ? `${account.t.bank > 0 ? 'Uses the bank first, then draws' : 'Draws'} ${days(r.drawDays)}. Leaves ${days(r.days)} and ${r.bank}h banked.` : `Comes out of the bank. Leaves ${days(r.days)} and ${r.bank}h banked.`;
+    const have = `${days(account.t.days)}${account.t.bank ? ` and ${account.t.bank}h` : ''}`, left = `${days(r.days)}${r.bank ? ` and ${r.bank}h` : ''}`;
+    if (!r.ok) return `This takes ${hours}h. You have ${have}, and a day is ${DAY_HOURS} work hours: not enough yet.`;
+    return `This takes ${hours}h. You have ${have}, and will have ${left} left.`;
   }
 
   /** Merchants, contacts and this week's shelves, read once per redraw. The catalogue is only loaded when a shelf is needed. */
@@ -390,7 +391,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (b) lines.push({ won: b.won, text: `${first} haggled with ${them}: ${b.mine} against ${b.theirs}. ${b.won ? (!here ? (o.source ? 'Won, but the goods came from elsewhere at the list price.' : `Won, but the deal only counts if you buy ${b.merchantId ? `from ${b.opponent}` : 'through an ordinary search'}.`) : choice ? 'Won: choose your deal.' : dealOf(o) === 'extra' ? `Won: ${eb(list)} for ${o.line.qty + 1}. ${first === 'You' ? 'You keep' : `${first} keeps`} the extra one.` : `Won: ${eb(buyAfter(o.line.unitPrice, o.line.qty, b.rank))} instead of ${eb(list)} (${buyDeal(b.rank)}).`) : `${b.mine === b.theirs ? 'A tie is no deal' : 'No deal'}: the list price stands.`}` });
     if (rank >= 1 && !isGM) {
       const h = `${DEFAULT_ACTIVITIES.haggle}h`;
-      if (can['haggle-sale']) { const more = saleAfter(o.authorizedTotal, list, rank) - o.authorizedTotal; if (more > 0) open.push({ side: 'sale', text: `Haggle · ${h} · win +${eb(more)}`, title: `Roll against ${o.npc.opponent?.label ?? 'a regular buyer'}. If you lose, the offer stays as it is. Ctrl-click to add LUCK or a modifier.` }); }
+      if (can['haggle-sale']) { const more = saleAfter(o.authorizedTotal, rank) - o.authorizedTotal; if (more > 0) open.push({ side: 'sale', text: `Haggle · ${h} · win +${eb(more)}`, title: `Roll against ${o.npc.opponent?.label ?? 'a regular buyer'}. If you lose, the offer stays as it is. Ctrl-click to add LUCK or a modifier.` }); }
       if (can['haggle-buy']) { const less = list - buyAfter(o.line.unitPrice, o.line.qty, rank), more = extraAllowed(o.line.qty, rank); if (less > 0 || more) open.push({ side: 'buy', text: `Haggle with ${shop?.name ?? 'the supplier'} · ${h} · win −${eb(less)}${more ? ' or 1 extra' : ''}`, title: `${shop ? `${levelLabel(shop)}. ` : ''}What you save is yours. If you lose, you pay the list price. You get one try on this job, and the deal only counts with whoever you haggled with. Ctrl-click to add LUCK or a modifier.` }); }
     }
     const pick = choice ? { id: o.id, extra: this.extra.has(o.id), off: `${buyDeal(b.rank)}: pay ${eb(buyAfter(o.line.unitPrice, o.line.qty, b.rank))}`,
@@ -516,14 +517,16 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /* ---- gigs ---- */
   static #gigNew() { return this.#do(async () => { const g = await gigForm(); return g ? `${g.title} is out. ${g.to === 'all' ? 'Everyone' : plural(g.to.length, 'player')} can answer.` : undefined; }); }
   static #gigSay(ev, el) { return this.#do(async () => { const yes = el.dataset.action === 'gigIn', g = await answerGig(el.dataset.id, yes ? 'in' : 'out'); return yes ? `You're in for ${g.title}: ${eb(g.pay)}.` : `You pass on ${g.title}.`; }); }
-  static #gigShare(ev, el) { return this.#do(async () => { const g = visibleGigs().find((x) => x.id === el.dataset.id); if (!g) throw new Error('That gig is gone.'); const to = await shareForm(g); return to ? `You told ${to === 'all' ? 'everyone' : to.map(playerName).join(', ')} about ${g.title}.` : undefined; }); }
+  static #gigShare(ev, el) { return this.#do(async () => { const g = visibleGigs().find((x) => x.id === el.dataset.id); if (!g) throw new Error('That gig is gone.'); const to = await shareForm(g); return to ? `You told ${to.map(playerName).join(', ')} about ${g.title}.` : undefined; }); }
   static #gigHaggle(ev, el) { return this.#do(async () => (await haggleGig(el.dataset.id, { ask: !!(ev?.ctrlKey || ev?.metaKey) })) ?? 'No roll was made.'); }
   static #gigEdit(ev, el) { return this.#do(async () => { const g = visibleGigs().find((x) => x.id === el.dataset.id); if (!g) throw new Error('That gig is gone.'); return (await gigEditForm(g)) ? `${g.title}: the terms are changed, and they are told.` : undefined; }); }
   static #gigSet(ev, el) { const to = el.dataset.to; return this.#do(async () => { let note = ''; if (to === 'failed' || to === 'withdrawn') { note = await DialogV2.prompt({ window: { title: to === 'failed' ? 'It failed' : 'Call it off' }, classes: ['ros', 'rfx'], position: { width: 420 }, rejectClose: false, content: '<div class="ros-root ros-pad rfx-form"><label>What the players hear about it<input type="text" name="why" maxlength="300" autocomplete="off" autofocus></label></div>', ok: { label: to === 'failed' ? 'It failed' : 'Call it off', class: 'rfx-go', callback: (_e, b) => b.form.elements.why.value.trim() } }); if (note === null || note === undefined) return; }
     const g = await setGig(el.dataset.id, to, note); return { done: `${g.title} is done. Now pay the crew.`, failed: `${g.title} is closed as failed.`, withdrawn: `${g.title} is called off.`, paid: `${g.title} is paid and closed.`, open: `${g.title} is on again.` }[to]; }); }
   /** GM: Crew Tools' own payout window, with this gig filled in. Nothing is paid until the GM applies it there. */
-  static #gigPay(ev, el) { return this.#do(async () => { const g = visibleGigs().find((x) => x.id === el.dataset.id), fill = game.modules.get('raven-os-interface-core')?.api?.payout?.fill; if (!g) throw new Error('That gig is gone.'); if (!fill) throw new Error('Pay them in Crew Tools\' payout window, then press "Paid, close it".');
-    await fill({ label: g.title, money: g.pay, note: `${g.title}, for ${g.client}`, userIds: g.in }); return 'Check the payout and apply it. Then come back and press "Paid, close it".'; }); }
+  static #gigPay(ev, el) { return this.#do(async () => { const g = visibleGigs().find((x) => x.id === el.dataset.id), fill = game.modules.get('raven-os-interface-core')?.api?.payout?.fill; if (!g) throw new Error('That gig is gone.'); if (!fill) throw new Error('Pay them in Crew Tools\' payout window, then press "Already paid".');
+    expectPayout(g); await fill({ label: g.title, money: g.pay, note: payNote(g), userIds: g.in }); return 'Check the payout and apply it. The gig closes by itself.'; }); }
+  /** GM: people who were there but never pressed "I'm in". */
+  static #gigAdd(ev, el) { return this.#do(async () => { const g = visibleGigs().find((x) => x.id === el.dataset.id); if (!g) throw new Error('That gig is gone.'); const users = await addForm(g); if (!users) return; await addToGig(g.id, users); return `${users.map(playerName).join(', ')} ${users.length === 1 ? 'is' : 'are'} in for ${g.title}.`; }); }
   /** Finished orders: out of sight for this user, or back. Nothing is deleted. */
   static async #clearDone(ev, el) {
     const user = game.user, which = el.dataset.list, ids = visibleOrders().filter((o) => DONE.has(o.state) && (user.isGM || (which === 'desk' ? o.fixerUserId === user.id : o.customerUserId === user.id)) && !actionsFor(o, { userId: user.id, isGM: user.isGM }).includes('ack')).map((o) => o.id);
@@ -638,7 +641,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const r = await rollHaggle(actor, opponent, { ask: !!(ev?.ctrlKey || ev?.metaKey) }); // straight away; Ctrl opens RED's dialog for LUCK
       if (!r) return this.#say('No roll was made. Nothing was spent.');
       if (!ask()) return this.#say('That order changed while you were rolling. The roll does not count and nothing was spent.');
-      await append('haggle', o.id, { side, mine: r.mine, theirs: r.theirs, rank: r.rank, opponent: opponent.label, ...(side === 'buy' ? { merchantId: opponent.merchantId ?? null } : {}), hours: cost }, side === 'sale' ? 0 : 1, `Haggled with ${opponent.label}: ${r.mine} against ${r.theirs}.`);
+      await append('haggle', o.id, { side, mine: r.mine, theirs: r.theirs, rank: r.rank, opponent: opponent.label, ...(side === 'buy' ? { merchantId: opponent.merchantId ?? null } : { onOffer: true }), hours: cost }, side === 'sale' ? 0 : 1, `Haggled with ${opponent.label}: ${r.mine} against ${r.theirs}.`);
       if (at) this.from.set(id, at.key); // still buying where he haggled, until he says otherwise
       const now = this.#order(id), can = Object.fromEntries(actionsFor(now, { userId: game.user.id }).map((a) => [a, true]));
       const line = this.#haggleView(now, can, false).lines.at(side === 'sale' ? 0 : -1);

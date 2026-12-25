@@ -61,7 +61,7 @@
  * edited (changed after it was written) and role ('customer' | 'fixer' | 'executor', from which record it sits in).
  * Nothing here moves money. A click is an authorization; only the executor settles.
  */
-import { readAttempt, saleAfter, validOpponent, dealOf } from './haggle.js';
+import { readAttempt, saleAfter, saleAfterOld, validOpponent, dealOf } from './haggle.js';
 import { readSource } from './source.js';
 
 export const STATE = Object.freeze({
@@ -120,7 +120,10 @@ export function validRequest(e) {
 export const HANDOFFS = Object.freeze(['collection', 'delivery', 'either']);
 export const handoffsOf = (npc) => (npc?.handoff === 'either' ? ['collection', 'delivery'] : HANDOFFS.includes(npc?.handoff) ? [npc.handoff] : []);
 /** What the NPC pays for the goods: the offer, or what a won Haggle made of it. */
-export const goodsPay = (order) => (order.haggle?.sale?.won ? saleAfter(order.authorizedTotal, order.line.unitPrice * order.line.qty, order.haggle.sale.rank) : order.authorizedTotal);
+export function goodsPay(order) {
+  const h = order.haggle?.sale, offer = order.authorizedTotal; if (!h?.won) return offer;
+  return h.onOffer ? saleAfter(offer, h.rank) : saleAfterOld(offer, order.line.unitPrice * order.line.qty, h.rank);
+}
 /** The bonus, once: when the Fixer says the special condition was met. (Offers from 0.5.5 pay it for a delivery.) */
 export const bonusFor = (npc, handoff, met = false) => ((npc.condition ? met === true : handoff === 'delivery') ? npc.bonus : 0);
 /** What the NPC pays in all. */

@@ -21,8 +21,13 @@ export const validOpponent = (o) => !!o && Number.isSafeInteger(o.base) && o.bas
 const percent = (rank) => (rank >= 9 ? 20 : rank >= 1 ? 10 : 0);
 const share = (total, rank) => Math.round((total * percent(rank)) / 100);
 
-/** Selling: 10% (20% from Rank 9) above the MARKET price, never below what is already offered. */
-export const saleAfter = (offer, market, rank) => Math.max(offer, market + share(market, rank));
+/**
+ * Selling: 10% (20% from Rank 9) on top of what the GM offered, whatever that was (Kieran, 2026-12-25). At a market price offer
+ * this is the book's own number; above it, it is a house rule.
+ */
+export const saleAfter = (offer, rank) => offer + share(offer, rank);
+/** Attempts from before 0.12.0: on top of the MARKET price, never below the offer. Kept, so an old job is still worth what it said. */
+export const saleAfterOld = (offer, market, rank) => Math.max(offer, market + share(market, rank));
 /** Buying: 10% off the list price (20% from Rank 9). */
 export const buyAfter = (unitPrice, qty, rank) => unitPrice * qty - share(unitPrice * qty, rank);
 export const buyDeal = (rank) => `${percent(rank)}% off`;
@@ -41,7 +46,14 @@ export const dealOf = (order) => (order.deal === 'extra' && dealHolds(order) && 
 /** A recorded attempt, read back: who won is worked out from the two totals, never taken from the record. */
 export function readAttempt(e) {
   const ok = SIDES.includes(e?.side) && [e.mine, e.theirs, e.rank].every(Number.isSafeInteger) && e.rank >= 1 && e.rank <= 10;
-  return ok ? { side: e.side, mine: e.mine, theirs: e.theirs, rank: e.rank, opponent: String(e.opponent ?? ''), merchantId: e.side === 'buy' && e.merchantId ? String(e.merchantId) : null, won: e.mine > e.theirs } : null;
+  return ok ? { side: e.side, mine: e.mine, theirs: e.theirs, rank: e.rank, opponent: String(e.opponent ?? ''), merchantId: e.side === 'buy' && e.merchantId ? String(e.merchantId) : null, onOffer: e.onOffer === true, won: e.mine > e.theirs } : null;
+}
+/** The die of an evaluated 1d10red as people read it: "7", "10 + 4" for a critical, "1 − 6" for a fumble; and what it adds up to. */
+export function dieOf(roll) {
+  const r = roll?.dice?.[0]?.results ?? [], n = (x) => x.count ?? x.result, face = r.filter((x) => x.active !== false && !x.cprBonus), more = r.filter((x) => x.cprBonus);
+  if (!face.length) return null;
+  const sum = (l) => l.reduce((t, x) => t + n(x), 0), extra = sum(more);
+  return { text: `${sum(face)}${more.length ? ` ${extra < 0 ? '−' : '+'} ${Math.abs(extra)}` : ''}`, total: sum(face) + extra };
 }
 /** The key under which an attempt's work hours are charged: its own charge, apart from the order's. */
 export const haggleKey = (orderId, side) => `${orderId}-h${side}`;

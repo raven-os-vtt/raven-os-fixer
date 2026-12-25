@@ -33,6 +33,9 @@ export function awayText(at, now) {
   const m = Math.ceil(s / 60), h = Math.ceil(s / HOUR), d = Math.round(s / 86400), n = (x, w) => `in ${x} ${w}${x === 1 ? '' : 's'}`;
   return m < 60 ? n(m, 'minute') : h < 24 ? n(h, 'hour') : n(d, 'day');
 }
-/** "a day", "2 days", "12 hours" */
-export const spanText = (hours) => (hours % 24 === 0 && hours > 0 ? (hours === 24 ? 'a day' : `${hours / 24} days`) : `${hours} hour${hours === 1 ? '' : 's'}`);
+/** "a day", "half a day", "1.5 days"; hours only for what does not fit a half day. */
+export const spanText = (hours) => (hours % 12 === 0 && hours > 0 ? (hours === 12 ? 'half a day' : hours === 24 ? 'a day' : `${hours / 24} days`) : `${hours} hour${hours === 1 ? '' : 's'}`);
+/** The table is kept in hours and shown to a GM in days, so it never looks like work hours. */
+export const toDays = (hours) => Math.round((hours / 24) * 100) / 100;
+export const fromDays = (days) => Math.round(days * 24);
 export const etaText = (eta, now) => `${dateText(eta.at)} (${awayText(eta.at, now)})`;

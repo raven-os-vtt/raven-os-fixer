@@ -10,11 +10,12 @@
   <div class="rfx-acts">
     {{#if can.in}}<button type="button" class="ros-btn small rfx-go" data-action="gigIn" data-id="{{id}}">I'm in</button>{{/if}}
     {{#if can.pay}}<button type="button" class="ros-btn small rfx-go" data-action="gigPay" data-id="{{id}}">Pay the crew…</button>{{/if}}
-    {{#if can.paid}}<button type="button" class="ros-btn small set" data-action="gigSet" data-to="paid" data-id="{{id}}">Paid, close it</button>{{/if}}
     {{#if can.done}}<button type="button" class="ros-btn small rfx-go" data-action="gigSet" data-to="done" data-id="{{id}}">It's done</button>{{/if}}
     {{#if tryIt}}<button type="button" class="ros-btn small set" data-action="gigHaggle" data-id="{{id}}" title="{{tryIt.title}}">{{tryIt.text}}</button>{{/if}}
-    {{#if can.share}}<button type="button" class="ros-mini cyan" data-action="gigShare" data-id="{{id}}">Tell someone…</button>{{/if}}
+    {{#if can.share}}<button type="button" class="ros-btn small rfx-go" data-action="gigShare" data-id="{{id}}">Tell the Crew</button>{{/if}}
+    {{#if can.add}}<button type="button" class="ros-btn small set" data-action="gigAdd" data-id="{{id}}" title="For whoever was there but never pressed I'm in.">Add people…</button>{{/if}}
     {{#if can.edit}}<button type="button" class="ros-mini cyan" data-action="gigEdit" data-id="{{id}}">Pay and dates…</button>{{/if}}
+    {{#if can.paid}}<button type="button" class="ros-mini" data-action="gigSet" data-to="paid" data-id="{{id}}" title="Close it without a payout, for example when you paid them another way.">Already paid</button>{{/if}}
     {{#if can.reopen}}<button type="button" class="ros-mini" data-action="gigSet" data-to="open" data-id="{{id}}">Put it back on</button>{{/if}}
     {{#if can.failed}}<button type="button" class="ros-mini bad" data-action="gigSet" data-to="failed" data-id="{{id}}">It failed…</button>{{/if}}
     {{#if can.withdraw}}<button type="button" class="ros-mini bad" data-action="gigSet" data-to="withdrawn" data-id="{{id}}">Call it off…</button>{{/if}}
