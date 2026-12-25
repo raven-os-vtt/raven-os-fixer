@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0 (2026-12-25)
+- **Your delivery rate.** Every Fixer sets a price for bringing goods to an NPC client on the desk: nothing, a fixed amount, or a percentage of what they pay. It comes on top when you deliver, never when they collect and never for your crew. A GM can change or refuse it on the deal ("Delivery: 60eb…") until the client pays.
+- **The gig Haggle is yours.** Only you and the GMs hear how it went; the crew keeps seeing what the client offered. When the job is done you say what happens to the extra: keep it, share it equally, or give the others some of it. Say nothing and you keep it. The GM's payout is filled in that way. Haggles from before this version stay everyone's.
+- **Arrival times:** Expensive a day, Very Expensive a week, Luxury 2 weeks, Super Luxury 30 days (were 1, 2, 4 and 7 days). A world where a GM saved other times keeps those.
+
 ## 0.15.1 (2026-12-25)
 - The "Just in" card makes room for messages instead of lying on top of them, and a deal that fell through is told once, not twice.
 - Walking off without paying reads as that, with the GM's line. The icon on a message sits in the middle.

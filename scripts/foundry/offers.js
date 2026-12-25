@@ -19,11 +19,11 @@ export const offerTargets = () => fixerCandidates().flatMap((c) => c.ownerUserId
 
 /**
  * What each allowed handoff means for the Fixer: total, supplier cost, hours and what is left over. The GM's form and the
- * Fixer's desk show the same numbers (the form for an ordinary search). `bonus(kind)` is what the handoff earns on top right now; `cost` if it is not the list price.
+ * Fixer's desk show the same numbers (the form for an ordinary search). `bonus(kind)` is what the handoff earns on top right now, `fee()` what the Fixer charges for bringing it; `cost` if it is not the list price.
  */
-export function offerFigures({ unitPrice, qty, payment, handoff, bonus = () => 0, cost = lineTotal(unitPrice, qty), source = 'open' }, tiers) {
+export function offerFigures({ unitPrice, qty, payment, handoff, bonus = () => 0, fee = () => 0, cost = lineTotal(unitPrice, qty), source = 'open' }, tiers) {
   const category = categoryOf(unitPrice, tiers);
-  return handoffsOf({ handoff }).map((kind) => { const extra = bonus(kind), total = payment + extra; return { kind, total, extra, cost, profit: total - cost, hours: fixerSourcingHours(category, { delivery: kind === 'delivery', qty, source }) }; });
+  return handoffsOf({ handoff }).map((kind) => { const extra = bonus(kind), brings = kind === 'delivery' ? fee() : 0, total = payment + extra + brings; return { kind, total, extra, fee: brings, cost, profit: total - cost, hours: fixerSourcingHours(category, { delivery: kind === 'delivery', qty, source }) }; });
 }
 
 export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1, payment, handoff = 'either', bonus = 0, notes = '', bargaining = 'regular', opponentRank = 0, opponentActorId = null, senderActorId = null, play = false } = {}) {

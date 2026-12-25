@@ -9,6 +9,8 @@ import { offerProblems } from '../core/settlement.js';
 import { purchaseUnit } from '../core/prices.js';
 import { BARGAINERS, saleAfter } from '../core/haggle.js';
 import { bargainBase } from '../foundry/haggle.js';
+import { deliveryRate } from '../foundry/crew.js';
+import { rateFee } from '../core/delivery.js';
 
 const { DialogV2 } = foundry.applications.api;
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
@@ -68,8 +70,8 @@ export async function npcOfferForm() {
           bad = offerProblems(picked, t.rank, { overrides: setting('overrides'), options: { requireSources: setting('requireSources') } });
           const unit = purchaseUnit(picked);
           if (qtyOk) lines.push(`<p>Market price <b>${eb(picked.price * v.qty)}</b>${unit.size > 1 ? ` (sold as a ${unit.label}: ${v.qty * unit.size} in all)` : ''}.</p>`);
-          if (qtyOk && payOk && bonusOk && !bad.length) for (const x of offerFigures({ unitPrice: picked.price, qty: v.qty, payment: v.payment, handoff: v.handoff }, tiers))
-            lines.push(`<p>${esc(t.name.split(' ')[0])} makes <b class="${x.profit > 0 ? 'good' : 'bad'}">${eb(x.profit)}</b> for ${x.hours} work hours ${HANDOFF_LABEL[x.kind]}${v.bonus > 0 ? `, or ${eb(x.profit + v.bonus)} with the bonus` : ''}.</p>`);
+          if (qtyOk && payOk && bonusOk && !bad.length) for (const x of offerFigures({ unitPrice: picked.price, qty: v.qty, payment: v.payment, handoff: v.handoff, fee: () => rateFee(deliveryRate(game.actors.get(t.actorId)), v.payment) }, tiers))
+            lines.push(`<p>${esc(t.name.split(' ')[0])} makes <b class="${x.profit > 0 ? 'good' : 'bad'}">${eb(x.profit)}</b> for ${x.hours} work hours ${HANDOFF_LABEL[x.kind]}${x.fee ? `, with ${eb(x.fee)} for the delivery on top (you can refuse that on the deal)` : ''}${v.bonus > 0 ? `, or ${eb(x.profit + v.bonus)} with the bonus` : ''}.</p>`);
           if (qtyOk && payOk && !bad.length) { const won = saleAfter(v.payment, t.rank); if (won > v.payment) lines.push(`<p>If ${esc(t.name.split(' ')[0])} wins a Haggle with them, they pay <b>${eb(won)}</b> for the goods.</p>`); }
         }
         if (bad.length) lines.push(`<p class="bad">${esc(bad.join(' '))}</p>`); else if (miss.length) lines.push(`<p>Still needed: ${miss.join(', ')}.</p>`);

@@ -8,6 +8,7 @@
 import { MOD, setting } from './config.js';
 import { eligibleFixers, settleGroups, unsettled } from '../core/groups.js';
 import { tradesAs, explicitPairs } from '../core/identity.js';
+import { readRate } from '../core/delivery.js';
 
 /** What the membership rules need to know about this world. */
 const ctx = () => ({
@@ -45,6 +46,13 @@ const playersOf = (actor, pairs) => game.users.filter((u) => !u.isGM && identity
 export function operatorRank(actor) {
   const roles = actor?.itemTypes?.role ?? [];
   return Math.max(0, ...roles.filter((r) => r.system?.mainRoleAbility === 'Operator').map((r) => Number(r.system?.rank) || 0));
+}
+/** What this Fixer charges for bringing goods to a client. Theirs to set, so it is kept on their own sheet. */
+export const deliveryRate = (actor) => readRate(actor?.flags?.[MOD]?.delivery);
+export async function setDeliveryRate(actorId, rate) {
+  const actor = game.actors.get(actorId); if (!actor?.isOwner) throw new Error('That is not your Fixer.');
+  const r = readRate(rate); if (rate.kind !== 'none' && r.kind === 'none') throw new Error('A whole number: 1 to 100 percent, or an amount in eb.');
+  await actor.update({ [`flags.${MOD}.delivery`]: r }); return r;
 }
 export function fixerCandidates() {
   const pairs = registryPairs();

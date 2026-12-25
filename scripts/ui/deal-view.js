@@ -13,6 +13,7 @@ const TIP = {
   outYes: 'Ends the deal for both of you. Hours stay spent; the Fixer keeps what was bought.', outNo: 'The deal goes on as it was.', outAsk: 'Asks the other one to end the deal. It only ends if they agree.', outBack: 'Takes back that you want out.',
   reprice: 'Asks the buyer for another price. If they say no, the old one stands.', 'walk/dealer': 'You leave without buying. Your hours stay spent and the buyer pays nothing.', 'walk/has': 'The goods stay yours. The client gets nothing and pays nothing.',
   arrive: "Ends the wait for this deal only and moves it to its next step. The campaign date and the Fixer's hours don't change.", asks: 'Change what the dealer wants, and what they say about it. The Fixer pays this.',
+  fee: 'Change or refuse what the client pays for the delivery. Possible until they pay.',
   dealer: 'You act as the dealer: once the Fixer puts the money down, the deal waits for you.', undealer: 'The deal no longer waits for you at the dealer.', delay: 'Pick a later date, with a reason if you like.',
   'keep/npc': 'You act as the client: when the Fixer gets there, the deal waits for you.', keep: 'When everyone has agreed, nothing is paid or handed over until you let it go on.', letgo: 'The deal goes on by itself again.',
   undo: 'Takes back money, goods and hours, as if the deal never happened. Shows what changes first.',
@@ -24,7 +25,7 @@ const TIP = {
 const tipped = (b, o) => { const more = b.go ?? b.side ?? (o.npc && ['give', 'keep'].includes(b.action) ? 'npc' : b.action === 'walk' ? (onHim(o) ? 'has' : 'dealer') : null); return { ...b, tip: TIP[`${b.action}/${more}`] ?? TIP[b.action] ?? '' }; };
 /** `x`: { me: 'fixer' | 'customer' | 'gm', fixer, buyer, eb, online, where (goods.js whereIs), wait (why it is parked, for this person), extra (would he take the extra unit) } */
 export function dealView(o, can, x) {
-  const { me, fixer, buyer, eb, online, where, wait } = x, his = me === 'fixer', hers = me === 'customer', gm = me === 'gm', item = o.line.name, due = eb(o.charge ?? o.authorizedTotal);
+  const { me, fixer, buyer, eb, online, where, wait } = x, his = me === 'fixer', hers = me === 'customer', gm = me === 'gm', item = o.line.name, due = eb(o.charge ?? o.authorizedTotal), fee = hers ? null : o.fee;
   const cost = hers ? null : eb(dealerPrice(o, x.extra ? 'extra' : 'off')), kind = o.paused?.kind, on = where?.at ?? 'none', later = online ? '' : ' It goes on when a GM is connected.';
   let label = 'Under way', note = '', cls = 'fixer';
   const said = !hers && o.meet?.note && ['say', 'shit'].includes(o.meet.go) ? `“${o.meet.note}” ` : '', bad = inTrouble(o) && !hers, as = playing(o), them = as === 'client' ? buyer : 'the dealer';
@@ -54,6 +55,7 @@ export function dealView(o, can, x) {
   else if (o.refused && !hers) more.push(`${buyer} said no to ${eb(o.refused.total)}: it stays ${due}.`);
   if (o.state === 'settling' && (o.out.customer || o.out.fixer)) { const who = o.out.customer ? 'customer' : 'fixer', bought = o.steps.buy;
     more.push(me === who ? `You want out. Waiting for ${who === 'customer' ? fixer : buyer} to agree.` : gm ? `${who === 'customer' ? buyer : fixer} wants to end this deal.` : who === 'customer' ? `${buyer} wants out. You put in ${o.hours ?? 'your'}${o.hours ? 'h' : ' hours'}${bought ? ' and your own money. If you agree, the goods are yours to keep' : '. If you agree, those stay spent'}.` : `${fixer} wants to end the deal. You paid nothing.`); }
+  if (fee && o.state === 'settling') more.push(fee.total === fee.asked ? `${eb(fee.total)} of that is for the delivery${gm ? `, ${fixer}'s own rate` : ''}.` : `${gm ? fixer : 'You'} asked ${eb(fee.asked)} for the delivery. ${buyer} ${fee.total ? `pays ${eb(fee.total)}` : "won't pay for that"}.${fee.note ? ` “${fee.note}”` : ''}`);
   const asClient = !!o.npc && o.sides.includes('npc');
   if (gm && (o.kept || asClient) && !o.hands.fixer) more.push(o.npc ? `You will play ${buyer} when they meet.` : 'You are holding this deal: it waits for you at the end.');
   // What this person can do, the one thing that moves it on first.
@@ -74,6 +76,7 @@ export function dealView(o, can, x) {
     if (can['meet-client']) b.push(...(bad ? [B('stand', `They pay ${due} after all`, 'go', { side: 'npc' }), B('move', 'They got away with it…', 'bad', { go: 'rob' }), B('move', `${fixer} keeps the goods, no deal…`, 'amber', { go: 'off' }), B('move', 'The goods are gone…', 'mini', { go: 'gone' }), say] : [B('stand', `Pay ${due} and take it`, 'go', { side: 'npc' }), say, shit, B('move', 'Walk away…', 'bad', { go: 'off' })]));
     if (can.arrive) b.push(B('arrive', 'It arrives now', 'green'));
     if (can.asks) b.push(B('asks', `Dealer's price: ${eb(asking(o))}…`, 'amber'));
+    if (can.fee) b.push(B('fee', `Delivery: ${eb(o.fee.total)}…`, 'amber'));
     if (can.dealer) b.push(B('dealer', "I'll play the dealer", 'yellow')); if (can.undealer) b.push(B('undealer', 'Let the dealer run by himself', 'purple'));
     if (can['meet-say']) b.push(B('move', 'Say something as the dealer…', 'cyan', { go: 'say' }));
     if (can.delay) b.push(B('delay', 'Delay…', 'cyan'));

@@ -1,5 +1,5 @@
 /** ui/gig-form.js — the GM writes a gig, or changes its terms; a player tells others about one. */
-import { DANGER } from '../core/gigs.js';
+import { DANGER, mostEach, splitText, gigPot } from '../core/gigs.js';
 import { BARGAINERS } from '../core/haggle.js';
 import { dateText } from '../core/transit.js';
 import { postGig, editGig, shareGig, playerName } from '../foundry/gigs.js';
@@ -50,7 +50,7 @@ export async function gigForm() {
 export async function gigEditForm(g) {
   const dates = { acceptBy: g.acceptBy, finishBy: g.finishBy };
   const data = await DialogV2.prompt({ window: { title: `Change ${g.title}`, icon: 'fas fa-bolt' }, classes: ['ros', 'rfx'], position: { width: 460 }, rejectClose: false,
-    content: `<div class="ros-root ros-pad rfx-form"><label>Pay for each of them (eb)<input type="number" name="pay" min="0" step="1" value="${g.basePay}" autofocus></label>${g.haggle?.won ? '<p class="ros-note">What the Fixer haggled for comes on top of this.</p>' : ''}${dateRow(dates)}</div>`,
+    content: `<div class="ros-root ros-pad rfx-form"><label>Pay for each of them (eb)<input type="number" name="pay" min="0" step="1" value="${g.basePay}" autofocus></label>${g.haggle?.won ? '<p class="ros-note">What the Fixer haggled for is worked out from this.</p>' : ''}${dateRow(dates)}</div>`,
     render: (_ev, dialog) => wireDates(dialog.element ?? dialog, dates), ok: { label: 'Change it', class: 'rfx-go', callback: (_ev, b) => ({ pay: Number(b.form.elements.pay.value), ...dates }) } });
   return data ? editGig(g.id, data) : null;
 }
@@ -74,4 +74,14 @@ export async function addForm(g) {
   const crews = groups().list, near = crews.filter((c) => c.members.some((m) => g.in.includes(m.userId))), of = near.length ? near : crews, crew = { name: of.length === 1 ? of[0].name : 'The crews', users: new Set(of.flatMap((c) => c.members.map((m) => m.userId))) };
   const users = await askWho({ title: `Who else was on ${g.title}?`, icon: 'fas fa-user-plus', note: 'They count as in, and get paid with the rest.', list, crew, ticked: false, ok: 'Add them' });
   return users?.length ? users : null;
+}
+/** The Fixer gives the others some of what he haggled out. Resolves to the amount for each of them, or null. */
+export async function someForm(g) {
+  const eb = (n) => `${n.toLocaleString('en-US')}eb`, max = mostEach(g), n = g.in.filter((u) => u !== game.user.id).length;
+  const each = await DialogV2.prompt({ window: { title: `Give them some · ${g.title}`, icon: 'fas fa-coins' }, classes: ['ros', 'rfx'], position: { width: 420 }, rejectClose: false,
+    content: `<div class="ros-root ros-pad rfx-form"><p class="ros-note">You got ${eb(gigPot(g))} extra out of ${esc(g.client)}. Everyone's own pay stays ${eb(g.pay)}.</p><label>Each of the ${n === 1 ? 'one other' : `${n} others`} gets (eb)<input type="number" name="each" min="1" max="${max}" step="1" value="${Math.min(max, g.split?.how === 'some' ? g.split.each : g.extra)}" autofocus></label><p class="rfx-sum" role="status"></p></div>`,
+    render: (_ev, dialog) => { const root = dialog.element ?? dialog, input = root.querySelector('[name="each"]'), say = root.querySelector('.rfx-sum'), ok = root.querySelector('button[data-action="ok"]');
+      const show = () => { const v = Number(input.value), good = Number.isSafeInteger(v) && v >= 1 && v <= max; say.textContent = good ? splitText({ ...g, split: { how: 'some', each: v } }, { me: true, eb }) : `1 to ${eb(max)}.`; if (ok) ok.disabled = !good; }; input.addEventListener('input', show); show(); },
+    ok: { label: 'Give them that', class: 'rfx-go', callback: (_ev, b) => Number(b.form.elements.each.value) } });
+  return Number.isSafeInteger(each) ? each : null;
 }

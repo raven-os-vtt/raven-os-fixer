@@ -116,7 +116,7 @@ function npcPlan(order, facts) {
   const quoted = { ...product, price: order.line.unitPrice }, bad = offerProblems(quoted, fixer.rank, facts);
   if (bad.length) return no(...bad);
   if (!handoffsOf(npc).includes(order.handoff)) return no('The offer does not allow that handoff.');
-  const charge = npcTotal(order, order.handoff, order.met), delivered = order.handoff === 'delivery', bonus = bonusFor(npc, order.handoff, order.met);
+  const charge = npcTotal(order, order.handoff, order.met), delivered = order.handoff === 'delivery', bonus = bonusFor(npc, order.handoff, order.met), fee = delivered ? order.fee?.total ?? 0 : 0;
   if (!Number.isSafeInteger(charge) || order.charge !== charge) return no('The payment is not what the offer says.');
   const why = sourceProblem(order, quoted, facts.market); if (why) return giveBack(why);
   const unit = purchaseUnit(product), supplierCost = supplierPays(order, quoted.price);
@@ -129,9 +129,9 @@ function npcPlan(order, facts) {
   const t = timeFor(order.fixerActorId, 'fixer', fixer, fixerSourcingHours(category, { delivery: delivered, qty: order.line.qty, source: order.source?.kind }, facts.activities), facts.live);
   if (!t.time) return t;
   return {
-    ok: true, problems: [], charge, supplierCost, category, unit, npc: { name: npc.name, handoff: order.handoff, bonus, condition: !!npc.condition },
+    ok: true, problems: [], charge, supplierCost, category, unit, npc: { name: npc.name, handoff: order.handoff, bonus, condition: !!npc.condition, ...(fee ? { fee } : {}) },
     wallets: [{ actorId: order.fixerActorId, delta: charge - supplierCost, private: true,
-      lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [charge - bonus, `Payment from ${npc.name}, order ${order.id}`], ...(bonus ? [[bonus, `${npc.condition ? 'Bonus' : 'Delivery bonus'} from ${npc.name}, order ${order.id}`]] : [])] }],
+      lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [charge - bonus - fee, `Payment from ${npc.name}, order ${order.id}`], ...(fee ? [[fee, `Delivery to ${npc.name}, order ${order.id}`]] : []), ...(bonus ? [[bonus, `${npc.condition ? 'Bonus' : 'Delivery bonus'} from ${npc.name}, order ${order.id}`]] : [])] }],
     deliver: { uuid: product.uuid, name: product.name, amount: order.line.qty * unit.size, qty: order.line.qty, unitSize: unit.size, to: null, mode: 'npc' }, ...more,
     time: t.time, ...(track ? { track: true, dealer: hasDealer(quoted.price), list: lineTotal(quoted.price, order.line.qty), handoff: ['fixer', ...(npc.play || order.kept ? ['npc'] : [])] } : npc.play || order.kept ? { handoff: ['npc'] } : {}), // before the track his own click was the Fixer's side
   };

@@ -272,3 +272,10 @@
 #rfx-face p { margin: 0; font-size: 13.5px; line-height: 1.35; color: #b98a91; overflow-wrap: anywhere; } #rfx-face p.now { font-size: 17.5px; color: #fff; } #rfx-face footer { margin-top: auto; padding-top: 5px; }
 #rfx-face button { width: auto; height: auto; min-height: 0; margin: 0; line-height: 1.2; border-radius: 0; box-shadow: none; cursor: pointer; } #rfx-face [data-open] { padding: 4px 11px; border: 1px solid #145a63; background: #071416; color: #5ef6ff; font-size: 12px; } #rfx-face [data-open]:hover { border-color: #5ef6ff; } #rfx-face .shut { position: absolute; top: 5px; right: 6px; padding: 4px 8px; border: 0; background: none; color: #c98d96; font-size: 17px; }
 .rfx .rfx-sender { display: flex; align-items: center; gap: 8px; } .rfx .rfx-sender img { width: 30px; height: 30px; object-fit: cover; object-position: top; border: 0; }
+
+/* ---- 0.16.0: the Fixer's delivery rate, and who gets what he haggled out of a gig ---- */
+.rfx .rfx-rate { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; margin: 0 0 8px; padding: 6px 14px; border: 1px solid var(--amber-dim, #6b4413); background: #120b05; font-size: 12.5px; color: var(--soft, #e8c9cd); } .rfx .rfx-rate b { color: var(--amber, #ffa940); }
+.rfx .rfx-split { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 6px 0 0 24px; padding: 6px 10px; border: 1px solid var(--amber-dim, #6b4413); border-left: 2px solid var(--amber, #ffa940); background: #120b05; font-size: 12.5px; color: var(--text, #f5e9ea); } .rfx .rfx-split span:first-child { flex: 1 1 240px; } .rfx .rfx-split .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.ros.ros.rfx .ros-btn.rfx-amber.on { background: var(--amber, #ffa940) !important; color: #170b0e !important; border-color: var(--amber, #ffa940) !important; }
+.ros.ros.rfx .form-footer button.rfx-bad { color: #ff8a95 !important; border-color: var(--red-dim, #7a2531) !important; background: #14070a !important; }
+.rfx .rfx-term .rfx-go, .rfx .rfx-term .set { white-space: normal; }

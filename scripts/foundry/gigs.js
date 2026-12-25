@@ -2,7 +2,7 @@
 import { allEvents, append, outboxOf } from './store.js';
 import { charactersOf, myFixers, operatorRank } from './crew.js';
 import { rollHaggle } from './haggle.js';
-import { gigsFrom, gigActions, knowsGig, readGig, haggled, winText, gigPaidBy, HAGGLE_RANK } from '../core/gigs.js';
+import { gigsFrom, gigActions, knowsGig, readGig, haggled, winText, gigPaidBy, splitText, mostEach, SPLITS, HAGGLE_RANK } from '../core/gigs.js';
 
 const world = () => Number(game.time?.worldTime) || 0;
 export const gigs = () => gigsFrom(allEvents(), world());
@@ -26,13 +26,20 @@ export async function shareGig(id, to) {
   while (box?.pages.some((p) => p.flags?.['raven-os-fixer']?.evt?.type === 'gigshare' && p.flags['raven-os-fixer'].evt.orderId === id && p.flags['raven-os-fixer'].evt.rev === n)) n++;
   await append('gigshare', id, { to, at: world() }, n, `${playerName(game.user.id)} tells ${to === 'all' ? 'everyone' : to.map(playerName).join(', ')} about ${g.title}.`); return g;
 }
-/** One Haggle over the pay for everyone. Costs no work hours: it is part of the job. null when the player closed the roll. */
+/** One Haggle over the pay. Costs no work hours: it is part of the job. Only he and the GMs hear how it went. null when the player closed the roll. */
 export async function haggleGig(id, { ask = false } = {}) {
   const g = mine(id, 'haggle'), t = talker(), actor = game.actors.get(t.actorId), r = await rollHaggle(actor, g.opponent, { ask });
   if (!r) return null; mine(id, 'haggle');
-  await append('gigtalk', id, { actorId: actor.id, mine: r.mine, theirs: r.theirs, rank: r.rank }, 0, `${actor.name} haggled over ${g.title}: ${r.mine} against ${r.theirs}.`);
-  const won = r.mine > r.theirs, text = won ? `Won: ${winText(g.danger, r.rank)}. ${haggled(g.basePay, g.danger, r.rank).toLocaleString('en-US')}eb each now.` : `${r.mine === r.theirs ? 'A tie is no deal' : 'No deal'}: the pay stays as it is.`;
+  await append('gigtalk', id, { actorId: actor.id, mine: r.mine, theirs: r.theirs, rank: r.rank, own: true }, 0, `${actor.name} haggled over ${g.title}: ${r.mine} against ${r.theirs}.`);
+  const won = r.mine > r.theirs, text = won ? `Won: ${winText(g.danger, r.rank)}, ${(haggled(g.basePay, g.danger, r.rank) - g.basePay).toLocaleString('en-US')}eb extra a head. The crew doesn't hear about it. When the job is done, you say what happens to it.` : `${r.mine === r.theirs ? 'A tie is no deal' : 'No deal'}: the pay stays as it is.`;
   await r.show(text); return text;
+}
+
+/** What happens to the extra he haggled out of them: 'keep', 'share', or 'some' with an amount for each of the others. Answers with the gig as it is now. */
+export async function splitGig(id, how, each = 0) {
+  const g = mine(id, 'split'); if (!SPLITS.includes(how)) throw new Error('Choose what happens to it.'); if (how === 'some' && (!Number.isSafeInteger(each) || each < 1 || each > mostEach(g))) throw new Error(`Each of the others can get 1 to ${mostEach(g).toLocaleString('en-US')}eb.`);
+  const next = { ...g, split: { how, each } }, line = splitText(next, { who: playerName(game.user.id), eb: (n) => `${n.toLocaleString('en-US')}eb` });
+  if (!(await append('gigsplit', id, { how, each: how === 'some' ? each : 0 }, g.splits, `${g.title}: ${line}`))) throw new Error('That was not saved. Try again.'); return next;
 }
 
 /* ---- the GM ---- */

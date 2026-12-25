@@ -21,9 +21,9 @@
   {{#if offer.promise}}<div class="over note">Bonus: {{offer.promise}} if the special condition is met.</div>{{/if}}
   {{#if offer.tick}}<label class="rfx-met"><input type="checkbox" data-met="{{id}}" {{#if offer.tick.on}}checked{{/if}}> Special condition met (+{{offer.tick.amount}})</label>{{/if}}
   <div class="rfx-terms">{{#each offer.rows}}
-    <div class="rfx-term"><b>{{label}}</b><span>{{total}}{{#if bonus}} <i>with {{bonus}} bonus</i>{{/if}}</span><span>− {{cost}} {{../payee}}</span><span>{{hours}} work hours</span><span class="{{#if good}}good{{else}}bad{{/if}}">{{result}}</span>
+    <div class="rfx-term"><b>{{label}}</b><span>{{total}}{{#if bonus}} <i>with {{bonus}} bonus</i>{{/if}}{{#if fee}} <i>with {{fee}} for the delivery</i>{{/if}}</span><span>− {{cost}} {{../payee}}</span><span>{{hours}} work hours</span><span class="{{#if good}}good{{else}}bad{{/if}}">{{result}}</span>
       {{#if job}}<small>{{job}}</small>{{/if}}
-      {{#if go}}<button type="button" class="ros-btn small {{#if first}}rfx-go{{else}}set{{/if}}" data-action="handover" data-handoff="{{kind}}" data-id="{{../id}}">{{button}} · {{total}}</button>{{/if}}</div>
+      {{#if go}}<button type="button" class="ros-btn small {{#if first}}rfx-go{{else}}set{{/if}}" data-action="handover" data-handoff="{{kind}}" data-total="{{sum}}" data-id="{{../id}}">{{button}} · {{total}}</button>{{/if}}</div>
   {{/each}}</div>
   {{/if}}
   {{#if deal}}<div class="rfx-acts">{{#each deal.first}}{{> rfxDealBtn this id=../id}}{{/each}}{{#each haggle.open}}<button type="button" class="ros-btn small rfx-amber" data-action="haggle" data-side="{{side}}" data-id="{{../id}}" title="{{title}}">{{text}}</button>{{/each}}{{#each deal.rest}}{{> rfxDealBtn this id=../id}}{{/each}}

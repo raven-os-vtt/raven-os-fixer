@@ -72,6 +72,7 @@
   {{#if (eq tab "desk")}}
   <div class="rfx-orders ros-scroll ros-pad">
     {{#each accounts}}{{> rfxAccount this}}{{/each}}
+    {{#each rates}}<div class="rfx-rate"><span>{{#if name}}{{name}}: {{/if}}When you deliver to a client, you charge <b>{{text}}</b>.</span><button type="button" class="ros-mini amber" data-action="rate" data-id="{{id}}" title="Your own price for bringing goods to an NPC client. Your crew never pays it.">Your delivery rate…</button></div>{{/each}}
     <h3 class="ros-hd">Needs you · {{desk.todo.length}}</h3>
     {{#each desk.todo}}{{> rfxOrder this side="fixer"}}{{else}}<p class="ros-empty">Nothing waiting for you.</p>{{/each}}
     {{#if desk.holding.length}}<h3 class="ros-hd yellow">Holding for others · {{desk.holding.length}}</h3>{{#each desk.holding}}{{> rfxOrder this side="fixer"}}{{/each}}{{/if}}

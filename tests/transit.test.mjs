@@ -13,9 +13,9 @@ const act = async (c, tab, name, data, w) => { const app = c.ui.openFixer({ tab 
 const view = async (c, tab) => { const app = c.ui.openFixer({ tab }); return app._prepareContext(); };
 
 test('lead times: by category, halved by a favour, none from a shelf; a bad table falls back', () => {
-  assert.deepEqual(['premium', 'expensive', 'veryExpensive', 'luxury', 'superLuxury', 'cheap'].map((c) => leadHours(c)), [0, 24, 48, 96, 168, 0]);
+  assert.deepEqual(['premium', 'expensive', 'veryExpensive', 'luxury', 'superLuxury', 'cheap'].map((c) => leadHours(c)), [0, 24, 168, 336, 720, 0]);
   assert.equal(leadHours('expensive', 'ask'), 12); assert.equal(leadHours('superLuxury', 'shelf'), 0);
-  assert.equal(readLead({ expensive: 6, luxury: -1, contact: 'x' }).expensive, 6); assert.equal(readLead({ luxury: -1 }).luxury, 96); assert.equal(readLead(null).contact, 24);
+  assert.equal(readLead({ expensive: 6, luxury: -1, contact: 'x' }).expensive, 6); assert.equal(readLead({ luxury: -1 }).luxury, 336); assert.equal(readLead(null).contact, 24);
   assert.equal(dateText(2385833512), '8 Aug, 19:31'); assert.deepEqual([0, 60, 5400, 86400, 200000].map((s) => awayText(s, 0)), ['now', 'in 1 minute', 'in 2 hours', 'in 1 day', 'in 2 days']);
   assert.deepEqual([24, 48, 12, 36, 1].map(spanText), ['a day', '2 days', 'half a day', '1.5 days', '1 hour']); assert.deepEqual([24, 12, 6].map(toDays), [1, .5, .25]); assert.deepEqual([1, .5, 1.5].map(fromDays), [24, 12, 36]); assert.equal(progress({ from: 0, at: 100 }, 25), 25);
 });

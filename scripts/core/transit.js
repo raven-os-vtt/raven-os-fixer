@@ -8,7 +8,7 @@
  */
 export const HOUR = 3600;
 /** Hours until it arrives, by price category, for an ordinary search; and until a new contact sits down with you. */
-export const DEFAULT_LEAD = Object.freeze({ costly: 0, premium: 0, expensive: 24, veryExpensive: 48, luxury: 96, superLuxury: 168, contact: 24 });
+export const DEFAULT_LEAD = Object.freeze({ costly: 0, premium: 0, expensive: 24, veryExpensive: 168, luxury: 336, superLuxury: 720, contact: 24 }); // Kieran, 2026-12-25
 export const LEAD_LABEL = Object.freeze({ costly: 'Costly (50eb)', premium: 'Premium (100eb)', expensive: 'Expensive (500eb)', veryExpensive: 'Very Expensive (1,000eb)', luxury: 'Luxury (5,000eb)', superLuxury: 'Super Luxury (10,000eb and up)', contact: 'Finding a new contact' });
 export const LEAD_MAX = 24 * 60;
 /** The table as a GM left it, made safe to use. */
@@ -33,8 +33,8 @@ export function awayText(at, now) {
   const m = Math.ceil(s / 60), h = Math.ceil(s / HOUR), d = Math.round(s / 86400), n = (x, w) => `in ${x} ${w}${x === 1 ? '' : 's'}`;
   return m < 60 ? n(m, 'minute') : h < 24 ? n(h, 'hour') : n(d, 'day');
 }
-/** "a day", "half a day", "1.5 days"; hours only for what does not fit a half day. */
-export const spanText = (hours) => (hours % 12 === 0 && hours > 0 ? (hours === 12 ? 'half a day' : hours === 24 ? 'a day' : `${hours / 24} days`) : `${hours} hour${hours === 1 ? '' : 's'}`);
+/** "a day", "half a day", "1.5 days", "a week"; hours only for what does not fit a half day. */
+export const spanText = (hours) => (hours > 0 && hours % 168 === 0 ? (hours === 168 ? 'a week' : `${hours / 168} weeks`) : hours % 12 === 0 && hours > 0 ? (hours === 12 ? 'half a day' : hours === 24 ? 'a day' : `${hours / 24} days`) : `${hours} hour${hours === 1 ? '' : 's'}`);
 /** The table is kept in hours and shown to a GM in days, so it never looks like work hours. */
 export const toDays = (hours) => Math.round((hours / 24) * 100) / 100;
 export const fromDays = (days) => Math.round(days * 24);

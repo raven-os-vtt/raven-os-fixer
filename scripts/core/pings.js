@@ -13,7 +13,7 @@ const forGM = (o) => (o.track && o.state === STATE.SETTLING ? (stage(o) === 'dea
 
 /** The part of an order that pings look at. Kept from one look to the next. */
 export const snapshot = (o) => ({ state: o.state, waits: waits(o), left: waits(o) ? handsLeft(o) : [], returns: o.returns ?? 0, rev: o.pending?.rev ?? null, gm: forGM(o), way: inTransit(o), etas: o.etas ?? 0,
-  ...(o.track ? { t: stage(o), ask: o.ask?.total ?? null, meets: o.meets, out: `${o.out.customer}/${o.out.fixer}`, charge: o.charge, no: o.refused?.at ?? null } : {}) });
+  ...(o.track ? { t: stage(o), ask: o.ask?.total ?? null, meets: o.meets, out: `${o.out.customer}/${o.out.fixer}`, charge: o.charge, no: o.refused?.at ?? null, fee: o.fee?.total ?? null } : {}) });
 
 /** `was` is the earlier snapshot, or null for an order never seen before. `who` has the names { fixer, buyer }, `eb` writes an amount. */
 export function pingFor(was, o, { userId, isGM = false, who, eb }) {
@@ -68,6 +68,7 @@ function onTrack(was, now, o, { fixer, who, eb, item, ping }) {
     if (o.meets > (was.meets ?? 0) && ['say', 'shit'].includes(o.meet?.go) && (o.meet.note || o.meet.go === 'shit')) return { ...ping(o.meet.go === 'shit' ? 'shit' : 'said', tab, o.meet.note ? `“${o.meet.note}”` : `It's going sideways over ${item}.`), from: o.meet.as === 'client' ? who.buyer : 'The dealer', face: true }; // said to his face, not over the phone
     if (now.t === 'has' && was.t === 'dealer') return o.took ? ping('accepted', tab, `You have ${item}, and you kept your money.${o.took.note ? ` “${o.took.note}”` : ''}`) : ping('accepted', tab, `The dealer hands you ${item}.`);
     if (now.t === 'found' && now.ask !== was.ask) return ping('revised', tab, `The dealer wants ${eb(dealerPrice(o))} for ${item} now.`);
+    if (now.fee !== null && was.fee !== undefined && now.fee !== was.fee) return ping('revised', tab, now.fee ? `${who.buyer} pays ${eb(now.fee)} for the delivery, not ${eb(was.fee)}.` : `${who.buyer} won't pay for the delivery.`);
     if (now.no !== was.no && now.no) return ping('declined', tab, `${who.buyer} says no to ${eb(o.refused.total)}. It stays ${eb(o.charge)}.`);
     if (was.rev !== null && now.rev === null && now.charge !== was.charge) return ping('accepted', tab, `${who.buyer} is fine with ${eb(o.charge)} for ${item}.`);
     return null;

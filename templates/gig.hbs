@@ -5,6 +5,10 @@
   {{#if answer}}<div class="over note">Answer by <b>{{answer}}</b></div>{{/if}}{{#if finish}}<div class="over note {{#if late}}late{{/if}}">Finish by <b>{{finish}}</b></div>{{/if}}
   {{#if note}}<div class="over note">“{{note}}”</div>{{/if}}
   {{#if haggle}}<div class="rfx-haggled {{#if haggle.won}}won{{/if}}">{{haggle.text}}</div>{{/if}}
+  {{#if split}}{{#if split.text}}<div class="rfx-split" {{#if split.ask}}role="group" aria-label="The extra pay"{{/if}}><span>{{split.text}}</span>{{#if split.ask}}
+    <span class="btns"><button type="button" class="ros-btn small rfx-amber {{#if (eq split.how "keep")}}on{{/if}}" data-action="gigSplit" data-how="keep" data-id="{{id}}" aria-pressed="{{eq split.how "keep"}}" title="The extra {{split.all}} is yours. The others get what the client offered.">Keep it</button>
+    <button type="button" class="ros-btn small rfx-amber {{#if (eq split.how "share")}}on{{/if}}" data-action="gigSplit" data-how="share" data-id="{{id}}" aria-pressed="{{eq split.how "share"}}" title="{{split.each}} extra for everyone who was in.">Share it equally</button>
+    {{#if split.some}}<button type="button" class="ros-btn small rfx-amber {{#if (eq split.how "some")}}on{{/if}}" data-action="gigSplit" data-how="some" data-id="{{id}}" aria-pressed="{{eq split.how "some"}}" title="You say what each of the others gets. The rest is yours.">Give them some…</button>{{/if}}</span>{{/if}}</div>{{/if}}{{/if}}
   <div class="rfx-crew">{{#each in}}<span class="rfx-chip ok">{{this}}: in</span>{{else}}<span class="ros-note">Nobody has said yes yet.</span>{{/each}}{{#each out}}<span class="rfx-chip">{{this}}: out</span>{{/each}}{{#each quiet}}<span class="rfx-chip quiet">{{this}}: no answer</span>{{/each}}</div>
   {{#if priv.length}}<details class="rfx-priv"><summary>Private GM note</summary>{{#each priv}}<p>{{this}}</p>{{/each}}</details>{{/if}}
   <div class="rfx-acts">

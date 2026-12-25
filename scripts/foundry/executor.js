@@ -401,9 +401,9 @@ async function runTrack(order, plan, attempt, myResume) {
       if (w.at === 'fixer' && !o.npc && (inCombat(order.customerActorId) || inCombat(order.fixerActorId))) return await wait(FIGHT('One of them'));
       if (testing.beforeWallet) { const fn = testing.beforeWallet; testing.beforeWallet = null; await fn(order); }
       await gate('wallet'); o = await mine();
-      const from = o.npc ? o.npc.name : actorName(o.customerActorId), bonus = o.npc ? plan.npc.bonus : 0;
+      const from = o.npc ? o.npc.name : actorName(o.customerActorId), bonus = o.npc ? plan.npc.bonus : 0, fee = o.fee?.total ?? 0;
       const pays = [...(o.npc ? [] : [{ actorId: o.customerActorId, delta: -o.charge, lines: [[-o.charge, `${me?.name ?? 'The Fixer'}, for ${order.line.name} ×${order.line.qty}`]] }]),
-        { actorId: o.fixerActorId, delta: o.charge, lines: [[o.charge - bonus, `${from}, for ${order.line.name} ×${order.line.qty}`], ...(bonus ? [[bonus, `Bonus from ${from}`]] : [])] }];
+        { actorId: o.fixerActorId, delta: o.charge, lines: [[o.charge - bonus - fee, `${from}, for ${order.line.name} ×${order.line.qty}`], ...(fee ? [[fee, `${from}, for the delivery`]] : []), ...(bonus ? [[bonus, `Bonus from ${from}`]] : [])] }];
       const ups = pays.filter((p) => game.actors.get(p.actorId).flags?.[MOD]?.paid?.[id] === undefined).map((p) => walletUpdate(game.actors.get(p.actorId), p, id));
       if (ups.length) await Actor.updateDocuments(ups, { render: false });
       await mark('wallet');
@@ -414,7 +414,7 @@ async function runTrack(order, plan, attempt, myResume) {
       if (o.npc) await takeHeld(o); else place = await moveHeld(o, plan);
       await mark('item');
     }
-    const o = await mine(), sold = { ...plan, charge: o.charge };
+    const o = await mine(), sold = { ...plan, charge: o.charge, ...(o.npc ? { npc: { ...plan.npc, fee: o.fee?.total ?? 0 } } : {}) };
     await append('settled', id, { ok: true, simulated: false, result: { ...publicPlan(sold), place, simulated: false }, gmOnly: { ...sold, supplierCost: -(game.actors.get(o.fixerActorId)?.flags?.[MOD]?.paid?.[buyKey(id)] ?? 0) } }, 0, `Settled: ${order.line.name} ×${order.line.qty}, ${eb(o.charge)}.`);
   } catch (e) {
     if (e instanceof Interrupted) { warn(`order ${id}: ${e.message}`); if (e.died) throw e; return; }
@@ -775,6 +775,12 @@ export async function gmAsk(orderId, total, note = '') {
   const { order: o } = fresh(orderId); if (!mayI(o, 'asks')) throw new Stale('The Fixer has paid already, or the deal is off.');
   if (!Number.isSafeInteger(total) || total < 0) throw new Error('The price has to be a whole number of eb.');
   await append('asks', o.id, { total, note: String(note).trim().slice(0, 200) || null }, o.asks, `${game.user.name}: the dealer asks ${eb(total)}. ${note}`.trim());
+}
+/** GM: what the client pays for the delivery; 0 is "not for that". Their word about it is shown to the Fixer. */
+export async function gmFee(orderId, total, note = '') {
+  const { order: o } = fresh(orderId); if (!mayI(o, 'fee')) throw new Stale('The client has paid already, or the deal is off.');
+  if (!Number.isSafeInteger(total) || total < 0) throw new Error('It has to be a whole number of eb.'); if (total === o.fee.total) throw new Error('That is what they pay already.');
+  await append('fee', o.id, { total, note: String(note).trim().slice(0, 200) || null }, o.fees, `${game.user.name}: ${o.npc.name} pays ${eb(total)} for the delivery. ${note}`.trim());
 }
 /** GM: play the dealer yourself, or let it run by itself after all. */
 export async function gmDealer(orderId, on) {
