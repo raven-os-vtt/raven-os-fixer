@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { world, RIFLE } from './sim/world.mjs';
 import { STARTERS } from '../scripts/core/merchants.js';
 
-const setup = (o = {}) => world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, ...o });
+const setup = (o = {}) => world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, track: false, ...o });
 const run = async (w, c = w.gm) => { await c.executor.reconcile(); await w.settle(); };
 const hours = (w) => w.bank('IVARS') + 8 * w.daysOf('IVARS');
 const at = (w, id) => w.order(id).attempt;

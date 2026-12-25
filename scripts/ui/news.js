@@ -11,7 +11,7 @@ import { helloOf, levelLabel, TRADES } from '../core/merchants.js';
 import { newsFor } from '../core/news.js';
 
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`, esc = (t) => foundry.utils.escapeHTML(String(t ?? ''));
-const HEAD = { arrived: 'Delivered', sold: 'Handed over', lost: 'It fell through', contact: 'New contact' };
+const HEAD = { ready: "Order's ready", found: 'Found it', arrived: 'Delivered', sold: 'Handed over', lost: 'It fell through', contact: 'New contact' };
 const ICON = { weapons: 'fa-gun', armor: 'fa-vest', gear: 'fa-toolbox', chrome: 'fa-microchip', net: 'fa-network-wired' };
 let session = [], mark = null, soon = null, first = true;
 const all = (since) => newsFor({ orders: visibleOrders(), contacts: contacts() }, { userId: game.user.id, actorIds: myFixers().map((f) => f.actorId), since, eb, name: (id) => game.actors.get(id)?.name ?? 'Someone',
@@ -38,11 +38,12 @@ export function watchNews(open, delay = 400) {
 }
 function fanfare(list, open, late) {
   document.getElementById('rfx-fanfare')?.remove();
-  const el = document.createElement('section'); el.id = 'rfx-fanfare'; el.className = list.some((n) => n.kind === 'contact') ? 'contact' : list.every((n) => n.kind === 'lost') ? 'lost' : ''; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'News from the Fixer');
+  const el = document.createElement('section'); el.id = 'rfx-fanfare'; el.className = list.some((n) => n.kind === 'contact') ? 'contact' : list.every((n) => n.kind === 'lost') ? 'lost' : list.some((n) => n.kind === 'found') ? 'found' : ''; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'News from the Fixer');
   const card = (n, i) => (n.kind === 'contact' ? `<article class="who"><span class="sign"><i class="fa-solid ${ICON[Object.keys(TRADES).find((k) => TRADES[k].label === n.trade)] ?? 'fa-user-secret'}" aria-hidden="true"></i></span><div><small>${HEAD.contact}${n.preview ? ' · preview' : ''}</small><h2>${esc(n.title)}</h2><p>${esc(n.trade)} · ${esc(n.who)}</p><blockquote>“${esc(n.text)}”</blockquote><button type="button" data-go="${i}">See what they have</button></div></article>`
-    : `<article class="${n.kind}"><img src="${esc(n.img)}" alt=""><div><small>${HEAD[n.kind]}${n.preview ? ' · preview' : ''}</small><h3>${esc(n.title)}</h3><p>${esc(n.text)}</p><button type="button" data-go="${i}">Show me</button></div></article>`);
+    : `<article class="${n.kind}"><img src="${esc(n.img)}" alt=""><div><small>${HEAD[n.kind]}${n.preview ? ' · preview' : ''}</small><h3>${esc(n.title)}</h3>${n.kind === 'found' ? `<blockquote>${esc(n.text)}</blockquote><p>${esc(n.extra)}</p>` : `<p>${esc(n.text)}</p>`}<button type="button" class="${n.go ? 'main' : ''}" data-go="${i}">${esc(n.go ?? 'Show me')}</button></div></article>`);
   el.innerHTML = `<header><b>${late ? 'While you were out' : 'Just in'}</b><button type="button" data-shut aria-label="Close">×</button></header>${list.map(card).join('')}`;
   for (const img of el.querySelectorAll('img')) img.addEventListener('error', () => img.remove());
   el.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; el.remove(); if (b.dataset.go) { const n = list[Number(b.dataset.go)]; open({ tab: n.tab, ...(n.orderId ? { orderId: n.orderId } : {}) }); } });
   document.body.append(el);
+  try { if (CONFIG.sounds?.notification) foundry.audio.AudioHelper.play({ src: CONFIG.sounds.notification, volume: 0.4, autoplay: true, loop: false }, false); } catch { /* a card without a sound is still a card */ }
 }

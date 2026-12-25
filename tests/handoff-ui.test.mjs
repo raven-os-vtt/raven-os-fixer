@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { world, RIFLE, KEVLAR } from './sim/world.mjs';
 import { snapshot, pingFor, waitingFor } from '../scripts/core/pings.js';
 
-const setup = (o = {}) => world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, ...o });
+const setup = (o = {}) => world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, track: false, ...o });
 const run = async (w) => { await w.gm.executor.reconcile(); await w.settle(); };
 const open = async (c, tab) => { const app = c.ui.openFixer({ tab }), ctx = await app._prepareContext(); return { app, ctx, act: async (name, dataset, ev = null) => { await app.constructor.DEFAULT_OPTIONS.actions[name].call(app, ev, { dataset: { action: name, ...dataset } }); return app.status; } }; };
 const hours = (w) => w.bank('IVARS') + 8 * w.daysOf('IVARS');

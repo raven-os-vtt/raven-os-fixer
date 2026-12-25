@@ -11,7 +11,7 @@ const see = (w) => { const f = (c, userId, isGM = false) => tasksFor(c.store.vis
 const short = (l) => l.map((t) => `${t.state}: ${t.title} | ${t.detail} | ${t.action}`);
 
 test('a whole deal: each side sees its own next step, whoever goes first, and nothing once it is done', async () => {
-  const w = await world({ buyer: 5000, fixer: 5000, days: 5, handOff: true });
+  const w = await world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, track: false });
   assert.deepEqual(see(w), { buyer: [], fixer: [], gm: [] });
   await w.request('o1'); await w.settle(); let s = see(w);
   assert.deepEqual(short(s.fixer), ['needs: Ronin wants Assault Rifle | Up to 500eb. | Source it']);
@@ -31,7 +31,7 @@ test('a whole deal: each side sees its own next step, whoever goes first, and no
   await w.gm.executor.gmKeep('o1', false); await w.settle(); await run(w); assert.equal(w.order('o1').state, 'delivered'); assert.deepEqual(see(w), { buyer: [], fixer: [], gm: [] }); w.close();
 });
 test('the buyer never learns the Fixer\'s terms, and the lines agree with what the login message counts', async () => {
-  const w = await world({ buyer: 5000, fixer: 5000, days: 5, handOff: true });
+  const w = await world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, track: false });
   await w.request('o1'); await w.request('o2'); await w.steven.store.append('fulfil', 'o1', { total: 500, rev: 0, hours: 5 }); await w.settle(); await run(w);
   const s = see(w); assert.ok(!/hour|supplier|haggle|margin/i.test(JSON.stringify(s.buyer)));
   for (const [c, id, list] of [[w.peon, 'peon', s.buyer], [w.steven, 'steven', s.fixer]]) {

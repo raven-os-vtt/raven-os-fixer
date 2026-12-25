@@ -10,6 +10,7 @@ import { fixerSourcingHours, retailHours, spendHours } from './hours.js';
 import { identityWait } from './identity.js';
 import { handoffsOf, npcTotal, bonusFor } from './orders.js';
 import { buyAfter, dealOf, dealHolds } from './haggle.js';
+import { hasDealer } from './deal.js';
 import { sourceProblem } from './merchants.js';
 
 /**
@@ -18,6 +19,7 @@ import { sourceProblem } from './merchants.js';
  * time: { kind: 'ok', days (available, reserved ones already taken off), reserved, bank } | { kind: 'off' } (GM switched the downtime requirement off)
  *     | { kind: 'no-crewtools' } | { kind: 'no-account' }
  * handOff: false when the world delivers crew orders directly (0.7.0's way). Otherwise the plan names who has to accept first.
+ * track: true when a live deal through a Fixer runs on the deal track (core/deal.js). Then only his hours have to be there: he pays the dealer later, the buyer last.
  * market: { merchant, known, shelf, orders } for an order whose goods come from a contact (core/merchants.js), else absent.
  * A result with `giveBack` means the chosen source cannot supply it: nothing moves and the Fixer chooses again.
  * A result with `wait` means "not yet": the order stays Ready and nothing moves.
@@ -62,19 +64,20 @@ export function buildPlan(order, facts) {
   if (viaFixer) { const why = sourceProblem(order, product, facts.market); if (why) return giveBack(why); }
   // Money that is not there yet is a wait, not a failure: the order is kept and settles when the funds are.
   // The shortfall is for the affected player only (`private`); everyone else just sees the kind of wait.
-  const short = fundsShort(order, { customer: customer.wealth, fixer: fixer?.wealth }, { charge: finalCharge, supplierCost });
+  const track = viaFixer && !!facts.track && !!facts.live && order.customerActorId !== order.fixerActorId;
+  const short = track ? null : fundsShort(order, { customer: customer.wealth, fixer: fixer?.wealth }, { charge: finalCharge, supplierCost });
   if (short) return short;
 
   // Personal inventory is the only destination so far: never deliver into a fight. The whole settlement waits.
   // With a Hand Off the goods only change hands later, and the fight is looked at then.
-  const handoff = viaFixer && (facts.handOff !== false || order.kept) && order.customerActorId !== order.fixerActorId ? ['fixer', 'customer'] : null; // nobody hands something to himself
+  const handoff = viaFixer && (track || facts.handOff !== false || order.kept) && order.customerActorId !== order.fixerActorId ? ['fixer', 'customer'] : null; // nobody hands something to himself
   if (customer.inCombat && !handoff) return fighting('The buyer');
   const more = extraUnit(order, product, unit);
   if (more.extra && fixer.inCombat && !handoff) return fighting('The Fixer');
 
   const category = categoryOf(product.price, facts.tiers);
   // One transaction, one charge of time: the Fixer's sourcing, or the buyer's own retail order (not per item).
-  const hours = viaFixer ? fixerSourcingHours(category, { qty: order.line.qty, source: order.source?.kind }, facts.activities) : retailHours('onlineRetail', facts.activities);
+  const hours = viaFixer ? fixerSourcingHours(category, { qty: order.line.qty, source: order.source?.kind, delivery: !track }, facts.activities) : retailHours('onlineRetail', facts.activities);
   const t = timeFor(viaFixer ? order.fixerActorId : order.customerActorId, viaFixer ? 'fixer' : 'buyer', viaFixer ? fixer : customer, hours, facts.live);
   if (!t.time) return t;
   const time = t.time;
@@ -85,7 +88,7 @@ export function buildPlan(order, facts) {
     charge: finalCharge, supplierCost, category, unit,
     wallets: [{ actorId: order.customerActorId, delta: -finalCharge, lines: [[-finalCharge, `Fixer order ${order.id}: ${order.line.name} ×${order.line.qty}`]] }],
     deliver: { uuid: product.uuid, name: product.name, amount, qty: order.line.qty, unitSize: unit.size, to: order.customerActorId, mode: 'inventory' }, ...more,
-    time, ...(handoff ? { handoff } : {}),
+    time, ...(handoff ? { handoff } : {}), ...(track ? { track: true, dealer: hasDealer(product.price), list: listTotal } : {}),
   };
   if (viaFixer) plan.wallets.push({ actorId: order.fixerActorId, delta: finalCharge - supplierCost, private: true,
     lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [finalCharge, `Customer payment, order ${order.id}`]] });
@@ -117,10 +120,11 @@ function npcPlan(order, facts) {
   if (!Number.isSafeInteger(charge) || order.charge !== charge) return no('The payment is not what the offer says.');
   const why = sourceProblem(order, quoted, facts.market); if (why) return giveBack(why);
   const unit = purchaseUnit(product), supplierCost = supplierPays(order, quoted.price);
-  const short = fundsShort({ fixerActorId: order.fixerActorId, customerActorId: null }, { customer: Infinity, fixer: fixer.wealth }, { charge, supplierCost });
+  const track = !!facts.track && !!facts.live;
+  const short = track ? null : fundsShort({ fixerActorId: order.fixerActorId, customerActorId: null }, { customer: Infinity, fixer: fixer.wealth }, { charge, supplierCost });
   if (short) return short;
   const more = extraUnit(order, product, unit);
-  if (more.extra && fixer.inCombat) return fighting('The Fixer');
+  if (more.extra && fixer.inCombat && !track) return fighting('The Fixer');
   const category = categoryOf(quoted.price, facts.tiers);
   const t = timeFor(order.fixerActorId, 'fixer', fixer, fixerSourcingHours(category, { delivery: delivered, qty: order.line.qty, source: order.source?.kind }, facts.activities), facts.live);
   if (!t.time) return t;
@@ -129,7 +133,7 @@ function npcPlan(order, facts) {
     wallets: [{ actorId: order.fixerActorId, delta: charge - supplierCost, private: true,
       lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [charge - bonus, `Payment from ${npc.name}, order ${order.id}`], ...(bonus ? [[bonus, `${npc.condition ? 'Bonus' : 'Delivery bonus'} from ${npc.name}, order ${order.id}`]] : [])] }],
     deliver: { uuid: product.uuid, name: product.name, amount: order.line.qty * unit.size, qty: order.line.qty, unitSize: unit.size, to: null, mode: 'npc' }, ...more,
-    time: t.time, ...(npc.play || order.kept ? { handoff: ['npc'] } : {}), // his own click was the Fixer's side
+    time: t.time, ...(track ? { track: true, dealer: hasDealer(quoted.price), list: lineTotal(quoted.price, order.line.qty), handoff: ['fixer', ...(npc.play || order.kept ? ['npc'] : [])] } : npc.play || order.kept ? { handoff: ['npc'] } : {}), // before the track his own click was the Fixer's side
   };
 }
 /** Why this Fixer cannot source this item for an NPC. Asked when the GM writes the offer and again when it settles. */

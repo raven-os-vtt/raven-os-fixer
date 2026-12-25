@@ -1,0 +1,66 @@
+/**
+ * core/deal.js (pure). The deal track (0.13.0): what a live deal through a Fixer goes through once he has taken it.
+ *
+ *   Ordered -> Sourcing (hours spent, the bar runs) -> The dealer -> Order's ready -> Paid
+ *
+ * The Fixer pays the dealer with his own money and then really has the goods, marked with who they are for. The buyer pays with
+ * a click of their own once he says the order is ready; nobody can take their money. What has been sourced has happened: hours
+ * are never given back and goods never return, except when a GM resets the whole deal (`undo`).
+ * Up to SMALL eurobucks an item there is no dealer to meet: the goods are bought as soon as they are sourced (Kieran, 2026-12-25).
+ * An NPC's order ends with meeting the client instead of a payment by click; a GM can play that client, and the dealer.
+ *
+ * Records (core/orders.js replays them):
+ *   Fixer:  buy (pays the dealer) · walk (leaves without the goods, or keeps an NPC's) · give (the order is ready) · revise (asks the buyer for more)
+ *   buyer:  receive (pays) · accept / decline (a new price)
+ *   both:   out (wants to end the deal; it ends when the other one agrees)
+ *   GM:     asks (the dealer's price) · dealer (plays them, or not) · meet (what the dealer or client he plays does) · undo
+ *   executor: gate (from here on nobody can walk away: money is about to move) · ended
+ * An order carries `track: { dealer, list }` from its claim on. Orders claimed before 0.13.0 have none and finish the old way.
+ */
+import { buyAfter, dealHolds } from './haggle.js';
+import { pick01 } from './ids.js';
+
+export const SMALL = 100;
+/** Does buying this mean meeting a dealer? Judged by the price of one, like how long it takes to arrive. */
+export const hasDealer = (unitPrice) => unitPrice > SMALL;
+/** What the dealer asks for all of it: the market price, or what a GM made of it. */
+export const asking = (o) => o.ask?.total ?? o.track?.list ?? o.line.unitPrice * o.line.qty;
+/** What the Fixer pays him: with a won Haggle less, unless he takes one extra unit instead. */
+export const dealerPrice = (o, deal = o.buy?.deal ?? o.deal) => (dealHolds(o) && deal !== 'extra' ? buyAfter(asking(o), 1, o.haggle.buy.rank) : asking(o));
+
+/** The goods are here and the dealer waits for the Fixer. */
+export const atDealer = (o) => !!o.track?.dealer && o.state === 'settling' && !!o.steps.time && !o.steps.buy && !!o.paused && o.paused.kind !== 'transit';
+/** The Fixer has the goods and nobody has paid him yet. */
+export const onHim = (o) => !!o.track && o.state === 'settling' && !!o.steps.stock && !o.steps.wallet;
+/** May this deal still be ended by the people in it? Not once money is about to move for good. */
+export const canEnd = (o) => !!o.track && o.state === 'settling' && !o.steps.wallet && !o.gates.wallet && !(o.gates.buy && !o.steps.buy);
+/** Has the dealer or client a GM plays made up his mind? 'hand', 'rob', 'off', or null. */
+export const verdict = (o) => (o.meet && o.meet.go !== 'say' ? o.meet.go : null);
+/** What a GM may do as the dealer or the client, right now: which of the two he is, or null. */
+export const playing = (o) => (o.track && o.state === 'settling' && o.paused?.kind === 'dealer' ? 'dealer' : onHim(o) && o.npc && o.sides.includes('npc') && o.hands.fixer && !o.hands.npc ? 'client' : null); // holding an NPC's deal is playing him
+
+const LINES = Object.freeze({
+  list: ["Got what you're after. Cash, and we never met.", "It's in the trunk. You buying or window shopping?", 'Clean serials, more or less. You want it or not?', 'Took some digging. Same price we said.', "Right here, still in the wrap. Don't ask whose."],
+  up: ['Price went up. Blame the port.', 'Somebody else wants it too. So it costs more now.', "It was harder to get than I said. You're paying for that.", 'New price. The old one was before the shooting.'],
+  down: ["Need it gone tonight. You're in luck.", 'Took a scratch on the way. I knocked some off.', 'I owe you one. Call it even after this.'],
+});
+/** What the dealer says when the goods are there. The same for everyone who looks, today and tomorrow. */
+export function dealerLine(o) { if (o.ask?.note) return o.ask.note; const list = o.track?.list ?? 0, l = LINES[asking(o) > list ? 'up' : asking(o) < list ? 'down' : 'list']; return l[Math.floor(pick01('dealer', o.id) * l.length)]; }
+
+/** Where a deal on the track is, in one word. For messages and lists: 'way', 'found', 'dealer', 'has', 'ready', 'paid', 'held'; null: not on the track, or over. */
+export function stage(o) {
+  if (!o.track || o.state !== 'settling') return null;
+  if (o.paused?.kind === 'transit') return 'way';
+  if (o.paused?.kind === 'dealer') return 'dealer';
+  if (atDealer(o)) return o.buy ? 'held' : 'found';
+  if (!onHim(o)) return 'held';
+  return !o.hands.fixer ? 'has' : o.hands.customer || o.hands.npc ? 'paid' : 'ready';
+}
+/** The track as steps to draw: [{ id, label, at: 'done' | 'now' | '' }]. null for orders that have none. */
+export function trackOf(o, { live = o.live } = {}) {
+  if (!live || !o.fixerActorId || o.fixerActorId === o.customerActorId || (o.claim?.live && !o.track)) return null;
+  const s = o.steps ?? {}, over = o.state === 'delivered', dealer = o.track ? o.track.dealer : hasDealer(o.line.unitPrice);
+  const list = [['ordered', 'Ordered', !!o.claim], ['sourcing', 'Sourcing', !!s.buy || (dealer && atDealer(o))], ...(dealer ? [['dealer', 'The dealer', !!s.stock]] : []), ['ready', o.npc ? 'The client' : "Order's ready", o.npc ? !!s.wallet || over : !!o.hands.fixer], ...(o.npc ? [] : [['paid', 'Paid', over]])];
+  let now = !['cancelled', 'declined', 'refunded', 'resolved', 'ended', 'refunding'].includes(o.state);
+  return list.map(([id, label, done]) => { const at = done ? 'done' : now ? 'now' : ''; if (!done) now = false; return { id, label, at }; });
+}

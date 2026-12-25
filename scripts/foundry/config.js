@@ -17,7 +17,7 @@ export function registerSettings(onChange) {
   hidden('groups', []);       // [{ id, name, userIds, actorIds?, fixerActorIds? }] — only used when set; else shared/HQ crews
   hidden('overrides', []);    // [{ scope, key, status, routes? }]
   hidden('catalogPacks', {});
-  game.settings.register(MOD, 'handOff', { name: 'Crew orders end with a Hand Off', hint: 'The Fixer sources the goods first. Money and goods change hands once both players accept, or a GM accepts for them. Off: goods and money move as soon as the Fixer has sourced them.', scope: 'world', config: true, type: Boolean, default: true, onChange });
+  game.settings.register(MOD, 'handOff', { name: 'Deals are played out', hint: 'The Fixer sources the goods, pays the dealer himself and says when the order is ready; the buyer pays last. A GM can play the dealer or an NPC client. Off: goods and money move by themselves as soon as the Fixer has sourced them.', scope: 'world', config: true, type: Boolean, default: true, onChange });
   hidden('lead', {});         // hours until goods arrive, by price category, and until a contact is found; empty: core/transit.js
   game.settings.register(MOD, 'askGM', { name: 'Ask the GM about player orders', hint: 'Orders above this amount wait for a GM to approve them before anything happens. Off: they go ahead by themselves, and a GM can still step in while the goods are on their way.', scope: 'world', config: true, type: String, choices: { off: 'Off', 0: 'Every order', 100: 'Above 100eb', 500: 'Above 500eb', 1000: 'Above 1,000eb' }, default: 'off', onChange });
   hidden('merchants', {});    // { v, list } once a GM changed something; empty: the ten merchants the module comes with (core/merchants.js)
@@ -30,6 +30,10 @@ export function registerSettings(onChange) {
   game.settings.register(MOD, 'pings', { name: 'Fixer messages on my screen', hint: 'A small private note when an order needs you or is done. Click it to open that order.', scope: 'client', config: true, type: Boolean, default: true });
   game.settings.register(MOD, 'showSheetButton', { name: 'Show "Fixer" in the character sheet menu', scope: 'world', config: true, type: Boolean, default: true });
 }
+/** Test hook: settle live deals the way 0.8 to 0.12 did (Hand Off only). Orders claimed then still finish that way. */
+export const oldWay = { on: false };
+/** Do live deals through a Fixer run on the deal track (core/deal.js)? */
+export const dealTrack = () => setting('handOff') !== false && !oldWay.on;
 export const setting = (key) => game.settings.get(MOD, key);
 export const leadTable = () => readLead(setting('lead'));
 /** Who a Fixer haggles with when he buys: the merchant he buys from, or for an ordinary search a supplier nobody knows by name. */

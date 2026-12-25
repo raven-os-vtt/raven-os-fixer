@@ -1,5 +1,5 @@
 /**
- * RAVEN//OS — Fixer 0.12.1 — entry point.
+ * RAVEN//OS — Fixer 0.13.0 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
@@ -22,7 +22,7 @@ import { gigForm } from './ui/gig-form.js';
 import { visibleGigs, postGig, payoutApplied } from './foundry/gigs.js';
 
 Hooks.once('init', () => {
-  foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs`, rfxShelf: `modules/${MOD}/templates/shelf.hbs`, rfxGig: `modules/${MOD}/templates/gig.hbs` });
+  foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs`, rfxShelf: `modules/${MOD}/templates/shelf.hbs`, rfxGig: `modules/${MOD}/templates/gig.hbs`, rfxDealBtn: `modules/${MOD}/templates/deal-btn.hbs` });
   registerSettings(() => { clearCatalogue(); refreshFixer(); scheduleReconcile('settings'); });
 });
 

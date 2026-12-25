@@ -124,8 +124,8 @@
     {{#if searches.length}}<h3 class="ros-hd cyan">Looking for a contact · {{searches.length}}</h3>
     {{#each searches}}<div class="ros-row rfx-order"><div class="top"><span class="nm">{{fixer}} is about to find {{name}}</span>{{#unless live}}<span class="rfx-chip">Preview</span>{{/unless}}<span class="rfx-chip transit">{{trade}}</span></div><small>{{who}} · only you see the name yet</small><div class="over note">{{when}}.{{#if word}} “{{word}}”{{/if}}</div>{{#if ready}}<div class="rfx-bar"><i style="width:{{pct}}%"></i></div>
       <div class="rfx-acts"><button type="button" class="ros-btn small set" data-action="meet" data-how="now" data-id="{{id}}" data-live="{{live}}">They meet now</button><button type="button" class="ros-mini cyan" data-action="meet" data-how="later" data-id="{{id}}" data-live="{{live}}">Delay…</button>{{#if others.length}}<button type="button" class="ros-mini cyan" data-action="meet" data-how="other" data-id="{{id}}" data-live="{{live}}">Someone else…</button>{{/if}}<button type="button" class="ros-mini bad" data-action="meet" data-how="none" data-id="{{id}}" data-live="{{live}}">Nobody bites</button></div>{{/if}}</div>{{/each}}{{/if}}
-    {{#if hands.length}}<h3 class="ros-hd cyan">Hand Offs · {{hands.length}}</h3>
-    <p class="ros-note">These go through by themselves once both players accept. Step in only if you want to.</p>
+    {{#if hands.length}}<h3 class="ros-hd cyan">Deals going on · {{hands.length}}</h3>
+    <p class="ros-note">These run by themselves. Step in only if you want to.</p>
     {{#each hands}}{{> rfxOrder this side="gm"}}{{/each}}{{/if}}
     {{#if offers.length}}<h3 class="ros-hd cyan">NPC requisitions out · {{offers.length}}</h3>
     {{#each offers}}{{> rfxOrder this side="gm"}}{{/each}}{{/if}}

@@ -90,6 +90,8 @@ export class Server {
         const made = op.items.map((i) => ({ ...clone(i), _id: newId() })); a.items.push(...clone(made));
         return [{ e: 'items', id: op.actor, items: made }];
       }
+      case 'updateItems': { const a = w.actors[op.actor]; for (const up of op.updates) { const i = a.items.find((x) => x._id === up._id); if (!i) throw new Error('Item does not exist'); applyChanges(i, up); } return [{ e: 'itemsUpdate', actor: op.actor, updates: clone(op.updates) }]; }
+      case 'deleteItems': { const a = w.actors[op.actor]; for (const id of op.ids) if (!a.items.some((x) => x._id === id)) throw new Error('Item does not exist'); a.items = a.items.filter((i) => !op.ids.includes(i._id)); return op.ids.map((id) => ({ e: 'itemDelete', actor: op.actor, id })); }
       case 'deleteItem': { const a = w.actors[op.actor]; a.items = a.items.filter((i) => i._id !== op.id); return [{ e: 'itemDelete', actor: op.actor, id: op.id }]; }
       case 'deleteActor': delete w.actors[op.id]; return [{ e: 'actorDelete', id: op.id }];
       case 'crewUse': { // Pneuma Crew Tools 2.0.7 `downtime.use`: whole days; refuses a short balance and a reserved Medtech day
@@ -140,6 +142,7 @@ export class Client {
     else if (ev.e === 'journalUpdate') applyChanges(w.journals[ev.id], ev.changes);
     else if (ev.e === 'actor') { if (w.actors[ev.id]) applyChanges(w.actors[ev.id], ev.changes); }
     else if (ev.e === 'items') w.actors[ev.id].items.push(...ev.items);
+    else if (ev.e === 'itemsUpdate') { for (const up of ev.updates) { const i = w.actors[ev.actor].items.find((x) => x._id === up._id); if (i) applyChanges(i, up); } }
     else if (ev.e === 'itemDelete') w.actors[ev.actor].items = w.actors[ev.actor].items.filter((i) => i._id !== ev.id);
     else if (ev.e === 'actorDelete') delete w.actors[ev.id];
     else if (ev.e === 'crew') w.crew[ev.id] = ev.d; else if (ev.e === 'setting') w.settings[ev.key] = ev.value; else if (ev.e === 'combats') w.combats = ev.value;
@@ -174,7 +177,8 @@ export class Client {
       get items() { return (w().actors[id]?.items ?? []).map((i) => ({ ...i, id: i._id })); }, get itemTypes() { return { role: (w().actors[id]?.items ?? []).filter((i) => i.type === 'role') }; },
       get isOwner() { return !!w().users[self.userId].isGM || w().actors[id]?.ownership?.[self.userId] === 3; }, testUserPermission: (u) => u.isGM || w().actors[id]?.ownership?.[u.id] === 3,
       update: (changes) => self.send({ op: 'updateActors', updates: [{ _id: id, ...changes }] }),
-      createEmbeddedDocuments: (_t, items) => self.send({ op: 'createItems', actor: id, items }) });
+      createEmbeddedDocuments: (_t, items) => self.send({ op: 'createItems', actor: id, items }),
+      updateEmbeddedDocuments: (_t, updates) => self.send({ op: 'updateItems', actor: id, updates }), deleteEmbeddedDocuments: (_t, ids) => self.send({ op: 'deleteItems', actor: id, ids }) });
     const page = (jid, d) => ({ id: d._id, name: d.name, get flags() { return w().journals[jid]?.pages[d._id]?.flags ?? d.flags; }, get _stats() { return w().journals[jid]?.pages[d._id]?._stats ?? d._stats; }, text: d.text, parent: { id: jid },
       update: (changes) => self.send({ op: 'updatePage', parent: jid, id: d._id, changes }), delete: () => self.send({ op: 'deletePage', parent: jid, id: d._id }) });
     const journal = (id) => { const j = w().journals[id]; if (!j) return undefined; const pages = new DocMap(Object.values(j.pages).map((d) => [d._id, page(id, d)])); return { id, name: j.name, get flags() { return w().journals[id].flags; }, get _stats() { return w().journals[id]._stats; }, ownership: j.ownership, pages, update: (changes) => self.send({ op: 'updateJournal', id, changes }) }; };
@@ -207,7 +211,7 @@ export class Client {
     writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
     for (const sub of ['core', 'foundry', 'ui']) { mkdirSync(join(dir, sub)); for (const f of readdirSync(join(ROOT, 'scripts', sub))) writeFileSync(join(dir, sub, f), `const { ${GLOBALS.join(', ')} } = globalThis['${key}'];\n${readFileSync(join(ROOT, 'scripts', sub, f), 'utf8')}`); }
     const imp = (f) => import(pathToFileURL(join(dir, f)).href);
-    this.game = game; this.executor = await imp('foundry/executor.js'); this.store = await imp('foundry/store.js'); this.downtime = await imp('foundry/downtime.js'); this.merchants = await imp('foundry/merchants.js'); this.orders = await imp('core/orders.js'); this.gigs = await imp('foundry/gigs.js'); this.ui = await imp('ui/app.js');
+    this.game = game; this.executor = await imp('foundry/executor.js'); this.store = await imp('foundry/store.js'); this.downtime = await imp('foundry/downtime.js'); this.merchants = await imp('foundry/merchants.js'); this.orders = await imp('core/orders.js'); this.gigs = await imp('foundry/gigs.js'); this.goods = await imp('foundry/goods.js'); this.config = await imp('foundry/config.js'); this.ui = await imp('ui/app.js');
     rmSync(dir, { recursive: true, force: true });
     return this;
   }

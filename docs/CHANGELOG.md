@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.0 (2026-12-25)
+**A deal is played out, step by step.** Every live order through a Fixer shows a track: Ordered, Sourcing, The dealer, Order's ready, Paid.
+- **The dealer.** Once the goods are found (above 100eb), the Fixer hears what the dealer wants and pays it from their own pocket, haggles, or walks away. Asking the buyer for more is optional. Up to 100eb the goods are bought without a meeting.
+- **The goods are real.** They sit on the Fixer's sheet as "(for Sess)", and can be dropped in a stash or a car.
+- **Order's ready, then Pay.** Only the buyer's own click pays. Goods on the Fixer go to the buyer; goods in a stash stay there.
+- **NPC clients:** the last step is meeting them. The GM can play them: pay, grab it and run, walk away, or say something.
+- **For the GM:** set the dealer's price, play the dealer, and one button that undoes the whole deal, whenever it happened.
+- **No way back otherwise:** hours stay spent and goods don't return. Buyer and Fixer can end a deal together; the Fixer keeps what was bought.
+- Handing something to your own crew no longer costs half an hour.
+- Cards for "Found it" and "Order's ready". Orders already under way finish the old way.
+
 ## 0.12.1 (2026-12-25)
 - No message to the GM about people the GM added to a gig. "Nothing left" instead of "0 downtime days left". A shorter button beside the payment.
 

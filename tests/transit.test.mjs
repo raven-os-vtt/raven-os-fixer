@@ -20,7 +20,7 @@ test('lead times: by category, halved by a favour, none from a shelf; a bad tabl
   assert.deepEqual([24, 48, 12, 36, 1].map(spanText), ['a day', '2 days', 'half a day', '1.5 days', '1 hour']); assert.deepEqual([24, 12, 6].map(toDays), [1, .5, .25]); assert.deepEqual([1, .5, 1.5].map(fromDays), [24, 12, 36]); assert.equal(progress({ from: 0, at: 100 }, 25), 25);
 });
 test('live: the hours go at once, the goods a day later, then the Hand Off; nobody can accept before', async () => {
-  const w = await world({ ...RICH, handOff: true }); await w.place('o1'); await run(w);
+  const w = await world({ ...RICH, handOff: true, track: false }); await w.place('o1'); await run(w);
   let o = w.order('o1'); assert.equal(o.state, 'settling'); assert.equal(o.paused.kind, 'transit'); assert.ok(o.steps.time); assert.equal(w.eb('RONIN'), 5000); assert.equal(o.eta.at - o.eta.from, 86400);
   assert.ok(!w.peon.orders.actionsFor(w.order('o1', w.peon), { userId: 'peon' }).includes('receive'));
   await w.peon.store.append('receive', 'o1', { attempt: o.attempt }, o.attempt); await w.settle(); assert.deepEqual(w.order('o1').hands, {});
@@ -40,7 +40,7 @@ test('up to 100eb is there at once; a preview waits as well and can still be can
   await w.peon.store.append('cancel', 'p2'); await w.pass(24); assert.equal(w.order('p1').state, 'delivered'); assert.ok(w.order('p1').result.simulated); assert.equal(w.order('p2').state, 'cancelled'); assert.equal(w.eb('RONIN'), 4950); w.close();
 });
 test('GM: sees everything on its way, brings it in, delays it with a word, stops it; a player cannot', async () => {
-  const w = await world({ ...RICH, handOff: true }); await w.place('o1'); await run(w); let v = await view(w.gm, 'gm');
+  const w = await world({ ...RICH, handOff: true, track: false }); await w.place('o1'); await run(w); let v = await view(w.gm, 'gm');
   assert.equal(v.way.length, 1); assert.match(v.way[0].way.text, /^Arrives 9 Aug, 19:31 \(in 1 day\)$/); assert.ok(v.way[0].can.arrive && v.way[0].can.delay && v.way[0].can.calloff && !v.way[0].can.review); assert.equal(v.allView.open.length, 0);
   assert.deepEqual([v.way[0].label, v.way[0].hand], ['On its way', null]); { const m = (await view(w.peon, 'orders')).mine[0], f = (await view(w.steven, 'desk')).desk; assert.equal(m.label, 'On its way'); assert.match(m.note, /both accept the Hand Off and you pay 500eb/); assert.equal(f.holding.length, 0); assert.match(f.view.open[0].note, /500eb and the goods change hands/); }
   await w.gm.executor.gmArrive('o1', w.s.world.time + 3 * 86400, 'Held at the port.'); await w.settle(); await w.pass(24); assert.equal(w.order('o1').paused.kind, 'transit');

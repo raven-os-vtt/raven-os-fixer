@@ -33,7 +33,7 @@ function announce(p, open) {
   const go = () => open({ tab: p.tab, orderId: p.orderId });
   Hooks.callAll(`${MOD}.ping`, { ...p, open: go });
   // Goods for you come with a card of their own (ui/news.js).
-  if (setting('pings') !== false && !(p.kind === 'delivered' && p.tab === 'orders')) toast(p, go);
+  if (setting('pings') !== false && !(p.kind === 'delivered' && p.tab === 'orders') && !['ready', 'found'].includes(p.kind)) toast(p, go);
 }
 /** An order moved on: what was said about it before is no longer true ("Waiting for you"). */
 function drop(id) { for (const old of [...(document.getElementById('rfx-pings')?.children ?? [])]) if (old.dataset.order === id) old.remove(); }

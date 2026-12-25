@@ -2,11 +2,11 @@
  * ui/app.js — the Fixer window (ApplicationV2 on the RAVEN//OS kit). It shows the real state from the
  * records and re-renders in place. One primary action per view: Buy/Ask for a customer, Fulfil for a Fixer, Hand Off for both.
  */
-import { MOD, setting, liveAllowed, supplier, leadTable } from '../foundry/config.js';
+import { MOD, setting, liveAllowed, supplier, leadTable, dealTrack } from '../foundry/config.js';
 import { products, cached, TYPE_LABEL, SELLABLE, priceTiers } from '../foundry/catalogue.js';
 import { fixersFor, fixerCandidates, charactersOf, myFixers, operatorRank, groups, needsPairing, identity } from '../foundry/crew.js';
-import { append, allOrders, visibleOrders, hasRecord, serverNow, gmNotes, clearedIds, clearOrders, showCleared } from '../foundry/store.js';
-import { executorOnline, gmDecide, scheduleReconcile, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, gmStand, gmKeep, gmCallOff, gmArrive, gmStop, gmMeet, gmMeetOther, gmNoMeet, Stale } from '../foundry/executor.js';
+import { append, appendNext, allOrders, visibleOrders, hasRecord, serverNow, gmNotes, clearedIds, clearOrders, showCleared } from '../foundry/store.js';
+import { executorOnline, gmDecide, scheduleReconcile, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, gmStand, gmKeep, gmCallOff, gmArrive, gmStop, gmMeet, gmMeetOther, gmNoMeet, gmAsk, gmDealer, gmMove, gmUndo, Stale } from '../foundry/executor.js';
 import { STEP_NAME } from '../core/recovery.js';
 import { availability } from '../core/routes.js';
 import { categoryOf, purchaseUnit, lineTotal, TIER_LABELS } from '../core/prices.js';
@@ -28,6 +28,9 @@ import { rollHaggle } from '../foundry/haggle.js';
 import { saleAfter, buyAfter, buyDeal, extraAllowed, dealOf, dealHolds } from '../core/haggle.js';
 import { supplierPays } from '../core/settlement.js';
 import { npcOfferForm } from './offer-form.js';
+import { dealView, endedText } from './deal-view.js';
+import { hasDealer, dealerPrice, asking, trackOf, dealerLine } from '../core/deal.js';
+import { whereIs } from '../foundry/goods.js';
 import { registry } from '../foundry/registry.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
@@ -38,10 +41,14 @@ const world = () => Number(game.time?.worldTime) || 0;
 /** Until the Fixer sends the job, the deal shown is the one picked on screen. */
 const OPEN_FOR_DEAL = new Set([STATE.REQUESTED, STATE.ACCEPTED, STATE.REVISED, STATE.APPROVAL]);
 /** In a list: what this person can do something about, then what is still going on, then what is done. Newest first within each. */
-const DONE = new Set([STATE.DELIVERED, STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED]);
-const openFirst = (list) => { const rank = (v) => (v.can.accept || v.can.receive || v.can.give ? 0 : v.done ? 2 : 1); return list.map((v, i) => [v, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([v]) => v); };
+const DONE = new Set([STATE.DELIVERED, STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED, STATE.ENDED]);
+const openFirst = (list) => { const rank = (v) => (v.can.accept || v.can.receive || v.can.give || v.can.buy || v.can['out-yes'] ? 0 : v.done ? 2 : 1); return list.map((v, i) => [v, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([v]) => v); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const spanless = (h) => (h ? `here in ${spanText(h)}` : 'here at once');
+/** What a reset gave back, for whoever it concerns. */
+const lines0 = (o, isGM, who, mine) => (o.refund?.adjust ?? []).filter((x) => isGM || mine(x.actorId)).map((x) => `${isGM ? `${who(x.actorId)} ` : ''}${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.kind === 'goods' ? `−${x.amount} × ${x.name}` : `+${x.amount}h`}`).join('; ').replace(/$/, (o.refund?.adjust ?? []).length ? '.' : '');
+/** Will this order run on the deal track, or does it already? */
+const onTrack = (o) => !!o.track || (o.live && !o.claim && !!o.fixerActorId && o.fixerActorId !== o.customerActorId && dealTrack());
 const over0 = (o) => o.state === STATE.DELIVERED && !o.result?.simulated;
 
 export function openFixer(opts = {}) {
@@ -83,7 +90,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       haggle: FixerApp.#haggle, look: FixerApp.#look, callOff: FixerApp.#callOff, merchantEdit: FixerApp.#merchantEdit, merchantRetire: FixerApp.#merchantRetire, grant: FixerApp.#grant, take: FixerApp.#take, handover: FixerApp.#handover, npcOffer: FixerApp.#npcOffer,
       fulfil: FixerApp.#fulfil, reprice: FixerApp.#reprice, refuse: FixerApp.#refuse,
       approve: FixerApp.#gm, reject: FixerApp.#gm, closeOrder: FixerApp.#gm, openItem: FixerApp.#openItem,
-      receive: FixerApp.#hand, give: FixerApp.#hand, stand: FixerApp.#stand, keep: FixerApp.#keep, letgo: FixerApp.#keep, calloff: FixerApp.#panelOpen, callOffGo: FixerApp.#callOffGo,
+      receive: FixerApp.#hand, give: FixerApp.#hand, buy: FixerApp.#buy, walk: FixerApp.#walk, outAsk: FixerApp.#out, outYes: FixerApp.#out, outNo: FixerApp.#out, outBack: FixerApp.#out,
+      asks: FixerApp.#asks, dealer: FixerApp.#dealer, undealer: FixerApp.#dealer, move: FixerApp.#move, undo: FixerApp.#undo, stand: FixerApp.#stand, keep: FixerApp.#keep, letgo: FixerApp.#keep, calloff: FixerApp.#panelOpen, callOffGo: FixerApp.#callOffGo,
       clearDone: FixerApp.#clearDone, showDone: FixerApp.#showDone, newOrder: FixerApp.#newOrder, stock: FixerApp.#stock, stockAdd: FixerApp.#stockAdd, stockReset: FixerApp.#stockReset, fold: FixerApp.#foldAll,
       arrive: FixerApp.#arrive, delay: FixerApp.#delay, stop: FixerApp.#stop, meet: FixerApp.#meet, times: FixerApp.#times, goto: FixerApp.#goTo,
       gigNew: FixerApp.#gigNew, gigIn: FixerApp.#gigSay, gigOut: FixerApp.#gigSay, gigShare: FixerApp.#gigShare, gigHaggle: FixerApp.#gigHaggle, gigEdit: FixerApp.#gigEdit, gigSet: FixerApp.#gigSet, gigPay: FixerApp.#gigPay, gigAdd: FixerApp.#gigAdd,
@@ -135,13 +143,13 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const mine = openFirst(orders.filter((o) => o.customerUserId === user.id).map(view));
     const desk = openFirst(orders.filter((o) => o.fixerUserId === user.id).map(view));
     const jobs = visibleGigs(), gigViews = jobs.map((g) => this.#gigView(g, isGM));
-    const waiting = (o) => o.can.fulfil || o.can.take || o.can.handover;
+    const waiting = (o) => o.can.fulfil || o.can.take || o.can.handover || (o.deal && (o.can.buy || o.can.give || o.can['out-yes']));
     const holding = desk.filter((o) => o.hand && !waiting(o)), todo = desk.filter(waiting), queue = isGM ? gmQueue(orders, { now: serverNow() }).map(view) : [];
-    for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => o.can.accept || o.can.receive).length, desk: todo.length + holding.filter((o) => o.can.give).length, gm: queue.length, gigs: gigViews.filter((g) => g.calls).length }[t.id] || null; }
+    for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => o.can.accept || o.can.receive || o.can['out-yes']).length, desk: todo.length + holding.filter((o) => o.can.give).length, gm: queue.length, gigs: gigViews.filter((g) => g.calls).length }[t.id] || null; }
 
     // Finished orders pile up. Each user clears their own view; the records stay.
     const gone = clearedIds(), split = (l) => { const done = l.filter((v) => v.done), hid = done.filter((v) => gone.has(v.id) && v.id !== this.jumpTo); return { open: l.filter((v) => !v.done), done: this.unclear ? done : done.filter((v) => !hid.includes(v)), hidden: this.unclear ? 0 : hid.length, back: this.unclear && hid.length > 0, clear: done.some((v) => !gone.has(v.id)) }; };
-    const allViews = isGM ? orders.filter((o) => !inTransit(o) && !openOffers([o]).length && !(inHand(o) && o.paused)).map(view).map((x) => (queue.some((q) => q.id === x.id) ? { ...x, panel: null, can: { ...x.can, review: false, resolve: false } } : x)) : [];
+    const allViews = isGM ? orders.filter((o) => !inTransit(o) && !openOffers([o]).length && !(inHand(o) && o.paused) && !(o.track && o.state === STATE.SETTLING)).map(view).map((x) => (queue.some((q) => q.id === x.id) ? { ...x, panel: null, can: { ...x.can, review: false, resolve: false } } : x)) : [];
     const liveHere = isGM ? setting('liveMode') : liveAllowed([actor?.id]);
     const ctx = { tab: this.tab, tabs, isGM, simulated: !liveHere, liveNote: isGM && liveHere, status: this.status, busy: this.busy, online,
       noRecord: !isGM && !hasRecord(), noShopper: !isGM && !actor, actor: actor ? { id: actor.id, name: actor.name, wealth: eb(actor.system?.wealth?.value ?? 0) } : null,
@@ -150,7 +158,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       mine, mineView: split(mine), desk: { todo, holding, rest: desk.filter((o) => !waiting(o) && !o.hand), view: split(desk.filter((o) => !waiting(o) && !o.hand)) }, queue,
       way: isGM ? orders.filter((o) => inTransit(o) && !queue.some((q) => q.id === o.id)).map(view) : [], searches: isGM ? this.#searches() : [],
       gigs: { open: gigViews.filter((g) => !g.done), done: gigViews.filter((g) => g.done), any: gigViews.length > 0 },
-      hands: isGM ? orders.filter((o) => atHand(o) && !queue.some((q) => q.id === o.id)).map(view) : [],
+      hands: isGM ? orders.filter((o) => (atHand(o) || (!!o.track && o.state === STATE.SETTLING && !inTransit(o))) && !queue.some((q) => q.id === o.id)).map(view) : [],
       all: allViews, allView: split(allViews), offers: isGM ? openOffers(orders).map(view) : [], legacy: isGM ? legacyCommitted(orders).map(view) : [],
       groupSource: { fixer: 'this module\'s commerce groups', 'interface-core': 'the shared crew registry', hq: 'HQ Extension crews', none: 'none set' }[groups().source] };
     if (this.tab === 'desk') ctx.accounts = fixerChars.map((f) => this.#account(game.actors.get(f.actorId))).filter(Boolean);
@@ -208,7 +216,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** The choice of source on a job, for the Fixer whose job it is. null when there is only one way. */
   #sourceView(o) {
     const list = this.#sources(o), on = this.#chosen(o, list); if (list.length < 2) return null;
-    const hours = (s) => (o.npc ? handoffsOf(o.npc) : ['delivery']).map((h) => fixerSourcingHours(categoryOf(o.line.unitPrice), { delivery: h === 'delivery', qty: o.line.qty, source: s.kind }));
+    const hours = (s) => (o.npc ? handoffsOf(o.npc) : [onTrack(o) ? 'collection' : 'delivery']).map((h) => fixerSourcingHours(categoryOf(o.line.unitPrice), { delivery: h === 'delivery', qty: o.line.qty, source: s.kind }));
     return { id: o.id, options: list.map((s) => ({ key: s.key, on: s === on, hours: `${[...new Set(hours(s))].join(' or ')}h`, text: s.kind === 'open' ? 'Ordinary search' : s.kind === 'shelf' ? `${s.name} has it` : `${s.name} asks around`,
       says: s.kind === 'open' ? null : s.kind === 'shelf' ? (o.line.qty > 1 ? 'Got all of that right here.' : 'Got one right here.') : 'Nothing left here, but I can call around.',
       lead: spanless(leadHours(categoryOf(o.line.unitPrice), s.kind, leadTable())), title: s.kind === 'open' ? 'You look for it yourself, wherever it can be found.' : s.kind === 'shelf' ? 'From the shelf: nothing to search for.' : `Halves the search for up to five of them. ${s.name} does this for you once a week.` })) };
@@ -272,13 +280,13 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const total = offer ? lineTotal(offer.unitPrice, this.qty) : null;
       const cat = Number.isSafeInteger(p.price) ? categoryOf(p.price, tiers) : null;
       const fixer = offer?.fixerActorId ? fixers.find((f) => f.actorId === offer.fixerActorId) : null;
-      const hours = offer ? (fixer ? fixerSourcingHours(cat, { qty: this.qty }) : retailHours()) : null;
+      const hours = offer ? (fixer ? fixerSourcingHours(cat, { qty: this.qty, delivery: !(dealTrack() && liveAllowed([actor.id, fixer.actorId])) }) : retailHours()) : null;
       const named = (o) => fixers.find((f) => f.actorId === o.fixerActorId)?.name ?? o.label, own = retailHours(), handOff = liveAllowed([actor?.id]) && setting('handOff') !== false;
       detail = { name: p.name, price: row.price, img: p.img, uuid: p.uuid, source: p.source, pack: p.packLabel, category: cat ? TIER_LABELS[cat] : null,
         unit: unit.size > 1 ? `Sold as a ${unit.label}` : 'Sold singly', gets: this.qty * unit.size, qty: this.qty, reason: row.av.reason,
         choose: offers.length > 1 && !offer,
         routes: offers.map((o) => { const retail = o.kind === 'retail', price = eb(lineTotal(o.unitPrice, this.qty)); return { id: o.routeId, on: o.routeId === offer?.routeId, retail, label: retail ? 'Buy retail' : `Ask ${named(o)}`, price: retail ? price : `up to ${price}`,
-          cost: retail ? `${own} of your own work hour${own === 1 ? '' : 's'}` : 'none of your work hours', how: retail ? 'You order it online yourself.' : handOff ? 'They find it for you. You pay when you both accept the Hand Off.' : 'They find it for you.' }; }),
+          cost: retail ? `${own} of your own work hour${own === 1 ? '' : 's'}` : 'none of your work hours', how: retail ? 'You order it online yourself.' : handOff ? dealTrack() ? 'They find it for you. You pay last, with a click of your own.' : 'They find it for you. You pay when you both accept the Hand Off.' : 'They find it for you.' }; }),
         total: total === null ? null : eb(total), needsApproval: !!row.av.needsApproval,
         time: offer ? (fixer ? `${fixer.name} spends up to ${hours} work hours on this` : `Takes ${hours} of your own work hours (online order)`) : null,
         lead: offer ? this.#leadLine(p.price) || null : null,
@@ -327,7 +335,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.state === STATE.REFUNDING) { cls = 'waiting'; note = 'Being refunded now.'; }
     if (o.tampered && isGM && o.state === STATE.ATTENTION && o.claim?.live) note = `${o.reason} What had already happened is on record: choose Resolve.`;
     if (o.state === STATE.REFUNDED) { cls = 'refunded';
-      const line = (x) => (x.kind === 'eb' ? (isGM ? `${who(x.actorId)} ${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.amount > 0 ? `${eb(x.amount)} returned to you` : `${eb(-x.amount)} taken back from you`)
+      const line = (x) => (x.kind === 'goods' ? `${isGM ? `${who(x.actorId)} gave` : 'You gave'} back ${x.amount} × ${x.name}` : x.kind === 'eb' ? (isGM ? `${who(x.actorId)} ${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.amount > 0 ? `${eb(x.amount)} returned to you` : `${eb(-x.amount)} taken back from you`)
         : (isGM ? `${who(x.actorId)} +${x.amount}h banked Fixer work hours` : `${x.amount}h put back in your banked Fixer work hours`));
       const lines = (o.refund?.adjust ?? []).filter((x) => isGM || mineActor(x.actorId)).map(line);
       note = `Refunded by the GM. ${lines.length ? `${lines.join('; ')}.` : (isGM ? 'Nothing had to be given back.' : 'Nothing of yours had been taken.')} Nothing was delivered.`; }
@@ -340,6 +348,15 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.state === STATE.REFUNDED && o.calledOff) { label = 'Called off'; const his = isGM || o.fixerUserId === game.user.id;
       note = `The GM called this deal off. Nothing was paid and nothing changed hands.${!his ? '' : o.keepHours ? ` The hours ${isGM ? `${first(o.fixerActorId)} ` : 'you '}put in stay spent.` : (o.refund?.adjust ?? []).some((x) => x.kind === 'hours') ? ` ${o.refund.adjust.find((x) => x.kind === 'hours').amount}h went back into ${isGM ? `${first(o.fixerActorId)}'s` : 'your'} banked work hours.` : ''}`; }
     if (isGM && o.kept && !hand) note = `${note} You are holding this deal: it will wait for you at the Hand Off.`.trim();
+    let deal = null;
+    if (o.track && (o.state === STATE.SETTLING || (isGM && can.undo))) {
+      const me = isGM ? 'gm' : o.fixerUserId === game.user.id ? 'fixer' : 'customer', nm = (id) => first(id);
+      deal = dealView(o, can, { me, fixer: nm(o.fixerActorId), buyer: npc ? npc.name : nm(o.customerActorId), eb, online, where: o.steps.stock && o.state === STATE.SETTLING ? whereIs(o) : null, wait: o.paused ? why(o.paused) : '', extra: this.extra.has(o.id) && !!o.haggle.buy?.won });
+      if (o.state === STATE.SETTLING) { label = deal.label; cls = deal.cls; note = deal.note; }
+    }
+    if (o.state === STATE.ENDED) { cls = 'resolved'; note = endedText(o, { me: isGM ? 'gm' : o.fixerUserId === game.user.id ? 'fixer' : 'customer', fixer: first(o.fixerActorId), buyer: npc ? npc.name : first(o.customerActorId), eb }); }
+    if (o.state === STATE.DELIVERED && o.track && o.result) { const p = o.result.place, paid = eb(o.result.charge), it = `${o.result.deliver?.amount} × ${o.line.name}`; label = 'Done'; note = npc ? `${buyer} paid ${paid} for ${it}.` : `${first(o.customerActorId)} paid ${paid}. ${p?.at === 'place' ? `${it} is in ${p.name}.` : p?.at === 'none' ? 'The goods had changed hands already.' : `${it} is with ${first(o.customerActorId)} now.`}`; }
+    if (o.state === STATE.REFUNDED && o.undone) { label = 'Reset by the GM'; note = `The GM took this whole deal back. ${lines0(o, isGM, who, mineActor) || 'Nothing of yours had moved.'}`; }
     const panel = isGM && this.panel?.id === o.id ? this.#panelView(o) : null;
     const priv = isGM && o.state === STATE.RESOLVED ? gmNotes(o.id).map((n) => ({ text: n.text, by: game.users.get(n.by)?.name ?? 'a GM' })) : [];
     const offer = npc ? this.#offerView(o, can, isGM) : null, sources = !isGM && (can.fulfil || can.handover) ? this.#sourceView(o) : null, from = isGM || o.fixerUserId === game.user.id ? this.#sourceNote(o) : null;
@@ -349,10 +366,10 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return { id: o.id, done: DONE.has(o.state), name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
       customer: buyer, npc: !!npc, way, offer, sources, from, fixer: o.fixerActorId ? (game.actors.get(o.fixerActorId)?.name ?? '?') : 'Retail',
       hand, jump: this.jumpTo === o.id, fulfilText: this.#fulfilText(o),
-      label, cls, note, pend, can, haggle: o.fixerActorId ? this.#haggleView(o, can, isGM) : null, live: o.live, parked: !!o.paused, panel, priv: priv.length ? priv : null, job, hours: o.fixerActorId && !npc ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
+      label, cls, note, pend, can, deal, steps: trackOf(o, { live: onTrack(o) }), haggle: o.fixerActorId ? this.#haggleView(o, can, isGM) : null, live: o.live, parked: !!o.paused, panel, priv: priv.length ? priv : null, job, hours: o.fixerActorId && !npc ? this.#hoursFor(o) : null, authorized: o.authorizedTotal,
       gmDetail: isGM && o.notes.length ? o.notes.join(' ') : null };
   }
-  #fulfilText(o) { const h = o.fixerActorId && !o.npc ? this.#hoursFor(o) : null; return `Fulfil · ${eb(o.authorizedTotal)}${h ? ` · ${h}h of work` : ''}`; }
+  #fulfilText(o) { const h = o.fixerActorId && !o.npc ? this.#hoursFor(o) : null; return `${onTrack(o) ? 'Take it' : 'Fulfil'} · ${eb(o.authorizedTotal)}${h ? ` · ${h}h of work` : ''}`; }
   /** A deal whose goods are there, waiting to change hands: who is ready, and what each may do about it. */
   #handView(o, can, { online, isGM, why }) {
     const first = (id, or) => (game.actors.get(id)?.name ?? or).split(' ')[0], fixer = first(o.fixerActorId, 'The Fixer'), buyer = o.npc ? o.npc.name : first(o.customerActorId, 'The buyer');
@@ -372,8 +389,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const deciding = can.take || can.handover, account = !isGM && deciding ? this.#account(game.actors.get(o.fixerActorId)) : null;
     let rows = [];
     const met = o.handoff ? o.met : this.met.has(o.id), n = o.npc, withDeal = this.#picked(o), keeps = dealOf(withDeal) === 'extra' ? ` and ${over0(o) ? 'kept' : isGM ? 'keeps' : 'keep'} 1 extra` : '';
-    try { rows = offerFigures({ unitPrice: o.line.unitPrice, qty: o.line.qty, payment: goodsPay(o), handoff: n.handoff, bonus: (kind) => bonusFor(n, kind, met), cost: supplierPays(withDeal, o.line.unitPrice), source: withDeal.source?.kind }); } catch { /* an unreadable offer has no figures */ }
-    if ([STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED].includes(o.state)) rows = []; // it did not happen: no figures
+    try { rows = offerFigures({ unitPrice: o.line.unitPrice, qty: o.line.qty, payment: goodsPay(o), handoff: n.handoff, bonus: (kind) => bonusFor(n, kind, met), cost: o.track ? (o.steps.buy && o.buy ? o.buy.total : dealerPrice(o)) : supplierPays(withDeal, o.line.unitPrice), source: withDeal.source?.kind }); } catch { /* an unreadable offer has no figures */ }
+    if ([STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED, STATE.ENDED].includes(o.state)) rows = []; // it did not happen: no figures
     const over = o.state === STATE.DELIVERED && !o.result?.simulated, you = isGM ? (game.actors.get(o.fixerActorId)?.name ?? 'The Fixer').split(' ')[0] : 'You';
     if (o.handoff) rows = rows.filter((r) => r.kind === o.handoff);
     return { notes: o.npc.notes || null, name: o.npc.name,
@@ -385,16 +402,16 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #picked(o) { return OPEN_FOR_DEAL.has(o.state) && !o.source ? { ...o, deal: this.extra.has(o.id) ? 'extra' : 'off', source: this.#chosen(o) } : o; }
   /** What a Haggle did or could do, for the Fixer whose order it is and the GM. One line per attempt, one button per attempt still open. */
   #haggleView(o, can, isGM) {
-    const list = o.line.unitPrice * o.line.qty, lines = [], open = [], fixer = game.actors.get(o.fixerActorId), rank = operatorRank(fixer), first = isGM ? (fixer?.name ?? 'The Fixer').split(' ')[0] : 'You';
-    const s = o.haggle.sale, b = o.haggle.buy, p = this.#picked(o), here = dealHolds(p), them = b?.merchantId ? b.opponent : 'the supplier', shop = can['haggle-buy'] && p.source?.merchantId ? merchantById(p.source.merchantId) : null, choice = !isGM && b?.won && here && (can.handover || can.fulfil) && extraAllowed(o.line.qty, b.rank);
+    const list = o.track ? asking(o) : o.line.unitPrice * o.line.qty, off = (rank) => buyAfter(list, 1, rank), lines = [], open = [], fixer = game.actors.get(o.fixerActorId), rank = operatorRank(fixer), first = isGM ? (fixer?.name ?? 'The Fixer').split(' ')[0] : 'You';
+    const s = o.haggle.sale, b = o.haggle.buy, p = this.#picked(o), here = dealHolds(p), them = b?.merchantId ? b.opponent : onTrack(o) ? 'the dealer' : 'the supplier', shop = can['haggle-buy'] && p.source?.merchantId ? merchantById(p.source.merchantId) : null, choice = !isGM && b?.won && here && (can.handover || can.fulfil || can.buy) && extraAllowed(o.line.qty, b.rank);
     if (s) lines.push({ won: s.won, text: `${first} haggled with ${o.npc.name}: ${s.mine} against ${s.theirs}. ${s.won ? `Won: ${eb(goodsPay(o))} for the goods.` : `${s.mine === s.theirs ? 'A tie is no deal' : 'No deal'}: the original offer stands.`}` });
-    if (b) lines.push({ won: b.won, text: `${first} haggled with ${them}: ${b.mine} against ${b.theirs}. ${b.won ? (!here ? (o.source ? 'Won, but the goods came from elsewhere at the list price.' : `Won, but the deal only counts if you buy ${b.merchantId ? `from ${b.opponent}` : 'through an ordinary search'}.`) : choice ? 'Won: choose your deal.' : dealOf(o) === 'extra' ? `Won: ${eb(list)} for ${o.line.qty + 1}. ${first === 'You' ? 'You keep' : `${first} keeps`} the extra one.` : `Won: ${eb(buyAfter(o.line.unitPrice, o.line.qty, b.rank))} instead of ${eb(list)} (${buyDeal(b.rank)}).`) : `${b.mine === b.theirs ? 'A tie is no deal' : 'No deal'}: the list price stands.`}` });
+    if (b) lines.push({ won: b.won, text: `${first} haggled with ${them}: ${b.mine} against ${b.theirs}. ${b.won ? (!here ? (o.source ? 'Won, but the goods came from elsewhere at the list price.' : `Won, but the deal only counts if you buy ${b.merchantId ? `from ${b.opponent}` : 'through an ordinary search'}.`) : choice ? 'Won: choose your deal.' : dealOf(o) === 'extra' ? `Won: ${eb(list)} for ${o.line.qty + 1}. ${first === 'You' ? 'You keep' : `${first} keeps`} the extra one.` : `Won: ${eb(off(b.rank))} instead of ${eb(list)} (${buyDeal(b.rank)}).`) : `${b.mine === b.theirs ? 'A tie is no deal' : 'No deal'}: the list price stands.`}` });
     if (rank >= 1 && !isGM) {
       const h = `${DEFAULT_ACTIVITIES.haggle}h`;
       if (can['haggle-sale']) { const more = saleAfter(o.authorizedTotal, rank) - o.authorizedTotal; if (more > 0) open.push({ side: 'sale', text: `Haggle · ${h} · win +${eb(more)}`, title: `Roll against ${o.npc.opponent?.label ?? 'a regular buyer'}. If you lose, the offer stays as it is. Ctrl-click to add LUCK or a modifier.` }); }
-      if (can['haggle-buy']) { const less = list - buyAfter(o.line.unitPrice, o.line.qty, rank), more = extraAllowed(o.line.qty, rank); if (less > 0 || more) open.push({ side: 'buy', text: `Haggle with ${shop?.name ?? 'the supplier'} · ${h} · win −${eb(less)}${more ? ' or 1 extra' : ''}`, title: `${shop ? `${levelLabel(shop)}. ` : ''}What you save is yours. If you lose, you pay the list price. You get one try on this job, and the deal only counts with whoever you haggled with. Ctrl-click to add LUCK or a modifier.` }); }
+      if (can['haggle-buy'] && (o.track || !onTrack(o) || !hasDealer(o.line.unitPrice))) { const less = list - off(rank), more = extraAllowed(o.line.qty, rank); if (less > 0 || more) open.push({ side: 'buy', text: `Haggle with ${shop?.name ?? (onTrack(o) ? 'the dealer' : 'the supplier')} · ${h} · win −${eb(less)}${more ? ' or 1 extra' : ''}`, title: `${shop ? `${levelLabel(shop)}. ` : ''}What you save is yours. If you lose, you pay the list price. You get one try on this job, and the deal only counts with whoever you haggled with. Ctrl-click to add LUCK or a modifier.` }); }
     }
-    const pick = choice ? { id: o.id, extra: this.extra.has(o.id), off: `${buyDeal(b.rank)}: pay ${eb(buyAfter(o.line.unitPrice, o.line.qty, b.rank))}`,
+    const pick = choice ? { id: o.id, extra: this.extra.has(o.id), off: `${buyDeal(b.rank)}: pay ${eb(off(b.rank))}`,
       one: `Pay ${eb(list)} · ${o.npc?.name ?? game.actors.get(o.customerActorId)?.name ?? 'the client'} gets ${o.line.qty} · you keep 1${o.line.unitSize > 1 ? ` (a pack of ${o.line.unitSize})` : ''}` } : null;
     return lines.length || open.length ? { lines, open, pick } : null;
   }
@@ -419,7 +436,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const c = v.a.committed, steps = (list) => list.map((s) => ({ name: STEP_NAME[s], text: v.a.steps[s].text }));
     const ebLines = c.eb.filter((e) => e.delta !== 0).map((e) => `${who(e.actorId)} ${e.delta < 0 ? `paid ${eb(-e.delta)}` : `received ${eb(e.delta)} net`}${e.refunded !== null ? ' (given back)' : ''}`);
     const refund = v.refund, live = o.state === STATE.SETTLING;
-    const adj = refund.adjust.map((x) => (x.kind === 'eb' ? `${who(x.actorId)} ${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : `${who(x.actorId)} +${x.amount}h banked Fixer work hours`));
+    const adj = refund.adjust.map((x) => (x.kind === 'eb' ? `${who(x.actorId)} ${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.kind === 'goods' ? `${who(x.actorId)} loses ${x.amount} × ${x.name}` : `${who(x.actorId)} +${x.amount}h banked Fixer work hours`));
     const short = refund.short.map((x) => `${who(x.actorId)} is ${eb(x.by)} short of the ${eb(x.needs)} to give back`);
     const noResume = o.compensating ? (canWithdraw(o) ? 'A refund was asked for. Withdraw that request first.' : 'A refund has already begun.') : o.tampered ? 'A record of this order was changed after it was sent.' : !o.claim?.plan ? 'Nothing was started.' : v.a.uncertain.length ? 'An outcome is uncertain.' : null;
     return { mode: p.mode, changed, note: p.note ?? '', gmNote: p.gmNote ?? '', gmOpen: !!p.gmOpen, busy: this.busy,
@@ -439,7 +456,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   /** How long it will be on its way, in words; '' when it is there at once. */
   #leadLine(price, source = 'open') { let h = 0; try { h = leadHours(categoryOf(price), source, leadTable()); } catch { /* no price */ } return h ? `It takes ${spanText(h)} to get here.` : ''; }
-  #hoursFor(o, delivery = true) { try { return fixerSourcingHours(categoryOf(o.line.unitPrice), { delivery, qty: o.line.qty, source: this.#picked(o).source?.kind ?? 'open' }); } catch { return null; } }
+  #hoursFor(o, delivery = !onTrack(o)) { try { return fixerSourcingHours(categoryOf(o.line.unitPrice), { delivery, qty: o.line.qty, source: this.#picked(o).source?.kind ?? 'open' }); } catch { return null; } }
 
   _onRender() {
     const root = this.element; if (this._tabShown !== this.tab) { this._tabShown = this.tab; Hooks.callAll(`${MOD}.changed`); } // the console marks where you are
@@ -556,10 +573,48 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!o || !actionsFor(o, { userId: game.user.id }).includes(type)) return this.#say('That Hand Off has changed. Nothing was sent.');
     if (this.busy) return; this.busy = true;
     const other = type === 'give' ? game.actors.get(o.customerActorId)?.name : game.actors.get(o.fixerActorId)?.name, last = handsLeft(o).length === 1;
+    if (o.track) {
+      try { const w = whereIs(o); if (type === 'give' && o.npc && w.at !== 'fixer') throw new Error(`You need the ${o.line.name} on you to hand it over.`);
+        await appendNext(type, o.id, { attempt: o.attempt, where: w.at, ...(type === 'receive' ? { total: o.charge } : {}) }, type === 'give' ? `${o.line.name} is ready.` : `Pays ${eb(o.charge)} for ${o.line.name} ×${o.line.qty}.`);
+        this.#say(type === 'receive' ? `${eb(o.charge)} for ${o.line.name}. ${executorOnline() ? 'Done.' : 'It goes through when a GM is connected.'}` : o.npc ? `You meet ${o.npc.name}.` : `You told ${game.actors.get(o.customerActorId)?.name} it's ready.`);
+      } catch (e) { this.#say(e.message); } finally { this.busy = false; } return;
+    }
     try { await append(type, o.id, { attempt: o.attempt }, o.attempt, `Accepts the Hand Off of ${o.line.name} ×${o.line.qty}.`);
       this.sayFor = last ? null : o.id; this.#say(!last ? `You're ready. ${other} still has to accept.` : o.kept ? 'You are both ready. The GM is holding this one for now.' : executorOnline() ? 'You are both ready. It changes hands now.' : 'You are both ready. It changes hands when a GM is connected.');
     } catch (e) { this.#say(e.message); } finally { this.busy = false; }
   }
+  /* ---- the deal track ---- */
+  #may(el, what) { const o = this.#order(el.dataset.id); if (!o || !actionsFor(o, { userId: game.user.id, isGM: game.user.isGM }).includes(what)) throw new Error('That deal has changed. Nothing was sent.'); return o; }
+  /** The Fixer pays the dealer: exactly what the button said. */
+  static #buy(ev, el) { return this.#do(async () => {
+    const o = this.#may(el, 'buy'), deal = this.extra.has(o.id) && o.haggle.buy?.won && extraAllowed(o.line.qty, o.haggle.buy.rank) ? 'extra' : 'off', total = dealerPrice(o, deal), has = Number(game.actors.get(o.fixerActorId)?.system?.wealth?.value) || 0;
+    if (has < total) throw new Error(`That is ${eb(total)}, and you have ${eb(has)}. Get the money, haggle, or walk away.`);
+    await appendNext('buy', o.id, { attempt: o.attempt, total, deal }, `Pays the dealer ${eb(total)} for ${o.line.name} ×${o.line.qty}.`); return `${eb(total)} to the dealer. ${executorOnline() ? '' : 'It goes on when a GM is connected.'}`.trim(); }); }
+  static #walk(ev, el) { return this.#do(async () => {
+    const o = this.#may(el, 'walk'), has = !!o.steps.stock, who = o.npc ? o.npc.name : game.actors.get(o.customerActorId)?.name;
+    if (!(await DialogV2.confirm({ window: { title: has ? 'Keep it yourself?' : 'Walk away?' }, classes: ['ros'], rejectClose: false, content: `<div class="ros-root ros-pad"><p>${has ? `${esc(who)} gets nothing and pays nothing. The ${esc(o.line.name)} is yours.` : `You leave without the ${esc(o.line.name)}. Your hours stay spent and ${esc(who)} pays nothing.`}</p></div>` }))) return;
+    this.#may(el, 'walk'); await appendNext('walk', o.id, { attempt: o.attempt }, has ? 'Keeps the goods.' : 'Walks away from the dealer.'); return has ? `The ${o.line.name} is yours now.` : 'You walked away.'; }); }
+  /** Ending it together: ask, agree, refuse, or take it back. */
+  static #out(ev, el) { const say = { outAsk: 'yes', outYes: 'yes', outNo: 'no', outBack: 'back' }[el.dataset.action], what = { outAsk: 'out-ask', outYes: 'out-yes', outNo: 'out-no', outBack: 'out-back' }[el.dataset.action];
+    return this.#do(async () => { const o = this.#may(el, what), side = o.fixerUserId === game.user.id ? 'fixer' : 'customer', other = game.actors.get(side === 'fixer' ? o.customerActorId : o.fixerActorId)?.name;
+      if (say === 'yes') { const text = side === 'customer' ? `You pay nothing. ${esc(other)}'s hours${o.steps.buy ? ' and money' : ''} are spent.` : `${o.steps.buy ? `What you bought stays yours.` : 'You did not buy anything yet.'} Your hours stay spent.`;
+        if (!(await DialogV2.confirm({ window: { title: 'End this deal?' }, classes: ['ros'], rejectClose: false, content: `<div class="ros-root ros-pad"><p>${text}${what === 'out-ask' ? ` ${esc(other)} has to agree.` : ''}</p></div>` }))) return; this.#may(el, what); }
+      await appendNext('out', o.id, { say, side }, `${say === 'yes' ? 'Wants to end' : say === 'no' ? 'Does not want to end' : 'Goes on with'} the deal.`); return what === 'out-ask' ? `${other} has to agree.` : say === 'yes' ? 'The deal is off.' : "The deal's on."; }); }
+  static #asks(ev, el) { return this.#do(async () => { const o = this.#may(el, 'asks');
+    const d = await DialogV2.prompt({ window: { title: `The dealer's price · ${o.line.name}` }, classes: ['ros', 'rfx'], position: { width: 420 }, rejectClose: false, content: `<div class="ros-root ros-pad rfx-form"><p class="ros-note">Market price: <b>${eb(o.track.list)}</b> for ${o.line.qty}. ${esc(game.actors.get(o.fixerActorId)?.name)} pays this himself. ${o.npc ? esc(o.npc.name) : 'The buyer'} has agreed to ${eb(o.charge)}.</p><label>They want (eb)<input type="number" name="total" min="0" step="1" value="${asking(o)}" autofocus></label><label>What the dealer says about it<input type="text" name="note" maxlength="200" placeholder="${esc(dealerLine(o))}" value="${esc(o.ask?.note ?? '')}" autocomplete="off"></label></div>`, ok: { label: "That's the price", class: 'rfx-go', callback: (_e, b) => ({ total: b.form.elements.total.value.trim() === '' ? NaN : Number(b.form.elements.total.value), note: b.form.elements.note.value }) } });
+    if (!d) return; await gmAsk(o.id, d.total, d.note); return `The dealer wants ${eb(d.total)} now.`; }); }
+  static #dealer(ev, el) { const on = el.dataset.action === 'dealer'; return this.#do(async () => { await gmDealer(el.dataset.id, on); return on ? 'You play the dealer. Once the money is down, it waits for you.' : 'The dealer runs by himself.'; }); }
+  /** GM as the dealer or the client. Everything but handing it over asks for a line first. */
+  static #move(ev, el) { const go = el.dataset.go; return this.#do(async () => { let note = '';
+    if (go !== 'hand') { const [title, hint, ok] = { say: ['Say something', 'You alone?', 'Say it'], rob: ['Grab it and run', 'Thanks for the donation, choom.', 'Do it'], off: ['Call it off', 'Too many eyes here. Forget it.', 'Call it off'] }[go];
+      note = await DialogV2.prompt({ window: { title }, classes: ['ros', 'rfx'], position: { width: 420 }, rejectClose: false, content: `<div class="ros-root ros-pad rfx-form"><label>What the Fixer hears${go === 'say' ? '' : ' (you can leave this empty)'}<input type="text" name="note" maxlength="300" placeholder="${esc(hint)}" autocomplete="off" autofocus></label></div>`, ok: { label: ok, class: 'rfx-go', callback: (_e, b) => b.form.elements.note.value.trim() } }); if (note === null || note === undefined) return; }
+    await gmMove(el.dataset.id, go, note); return { say: 'Said.', hand: 'You hand it over.', rob: 'And they are gone.', off: 'You call it off.' }[go]; }); }
+  /** GM: the emergency button. Shows exactly what changes first. */
+  static #undo(ev, el) { return this.#do(async () => { const o = this.#may(el, 'undo'), v = assessOrder(o.id), who = (id) => game.actors.get(id)?.name ?? 'someone who no longer exists';
+    if (v.refund.blocked.length) throw new Error(v.refund.blocked.join(' '));
+    const rows = v.refund.adjust.map((x) => `<li>${esc(who(x.actorId))} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.kind === 'goods' ? `loses ${x.amount} × ${esc(x.name)}` : `gets ${x.amount}h back`}</li>`), lost = o.steps.stock && !v.refund.adjust.some((x) => x.kind === 'goods');
+    if (!(await DialogV2.confirm({ window: { title: `Undo everything · ${o.line.name}` }, classes: ['ros', 'rfx'], position: { width: 440 }, rejectClose: false, content: `<div class="ros-root ros-pad"><p>As if this deal never happened:</p><ul class="rfx-undo">${rows.join('') || '<li>Nothing has moved yet.</li>'}</ul>${lost ? '<p class="ros-note">The goods can no longer be found (used, sold or stacked). Take those back by hand.</p>' : ''}</div>` }))) return;
+    await gmUndo(o.id); return 'The deal is being taken back.'; }); }
   static async #stand(ev, el) { try { await gmStand(el.dataset.id, el.dataset.side); this.#say('Accepted.'); } catch (e) { this.#say(e.message); } }
   static async #keep(ev, el) { const on = el.dataset.action === 'keep'; try { await gmKeep(el.dataset.id, on); this.#say(on ? 'You are holding this deal. Nothing changes hands until you let it go on.' : 'It goes on as soon as both sides have accepted.'); } catch (e) { this.#say(e.message); } }
   static async #callOffGo(ev, el) {
@@ -588,7 +643,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
         line: { uuid: row.p.uuid, name: row.p.name, img: row.p.img, type: row.p.type, unitPrice: offer.unitPrice, qty: this.qty, unitSize: unit.size }, total, delivery: { kind: 'inventory' }, live: liveAllowed([actor.id, fixer?.actorId]) },
       0, `${actor.name} requests ${row.p.name} ×${this.qty} ${who}, up to ${eb(total)} all in.`);
       this.tab = 'orders';
-      this.status = fixer ? `Asked ${fixer.name} for ${row.p.name} at up to ${eb(total)}. Nothing is paid until you both accept the Hand Off.` : `Ordered ${row.p.name} for ${eb(total)}. ${executorOnline() ? this.#leadLine(offer.unitPrice) || 'It arrives right away.' : 'It goes on when a GM is connected.'}`;
+      this.status = fixer ? `Asked ${fixer.name} for ${row.p.name} at up to ${eb(total)}. You pay nothing until you click Pay yourself.` : `Ordered ${row.p.name} for ${eb(total)}. ${executorOnline() ? this.#leadLine(offer.unitPrice) || 'It arrives right away.' : 'It goes on when a GM is connected.'}`;
     } catch (e) { this.status = e.message; } finally { this.busy = false; this.render(); }
   }
 
@@ -615,7 +670,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.busy = true;
     try {
       await append('fulfil', o.id, { total, rev: fulfilRev(o), deal: this.extra.has(o.id) ? 'extra' : 'off', hours: this.#hoursFor(o), source }, fulfilRev(o), `Fulfilled ${o.line.name} ×${o.line.qty} at ${eb(total)}.`);
-      this.#say(`Fulfilled ${o.line.name} for ${game.actors.get(o.customerActorId)?.name} at ${eb(total)}. ${this.#leadLine(o.line.unitPrice, source.kind) ? `${this.#leadLine(o.line.unitPrice, source.kind)}${executorOnline() ? '' : ' The clock starts when a GM is connected.'}` : !o.live || setting('handOff') === false ? (executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.') : executorOnline() ? 'Next: you both accept the Hand Off.' : 'It goes on when a GM is connected; then you both accept the Hand Off.'}`);
+      this.#say(`${onTrack(o) ? 'Sourcing' : 'Fulfilled'} ${o.line.name} for ${game.actors.get(o.customerActorId)?.name} at ${eb(total)}. ${this.#leadLine(o.line.unitPrice, source.kind) ? `${this.#leadLine(o.line.unitPrice, source.kind)}${executorOnline() ? '' : ' The clock starts when a GM is connected.'}` : !o.live || setting('handOff') === false ? (executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.') : o.track || onTrack(o) ? (executorOnline() ? 'You are on it.' : 'It goes on when a GM is connected.') : executorOnline() ? 'Next: you both accept the Hand Off.' : 'It goes on when a GM is connected; then you both accept the Hand Off.'}`);
     } catch (e) { this.#say(e.message); } finally { this.busy = false; }
   }
 
@@ -636,13 +691,13 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.live && t.kind !== 'off' && !(t.kind === 'ok' && spendHours(t, cost).ok)) return this.#say(`A Haggle takes ${cost} work hours, and ${actor.name} doesn't have them.`);
     this.busy = true;
     try {
-      const at = side === 'buy' ? this.#chosen(o) : null;
+      const at = side === 'buy' ? (o.track ? { merchantId: o.source?.merchantId ?? null, key: null } : this.#chosen(o)) : null;
       const opponent = side === 'buy' ? supplier(at.merchantId ? merchantById(at.merchantId) : null) : { label: o.npc.name, base: o.npc.opponent?.base ?? 10 };
       const r = await rollHaggle(actor, opponent, { ask: !!(ev?.ctrlKey || ev?.metaKey) }); // straight away; Ctrl opens RED's dialog for LUCK
       if (!r) return this.#say('No roll was made. Nothing was spent.');
       if (!ask()) return this.#say('That order changed while you were rolling. The roll does not count and nothing was spent.');
       await append('haggle', o.id, { side, mine: r.mine, theirs: r.theirs, rank: r.rank, opponent: opponent.label, ...(side === 'buy' ? { merchantId: opponent.merchantId ?? null } : { onOffer: true }), hours: cost }, side === 'sale' ? 0 : 1, `Haggled with ${opponent.label}: ${r.mine} against ${r.theirs}.`);
-      if (at) this.from.set(id, at.key); // still buying where he haggled, until he says otherwise
+      if (at?.key) this.from.set(id, at.key); // still buying where he haggled, until he says otherwise
       const now = this.#order(id), can = Object.fromEntries(actionsFor(now, { userId: game.user.id }).map((a) => [a, true]));
       const line = this.#haggleView(now, can, false).lines.at(side === 'sale' ? 0 : -1);
       this.#say(line.text); await r.show(line.text);
@@ -664,7 +719,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.busy = true;
     try {
       await append('fulfil', o.id, { total, rev: fulfilRev(o), handoff, met, deal: this.extra.has(o.id) ? 'extra' : 'off', hours: this.#hoursFor(o, delivery), source }, fulfilRev(o), `${delivery ? 'Delivers' : 'Hands over'} ${o.line.name} ×${o.line.qty} to ${o.npc.name} for ${eb(total)}.`);
-      this.#say(`${o.line.name} ×${o.line.qty} for ${o.npc.name}: ${eb(total)}. ${executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.'}`);
+      this.#say(`${o.line.name} ×${o.line.qty} for ${o.npc.name}: ${eb(total)}. ${onTrack(o) ? (executorOnline() ? 'You are on it.' : 'It goes on when a GM is connected.') : executorOnline() ? 'Settling now.' : 'It settles when a GM is connected.'}`);
     } catch (e) { this.#say(e.message); } finally { this.busy = false; }
   }
   /* ---- merchants and contacts ---- */
@@ -703,13 +758,15 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const o = this.#order(el.dataset.id);
     if (!o || !actionsFor(o, { userId: game.user.id }).includes('revise')) return this.#say('That order has changed. Nothing was sent.');
     const data = await DialogV2.prompt({ window: { title: `Change price · ${o.line.name}` }, classes: ['ros', 'rfx'], position: { width: 420 }, rejectClose: false,
-      content: `<div class="ros-root ros-pad rfx-form"><p class="ros-note">Approved: <b>${eb(o.authorizedTotal)}</b> all in. The same or less goes straight through. More becomes a revised offer that ${esc(game.actors.get(o.customerActorId)?.name)} must accept.</p>
-        <label>New total (eb)<input type="number" name="total" min="0" step="1" value="${o.authorizedTotal}" autofocus></label>
+      content: `<div class="ros-root ros-pad rfx-form"><p class="ros-note">${o.track ? `They agreed to <b>${eb(o.charge)}</b>. The dealer wants ${eb(dealerPrice(o))}. If they say no, the old price stands.</p><p class="ros-note" hidden>` : ''}Approved: <b>${eb(o.authorizedTotal)}</b> all in. The same or less goes straight through. More becomes a revised offer that ${esc(game.actors.get(o.customerActorId)?.name)} must accept.</p>
+        <label>New total (eb)<input type="number" name="total" min="0" step="1" value="${o.track ? Math.max(o.charge, dealerPrice(o)) : o.authorizedTotal}" autofocus></label>
         <label>Reason (shown to the customer when the price goes up)<input type="text" name="reason" maxlength="160" placeholder="e.g. supplier raised the price"></label></div>`,
       ok: { label: 'Send', callback: (e, button) => ({ total: Number(button.form.elements.total.value), reason: button.form.elements.reason.value.trim() }) } });
     if (!data) return;
     if (!Number.isSafeInteger(data.total) || data.total < 0) return this.#say('Enter a whole number of eb.');
     const fresh = this.#order(o.id);
+    if (fresh?.track) { if (!actionsFor(fresh, { userId: game.user.id }).includes('revise') || data.total === fresh.charge) return this.#say(data.total === fresh.charge ? 'That is the price already.' : 'That deal has changed. Nothing was sent.'); const rev = fresh.lastRev + 1, less = data.total < fresh.charge;
+      try { await append('revise', fresh.id, { rev, total: data.total, reason: data.reason }, rev, `Asks ${eb(data.total)} instead of ${eb(fresh.charge)}. ${data.reason}`); this.#say(less ? `They pay ${eb(data.total)} now.` : `Asked for ${eb(data.total)}. You can pay the dealer without waiting for the answer.`); } catch (e) { this.#say(e.message); } return; }
     if (!fresh || !actionsFor(fresh, { userId: game.user.id }).includes('revise')) return this.#say('That order changed while you were typing. Nothing was sent.');
     if (data.total <= fresh.authorizedTotal && fresh.state === STATE.REQUESTED) return this.#sendFulfil(fresh, data.total);
     if (data.total <= fresh.authorizedTotal) return this.#say(`${eb(data.total)} is not above the approved ${eb(fresh.authorizedTotal)}.`);

@@ -237,3 +237,13 @@
 .ros.ros.rfx .ros-pill.rfx-purple { color: var(--purple, #c79bff) !important; border-color: #4a3470 !important; background: #120b1c !important; }
 .ros.ros.rfx .ros-pill.rfx-green:hover { border-color: var(--green, #3fffa8) !important; } .ros.ros.rfx .ros-pill.rfx-purple:hover { border-color: var(--purple, #c79bff) !important; }
 .rfx-chat .rfx-roll { display: flex; justify-content: space-between; gap: 10px; } .rfx-chat .rfx-roll .rfx-die { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid currentColor; font-style: normal; font-weight: 700; text-align: center; } .rfx-chat p { margin: 4px 0 0; }
+
+/* ---- 0.13.0: the deal track ---- */
+.rfx .rfx-track { display: flex; gap: 3px; margin: 7px 0 2px 24px; padding: 0; list-style: none; }
+.rfx .rfx-track li { flex: 1; min-width: 0; margin: 0; padding: 4px 4px 0; border-top: 3px solid #2a1318; color: var(--dim, #7d4a53); font: 600 11.5px/1.2 var(--head, sans-serif); letter-spacing: .05em; text-transform: uppercase; overflow-wrap: anywhere; }
+.rfx .rfx-track li.done { border-top-color: var(--green, #3fffa8); color: var(--soft, #e8c9cd); }
+.rfx .rfx-track li.now { border-top-color: var(--yellow, #fcee0a); color: var(--yellow, #fcee0a); box-shadow: 0 -6px 12px -8px rgba(252, 238, 10, .8); }
+.rfx .rfx-chip.ended { border-color: var(--dim, #7d4a53); color: var(--muted, #c98d96); }
+.rfx-undo { margin: 6px 0; padding-left: 18px; }
+#rfx-fanfare.found { border-color: #fcee0a; } #rfx-fanfare.found small { color: #fcee0a; } #rfx-fanfare.found blockquote { border-left-color: #fcee0a; }
+#rfx-fanfare button.main { background: #fcee0a; border-color: #fcee0a; color: #120608; }

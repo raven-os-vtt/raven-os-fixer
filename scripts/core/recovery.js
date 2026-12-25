@@ -9,13 +9,15 @@
  *   time:    { applies, actorId, exists, charged: hours | null, spendDays: n | null, refunded: hours | null },
  *   wallets: [{ actorId, exists, paid: delta | null, refunded: delta | null, wealth }],
  *   item:    { actorId, exists, want, have, name, amount, applies? (false: an NPC's order, nothing is put on a sheet) },
+ *   buy?:    { actorId, exists, paid, refunded } the Fixer's payment to the dealer (0.13.0; only on a deal track)
+ *   goods?:  [{ actorId, ids, name, amount, stuck }] everything that carries this order's mark, wherever it is now (deal track)
  *   extra?:  the same shape, for the one extra unit a Haggle deal gives the Fixer (none: no such deal),
  * }
  */
 import { DAY_HOURS } from './hours.js';
 
-export const STEPS = Object.freeze(['time', 'wallet', 'item', 'extra']);
-export const STEP_NAME = Object.freeze({ time: 'Work hours', wallet: 'Payment', item: 'Delivery', extra: 'Extra unit' });
+export const STEPS = Object.freeze(['time', 'buy', 'stock', 'wallet', 'item', 'extra']);
+export const STEP_NAME = Object.freeze({ time: 'Work hours', buy: 'The dealer', stock: 'Goods with the Fixer', wallet: 'Payment', item: 'Delivery', extra: 'Extra unit' });
 
 export function assess(order, proofs) {
   const mark = order.steps ?? {}, steps = {};
@@ -26,6 +28,13 @@ export function assess(order, proofs) {
   else if (t.spendDays) steps.time = { status: 'done', partial: true, text: `${t.spendDays} Crew Tools downtime day(s) drawn (${t.spendDays * DAY_HOURS} work hours); the hours were not booked yet.` };
   else if (mark.time) steps.time = { status: 'uncertain', text: 'The record says work hours were spent, but the character shows no charge for this order.' };
   else steps.time = { status: 'outstanding', text: 'No work hours spent yet.' };
+
+  const b = proofs.buy;
+  if (!b) { steps.buy = { status: 'na', text: 'No dealer in this order.' }; steps.stock = { status: 'na', text: 'The goods go straight to the buyer.' }; }
+  else {
+    steps.buy = b.paid !== null ? { status: 'done', text: `${-b.paid}eb paid to the dealer.` } : !b.exists ? { status: 'uncertain', text: 'The Fixer no longer exists.' } : mark.buy ? { status: 'uncertain', text: 'The record says the dealer was paid, but the Fixer does not carry this order\'s mark.' } : { status: 'outstanding', text: 'The dealer is not paid yet.' };
+    const there = (proofs.goods ?? []).length > 0; steps.stock = mark.stock || there ? { status: 'done', text: 'The Fixer got the goods.' } : { status: 'outstanding', text: 'The Fixer does not have the goods yet.' };
+  }
 
   const w = proofs.wallets ?? [], paid = w.filter((x) => x.paid !== null);
   if (w.some((x) => !x.exists)) steps.wallet = { status: 'uncertain', text: 'A character in this order no longer exists.' };
@@ -53,12 +62,12 @@ export function assess(order, proofs) {
 
   const list = (status) => STEPS.filter((s) => steps[s].status === status);
   const committed = {
-    eb: w.filter((x) => x.paid !== null).map((x) => ({ actorId: x.actorId, delta: x.paid, refunded: x.refunded })),
+    eb: [...(b ? [b] : []), ...w].filter((x) => x.paid !== null).map((x) => ({ actorId: x.actorId, delta: x.paid, refunded: x.refunded })),
     hours: t?.applies && (t.charged !== null || t.spendDays) ? { actorId: t.actorId, hours: t.charged !== null ? t.charged : t.spendDays * DAY_HOURS, refunded: t.refunded } : null,
     items: i && i.applies !== false ? { actorId: i.actorId, have: i.have, want: i.want, name: i.name, amount: i.amount, delivered: steps.item.status === 'done' } : null,
     extra: x?.applies && steps.extra.status === 'done' ? { actorId: x.actorId, name: x.name, amount: x.amount } : null,
   };
-  const anything = committed.eb.length > 0 || !!committed.hours || (i?.have ?? 0) > 0 || !!mark.item || (x?.have ?? 0) > 0 || !!mark.extra;
+  const anything = (proofs.goods ?? []).length > 0 || committed.eb.length > 0 || !!committed.hours || (i?.have ?? 0) > 0 || !!mark.item || (x?.have ?? 0) > 0 || !!mark.extra;
   return { steps, done: list('done'), outstanding: list('outstanding'), uncertain: list('uncertain'), committed, anything };
 }
 
@@ -68,6 +77,7 @@ export function assess(order, proofs) {
  * Returns { ok, blocked: [reasons], adjust: [{ kind: 'eb' | 'hours', actorId, amount }], short: [{ actorId, by }], nothing }.
  */
 export function refundPlan(order, a, proofs) {
+  if (proofs.buy) return resetPlan(proofs);
   const blocked = [];
   if (a.steps.item.status === 'done') blocked.push('The merchandise was delivered. A refund never takes an item back: resume to finish the receipt, or resolve manually.');
   if (a.steps.item.status === 'uncertain') blocked.push(`Delivery is uncertain. ${a.steps.item.text}`);
@@ -88,8 +98,26 @@ export function refundPlan(order, a, proofs) {
   return { ok: !blocked.length && !short.length, blocked, adjust, short, nothing: !adjust.length };
 }
 
+/**
+ * A deal track is taken back as a whole: every payment, the hours, and the goods wherever they are now. Goods that are gone (sold,
+ * used, stacked with others) cannot be taken; that is said, not guessed. Something loaded or built into them stops it first.
+ */
+function resetPlan(proofs) {
+  const adjust = [], blocked = [], short = [], sums = new Map(), t = proofs.time;
+  for (const x of [proofs.buy, ...(proofs.wallets ?? [])]) {
+    if (x.paid === null || x.paid === 0 || x.refunded !== null) continue;
+    if (!x.exists) { blocked.push('A character in this deal no longer exists.'); continue; }
+    adjust.push({ kind: 'eb', actorId: x.actorId, amount: -x.paid, key: x.key }); sums.set(x.actorId, { sum: (sums.get(x.actorId)?.sum ?? 0) - x.paid, wealth: x.wealth });
+  }
+  for (const [actorId, { sum, wealth }] of sums) if (sum < 0 && wealth + sum < 0) short.push({ actorId, by: -(wealth + sum), needs: -sum });
+  for (const g of proofs.goods ?? []) if (g.stuck) blocked.push(`${g.name} has something loaded or built in. Take that out first.`); else adjust.push({ kind: 'goods', actorId: g.actorId, ids: g.ids, name: g.name, amount: g.amount });
+  const hours = t?.applies ? t.charged ?? (t.spendDays ? t.spendDays * DAY_HOURS : null) : null;
+  if (hours && t.refunded === null) adjust.push({ kind: 'hours', actorId: t.actorId, amount: hours });
+  return { ok: !blocked.length && !short.length, blocked, adjust, short, nothing: !adjust.length };
+}
+
 /** Has anything already been given back for this order? Judged from the characters' own marks. */
-export const compensated = (proofs) => (proofs.time?.refunded ?? null) !== null || (proofs.wallets ?? []).some((x) => (x.refunded ?? null) !== null);
+export const compensated = (proofs) => (proofs.time?.refunded ?? null) !== null || (proofs.buy?.refunded ?? null) !== null || (proofs.wallets ?? []).some((x) => (x.refunded ?? null) !== null);
 /**
  * May a refund request be withdrawn (back to "Paused for review")? Only with positive proof that nothing was given
  * back, nothing has been started and no outcome is uncertain. Everything else stays with reconciliation.

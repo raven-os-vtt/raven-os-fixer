@@ -131,6 +131,7 @@ export function ordersHold(o) {
   if (!o.live || !o.source || o.source.kind === 'open') return false; // a preview takes nothing from anyone
   if (o.state === STATE.APPROVAL) return o.held?.state === STATE.READY; // sent off, waiting for the GM
   if (o.state === STATE.ATTENTION) return !!o.claim?.live;
+  if (o.state === STATE.ENDED) return !!o.steps.buy; // he bought it, whoever has it now
   return HOLDING.has(o.state);
 }
 const sameShelf = (a, b) => a.source.kind === 'shelf' && b.source.kind === 'shelf' && a.source.merchantId === b.source.merchantId && a.source.week === b.source.week && a.line.uuid === b.line.uuid;

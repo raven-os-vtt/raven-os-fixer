@@ -5,7 +5,7 @@
 import { MOD, warn } from './config.js';
 import { visibleOrders, serverNow } from './store.js';
 import { tasksFor } from '../core/tasks.js';
-import { gmKeep, gmArrive, gmMeet } from './executor.js';
+import { gmKeep, gmArrive, gmMeet, gmDealer } from './executor.js';
 import { contacts, merchantById } from './merchants.js';
 import { gigs, playerName } from './gigs.js';
 import { gigTasks, gigDone, knowsGig } from '../core/gigs.js';
@@ -33,11 +33,11 @@ export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null
   if (!hub?.register) return;
   /** Lines for the console: a click opens the right place, and a GM's quickest way to step in is a button of its own. */
   const rows = (l) => l.map((t) => ({...t, open: () => open({ tab: t.tab, orderId: t.gigId ? `gig-${t.gigId}` : t.orderId }),
-      extra: t.search?.eta && game.user.isGM ? [{ label: 'They meet now', run: async () => { await gmMeet(t.search.id, t.search.live); return 'They meet now.'; } }] : t.arrive ? [{ label: 'It arrives now', run: async () => { await gmArrive(t.orderId); return 'It is here.'; } }] : t.hold ? [{ label: t.hold === 'keep' ? 'Hold' : 'Let it go on', run: async () => { await gmKeep(t.orderId, t.hold === 'keep'); return t.hold === 'keep' ? 'You are holding this deal. Nothing changes hands until you let it go on.' : 'The deal goes on.'; } }] : [] }));
+      extra: t.search?.eta && game.user.isGM ? [{ label: 'They meet now', run: async () => { await gmMeet(t.search.id, t.search.live); return 'They meet now.'; } }] : t.dealer ? [{ label: "I'll play the dealer", run: async () => { await gmDealer(t.orderId, true); return 'You play the dealer. Once the money is down, it waits for you.'; } }] : t.arrive ? [{ label: 'It arrives now', run: async () => { await gmArrive(t.orderId); return 'It is here.'; } }] : t.hold ? [{ label: t.hold === 'keep' ? 'Hold' : 'Let it go on', run: async () => { await gmKeep(t.orderId, t.hold === 'keep'); return t.hold === 'keep' ? 'You are holding this deal. Nothing changes hands until you let it go on.' : 'The deal goes on.'; } }] : [] }));
   hub.register({
     id: MOD, dock: 'raven-os-fixer', showing: () => !['merchants', 'gigs'].includes(showing()), label: game.user.isGM ? 'Deals' : 'Fixer', icon: 'fa-solid fa-handshake', order: 10,
     open: ({ isGM, actor }) => open(isGM ? { tab: 'gm' } : { actorId: actor?.id, ...(['gigs', null].includes(showing()) ? { tab: 'shop' } : {}) }),
-    news: ({ isGM }) => (isGM ? [] : news().map((n) => ({ id: n.id, icon: { contact: 'fa-solid fa-handshake-angle', arrived: 'fa-solid fa-box-open', sold: 'fa-solid fa-coins', lost: 'fa-solid fa-truck-fast' }[n.kind], title: n.kind === 'contact' ? `${n.title} is your contact now` : n.kind === 'arrived' ? `${n.title} arrived` : n.kind === 'sold' ? `${n.title} handed over` : `${n.title} fell through`, detail: n.kind === 'contact' ? `“${n.text}”` : n.text, open: () => { open({ tab: n.tab, ...(n.orderId ? { orderId: n.orderId } : {}) }); } }))),
+    news: ({ isGM }) => (isGM ? [] : news().map((n) => ({ id: n.id, icon: { contact: 'fa-solid fa-handshake-angle', arrived: 'fa-solid fa-box-open', sold: 'fa-solid fa-coins', lost: 'fa-solid fa-truck-fast', ready: 'fa-solid fa-hand-holding-dollar', found: 'fa-solid fa-user-secret' }[n.kind], title: n.kind === 'contact' ? `${n.title} is your contact now` : n.kind === 'arrived' ? `${n.title} arrived` : n.kind === 'ready' ? `${n.title} is ready` : n.kind === 'found' ? `The dealer has ${n.title}` : n.kind === 'sold' ? `${n.title} handed over` : `${n.title} fell through`, detail: n.kind === 'contact' ? `“${n.text}”` : n.text, open: () => { open({ tab: n.tab, ...(n.orderId ? { orderId: n.orderId } : {}) }); } }))),
     putAway,
     /* What falls on a campaign date, for the calendar: goods on their way, contacts, and the dates of gigs. */
     dates: ({ isGM, user }) => [...visibleOrders().filter((o) => inTransit(o) && o.eta?.at).map((o) => ({ id: `o-${o.id}`, at: o.eta.at, name: `${o.line.name} arrives`, open: () => { open({ tab: isGM ? 'gm' : o.customerUserId === user.id ? 'orders' : 'desk', orderId: o.id }); } })),

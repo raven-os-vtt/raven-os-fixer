@@ -103,6 +103,14 @@ export async function releaseTill() {
   if (page?.flags?.[MOD]?.till?.session === SESSION) { try { await page.delete(); } catch { /* already gone */ } }
 }
 
+/**
+ * A player's click that can come a moment too late (the GM just changed the price) and then has to be possible again: written under
+ * the first free number. The replay (core/orders.js) takes the first one that fits the order as it was at that time.
+ */
+export async function appendNext(type, orderId, payload = {}, summary = '') {
+  const box = outboxOf(game.user.id); let n = 0; while (box?.pages.get(eventId(orderId, type, n))) n++;
+  return append(type, orderId, payload, n, summary);
+}
 export async function append(type, orderId, payload = {}, rev = 0, summary = '') {
   const parent = myRecord();
   if (!parent) throw new Error('Your Fixer record has not been set up yet. It is created the next time a GM is connected.');

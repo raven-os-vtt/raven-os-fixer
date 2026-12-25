@@ -1,0 +1,1 @@
+<button type="button" class="{{#if (eq kind "go")}}ros-btn small rfx-go{{else if (eq kind "set")}}ros-btn small set{{else if (eq kind "purple")}}ros-mini rfx-purple{{else if (eq kind "mini")}}ros-mini{{else}}ros-mini {{kind}}{{/if}}" data-action="{{action}}" data-id="{{id}}" {{#if go}}data-go="{{go}}"{{/if}} {{#if side}}data-side="{{side}}"{{/if}}>{{text}}</button>
