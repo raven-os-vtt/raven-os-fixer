@@ -19,6 +19,7 @@ const names = (o) => ({ fixer: first(o.fixerActorId, 'Your Fixer'), buyer: o.npc
 export function look() {
   const user = { userId: game.user.id, isGM: game.user.isGM }, orders = visibleOrders(), before = seen;
   seen = new Map(orders.map((o) => [o.id, snapshot(o)]));
+  if (before) for (const [id, now] of seen) if (before.has(id) && JSON.stringify(before.get(id)) !== JSON.stringify(now)) drop(id);
   const jobs = gigs(), was = seenGigs; seenGigs = new Map(jobs.map((g) => [g.id, gigShot(g)]));
   return before ? [...orders.map((o) => pingFor(before.get(o.id) ?? null, o, { ...user, who: names(o), eb })), ...jobs.map((g) => gigPing(was.get(g.id) ?? null, g, { ...user, who: playerName, eb }))].filter(Boolean) : [];
 }
@@ -34,6 +35,8 @@ function announce(p, open) {
   // Goods for you come with a card of their own (ui/news.js).
   if (setting('pings') !== false && !(p.kind === 'delivered' && p.tab === 'orders')) toast(p, go);
 }
+/** An order moved on: what was said about it before is no longer true ("Waiting for you"). */
+function drop(id) { for (const old of [...(document.getElementById('rfx-pings')?.children ?? [])]) if (old.dataset.order === id) old.remove(); }
 function toast(p, go) {
   let box = document.getElementById('rfx-pings');
   if (!box) { box = document.createElement('div'); box.id = 'rfx-pings'; box.setAttribute('role', 'log'); box.setAttribute('aria-label', 'Fixer messages'); document.body.append(box); }

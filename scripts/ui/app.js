@@ -112,7 +112,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** What the window needs to know about merchants right now: { week, list, contacts, orders, shelves }. */
   market = null;
 
-  #say(text) { this.status = text; this.render(); }
+  #say(text) { this.status = text; if (!/^You're ready\./.test(text)) this.sayFor = null; this.render(); }
   #order(id) { return visibleOrders().find((o) => o.id === id); }
 
   async _prepareContext() {
@@ -128,6 +128,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (isGM) tabs.unshift({ id: 'gm', label: 'Deals' }); if (isGM) tabs.push({ id: 'merchants', label: 'Merchants' });
     if (!tabs.some((t) => t.id === this.tab)) this.tab = tabs[0]?.id ?? 'shop';
     const orders = visibleOrders();
+    if (this.sayFor && DONE.has(orders.find((o) => o.id === this.sayFor)?.state)) { this.status = ''; this.sayFor = null; } // "still has to accept" is over
     const online = executorOnline();
     await this.#loadMarket(fixerChars);
     const view = (o) => this.#orderView(o, { online, isGM });
@@ -306,13 +307,14 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const npc = o.npc, buyer = npc ? npc.name : game.actors.get(o.customerActorId)?.name ?? '?', first = (id) => (game.actors.get(id)?.name ?? 'The Fixer').split(' ')[0];
     if (npc && o.state === STATE.REQUESTED) label = 'Offer';
     const way = inTransit(o) && o.eta ? { text: `Arrives ${etaText(o.eta, world())}`, pct: progress(o.eta, world()), word: o.eta.note } : null;
-    if (way) { label = 'On its way'; cls = 'transit'; note = o.live && o.state === STATE.SETTLING ? 'The hours are spent. Nothing has been paid yet.' : isGM ? 'Nothing has been paid yet. Leave it, or step in.' : ''; }
+    if (way) { label = 'On its way'; cls = 'transit'; const mine = o.fixerActorId && o.fixerUserId === game.user.id;
+      note = isGM ? 'Nothing has been paid yet. Leave it, or step in.' : npc ? `Nothing is paid yet. ${buyer} gets it when it's here.` : !o.fixerActorId ? 'It goes through by itself when it gets here.' : `When it's here, you both accept the Hand Off${mine ? `: ${eb(o.charge ?? o.authorizedTotal)} and the goods change hands` : ` and you pay ${eb(o.charge ?? o.authorizedTotal)}`}. Changed your mind? Ask the GM to call it off.`; }
     if (npc && isGM && o.state === STATE.REQUESTED) note = `Waiting for ${first(o.fixerActorId)} to accept or decline.`;
     if (npc && isGM && o.state === STATE.ACCEPTED) note = `${first(o.fixerActorId)} took the job. The goods still have to be sourced and handed over.`;
     if (o.returned && (can.fulfil || can.handover)) note = `${o.returned.reason} Choose again where to get it. Nothing was spent.`;
     if (o.state === STATE.DELIVERED && o.result?.simulated) { label = 'Delivered (preview)'; note = `Preview only: ${npc ? `${buyer} would pay ${eb(o.result.charge)} for` : `${eb(o.result.charge)} would be charged and`} ${o.result.deliver?.amount} × ${o.result.deliver?.name}${npc ? '' : ` would go to ${buyer}'s inventory`}. Nothing was moved.`; }
     if (o.state === STATE.DELIVERED && o.result && !o.result.simulated) note = npc ? `${buyer} ${o.result.npc?.handoff === 'delivery' ? 'took delivery of' : 'collected'} ${o.result.deliver?.amount} × ${o.result.deliver?.name} and paid ${eb(o.result.charge)}${o.result.npc?.bonus ? `, ${eb(o.result.npc.bonus)} of it ${o.result.npc.condition ? 'as the bonus' : 'for the delivery'}` : ''}.` : `Paid ${eb(o.result.charge)}. ${o.result.deliver?.amount} × ${o.result.deliver?.name} delivered to ${buyer}'s inventory.`;
-    if (o.state === STATE.SETTLING && o.claim?.live) note = 'Being settled now.';
+    if (!way && o.state === STATE.SETTLING && o.claim?.live) note = 'Being settled now.';
     if (!way && o.state === STATE.SETTLING && o.paused) { const done = stepsDone(o); label = `Part-settled · ${(WAIT[o.paused.kind]?.label ?? 'waiting').toLowerCase()}`; cls = 'waiting';
       note = `${why(o.paused)} Already done: ${done.length ? done.join(', ') : 'nothing'}. That is kept, and the rest follows by itself when this clears.`; }
     // Recovery states. Players get one plain line; the breakdown, with the other side's money, is the GM's.
@@ -331,8 +333,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.state === STATE.RESOLVED) { cls = 'resolved';
       note = `Resolved by the GM: “${o.resolution?.note ?? ''}”${isGM ? ` Kept: ${o.resolution?.kept?.join('; ') || 'nothing'}. Not carried out: ${o.resolution?.outstanding?.join(' ') || 'nothing.'}${o.resolution?.uncertain?.length ? ` Uncertain at the time: ${o.resolution.uncertain.join(' ')}` : ''}` : ' Nothing more will happen on this order.'}`; }
     if (o.state === STATE.CANCELLED && o.legacyCommitted?.length) { label = 'Cancelled · resources committed'; cls = 'attention'; }
-    if (o.state === STATE.SETTLING && o.paused && isGM) note += ' To stop it, use Pause for review.';
-    const hand = inHand(o) && o.paused ? this.#handView(o, can, { online, isGM, why }) : null;
+    if (!way && o.state === STATE.SETTLING && o.paused && isGM) note += ' To stop it, use Pause for review.';
+    const hand = inHand(o) && o.paused && !way ? this.#handView(o, can, { online, isGM, why }) : null;
     if (hand) { label = hand.label; cls = 'handoff'; note = hand.note; }
     if (o.state === STATE.REFUNDED && o.calledOff) { label = 'Called off'; const his = isGM || o.fixerUserId === game.user.id;
       note = `The GM called this deal off. Nothing was paid and nothing changed hands.${!his ? '' : o.keepHours ? ` The hours ${isGM ? `${first(o.fixerActorId)} ` : 'you '}put in stay spent.` : (o.refund?.adjust ?? []).some((x) => x.kind === 'hours') ? ` ${o.refund.adjust.find((x) => x.kind === 'hours').amount}h went back into ${isGM ? `${first(o.fixerActorId)}'s` : 'your'} banked work hours.` : ''}`; }
@@ -489,7 +491,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const h = g.haggle ? { won: g.haggle.won, text: `${g.haggle.by === game.user.id ? 'You' : playerName(g.haggle.by)} haggled with ${g.opponent.label}: ${g.haggle.mine} against ${g.haggle.theirs}. ${g.haggle.won ? `Won: ${eb(g.pay)} each instead of ${eb(g.basePay)}.` : 'No deal: the pay stays as it was.'}` } : null;
     const others = isGM ? game.users.filter((u) => !u.isGM && (g.all || g.knows.has(u.id)) && !g.said.has(u.id)).map((u) => playerName(u.id)) : [], teller = g.told.get(game.user.id);
     return { id: g.id, done, calls: isGM ? !done && (g.state === 'done' || g.late) : !!can.in && !said, title: g.title, client: g.client, pitch: g.pitch, danger: DANGER[g.danger].label, hot: g.danger === 'dangerous', pay: eb(g.pay), label, cls, can, jump: this.jumpTo === `gig-${g.id}`,
-      answer: when(g.acceptBy), finish: when(g.finishBy), late: g.late, in: g.in.map((u) => (u === game.user.id ? 'You' : playerName(u))), out: isGM ? g.out.map(playerName) : [], quiet: others, reach: isGM ? (g.all ? 'Everyone knows about it.' : `${[...g.knows].map(playerName).join(', ')} know about it.`) : teller ? `${playerName(teller)} told you about it.` : null,
+      answer: g.state === 'open' ? when(g.acceptBy) : null, finish: g.state === 'open' ? when(g.finishBy) : null, late: g.late, in: g.in.map((u) => (u === game.user.id ? 'You' : playerName(u))), out: isGM ? g.out.map(playerName) : [], quiet: others, reach: isGM ? (g.all ? 'Everyone knows about it.' : `${[...g.knows].map(playerName).join(', ')} know about it.`) : teller ? `${playerName(teller)} told you about it.` : null,
       note: g.note, haggle: h, tryIt: can.haggle ? { text: `Haggle · win ${winText(g.danger, t?.rank ?? 0)} for everyone`, title: `Roll against ${g.opponent.label}. Once for this gig, and it costs no work hours. Ctrl-click to add LUCK or a modifier.` } : null, priv: isGM ? gmNotes(g.id).map((n) => n.text) : [] };
   }
 
@@ -552,7 +554,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.busy) return; this.busy = true;
     const other = type === 'give' ? game.actors.get(o.customerActorId)?.name : game.actors.get(o.fixerActorId)?.name, last = handsLeft(o).length === 1;
     try { await append(type, o.id, { attempt: o.attempt }, o.attempt, `Accepts the Hand Off of ${o.line.name} ×${o.line.qty}.`);
-      this.#say(!last ? `You're ready. ${other} still has to accept.` : o.kept ? 'You are both ready. The GM is holding this one for now.' : executorOnline() ? 'You are both ready. It changes hands now.' : 'You are both ready. It changes hands when a GM is connected.');
+      this.sayFor = last ? null : o.id; this.#say(!last ? `You're ready. ${other} still has to accept.` : o.kept ? 'You are both ready. The GM is holding this one for now.' : executorOnline() ? 'You are both ready. It changes hands now.' : 'You are both ready. It changes hands when a GM is connected.');
     } catch (e) { this.#say(e.message); } finally { this.busy = false; }
   }
   static async #stand(ev, el) { try { await gmStand(el.dataset.id, el.dataset.side); this.#say('Accepted.'); } catch (e) { this.#say(e.message); } }
