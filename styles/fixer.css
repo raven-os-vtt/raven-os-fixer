@@ -249,3 +249,13 @@
 #rfx-fanfare button.main { background: #fcee0a; border-color: #fcee0a; color: #120608; }
 /* !important: the kit's own .over rule is outside Foundry's module layer and would win. */
 .ros.ros.rfx .rfx-order .over.note { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+
+/* ---- 0.14.0: Kieran's fourth pass ---- */
+.ros.ros.rfx .ros-btn.rfx-green { color: var(--green, #3fffa8) !important; border-color: #1c6b4a !important; background: #06180f !important; } .ros.ros.rfx .ros-btn.rfx-green:hover { border-color: var(--green, #3fffa8) !important; }
+.ros.ros.rfx .ros-btn.rfx-amber { color: var(--amber, #ffa940) !important; border-color: var(--amber-dim, #6b4413) !important; background: #1a0f04 !important; } .ros.ros.rfx .ros-btn.rfx-amber:hover { border-color: var(--amber, #ffa940) !important; }
+.ros.ros.rfx .ros-mini.rfx-yellow { color: var(--yellow, #fcee0a) !important; border-color: #5a5205 !important; background: #171503 !important; } .ros.ros.rfx .ros-mini.rfx-yellow:hover { border-color: var(--yellow, #fcee0a) !important; }
+.rfx .rfx-track li { cursor: help; }
+.rfx .rfx-list .rfx-chip.review { border-color: var(--red, #ff4655); background: var(--red, #ff4655); color: #fff; font-weight: 700; }
+.rfx .rfx-broken { margin: 10px 0; padding: 10px 12px; border: 2px solid var(--red, #ff4655); background: #2a080d; color: #ffd9dc; } .rfx .rfx-broken b { display: block; font: 700 17px/1.3 var(--head, sans-serif); letter-spacing: .05em; text-transform: uppercase; color: #ff8a95; }
+.ros.ros.rfx .rfx-view { display: inline-flex; align-items: center; gap: 8px; width: auto; height: auto; min-height: 0; margin: 2px 0 10px; padding: 4px 12px 4px 4px; line-height: 1; border: 1px solid var(--cyan-dim, #145a63); border-radius: 0; background: #071416; color: var(--cyan, #5ef6ff); cursor: pointer; } .ros.ros.rfx .rfx-view:hover { border-color: var(--cyan, #5ef6ff); } .rfx .rfx-view img { width: 44px; height: 44px; object-fit: contain; border: 0; }
+#rfx-pings .rfx-clear { align-self: flex-end; pointer-events: auto; padding: 4px 12px; border: 1px solid #145a63; background: #0b0608; color: #5ef6ff; font: 600 12px/1.4 Rajdhani, sans-serif; letter-spacing: .08em; text-transform: uppercase; } #rfx-pings .rfx-clear:hover, #rfx-pings .rfx-clear:focus-visible { border-color: #5ef6ff; }

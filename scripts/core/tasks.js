@@ -60,7 +60,7 @@ function forGM(orders, { who, eb, now, world }) {
     if (DONE.has(o.state)) continue;
     const w = who(o), can = new Set(actionsFor(o, { userId: null, isGM: true })), due = eb(o.charge ?? o.authorizedTotal), left = waits(o) ? handsLeft(o) : [];
     const hold = can.has('letgo') ? 'letgo' : can.has('keep') ? 'keep' : null, pair = !o.fixerActorId ? `${w.buyer}, retail, ${due}.` : o.fixerActorId === o.customerActorId ? `${w.fixer}, for their own use, ${due}.` : `${w.fixer} to ${w.buyer}, ${due}.`, way = coming(o, world);
-    const row = (state, title, detail, action = 'Open') => out.push({ id: o.id, orderId: o.id, tab: 'gm', state, title, detail, action, actorId: null, hold, arrive: can.has('arrive') });
+    const row = (state, title, detail, action = 'Open') => out.push({ id: o.id, orderId: o.id, tab: 'gm', state, title, detail, action, actorId: null, hold, arrive: can.has('arrive'), toDealer: !!o.track?.dealer });
     const at = stage(o), asDealer = can.has('dealer'), push = (state, title, detail, action = 'Open') => { row(state, title, detail, action); Object.assign(out.at(-1), { dealer: asDealer }); };
     if (at) {
       if (at === 'dealer') push('needs', `You are the dealer: ${item(o)}`, `${w.fixer} puts ${eb(o.buy.total)} on the table.`, 'Play the deal');

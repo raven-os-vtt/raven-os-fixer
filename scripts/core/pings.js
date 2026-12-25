@@ -65,7 +65,7 @@ function onTrack(was, now, o, { fixer, who, eb, item, ping }) {
   if (o.out[side] && was.out && !was.out.split('/')[side === 'customer' ? 0 : 1].startsWith('true')) return ping('out', tab, `${other} wants to end the deal over ${item}.`);
   if (fixer) {
     if (now.t === 'found' && was.t !== 'found') return ping('found', tab, `The dealer has ${item}: ${eb(dealerPrice(o))}.`);
-    if (o.meets > (was.meets ?? 0) && o.meet?.go === 'say' && o.meet.note) return ping('said', tab, `“${o.meet.note}”`);
+    if (o.meets > (was.meets ?? 0) && o.meet?.go === 'say' && o.meet.note) return { ...ping('said', tab, `“${o.meet.note}”`), from: o.meet.as === 'client' ? who.buyer : 'The dealer' };
     if (now.t === 'has' && was.t === 'dealer') return ping('accepted', tab, `The dealer hands you ${item}.`);
     if (now.t === 'found' && now.ask !== was.ask) return ping('revised', tab, `The dealer wants ${eb(dealerPrice(o))} for ${item} now.`);
     if (now.no !== was.no && now.no) return ping('declined', tab, `${who.buyer} says no to ${eb(o.refused.total)}. It stays ${eb(o.charge)}.`);

@@ -2,7 +2,7 @@
   <div class="top"><span class="nm"><img class="ros-ico" src="{{img}}" alt="" onerror="this.style.display='none'"><a data-action="openItem" data-uuid="{{uuid}}">{{name}}</a> ×{{qty}}</span>
     {{#if npc}}<span class="rfx-chip npc">NPC</span>{{/if}}{{#unless live}}<span class="rfx-chip" title="A try-out, made while live settlement was off for this character. No eurobucks, items or hours moved.">Preview</span>{{/unless}}<span class="rfx-chip state {{cls}}">{{label}}</span><span class="rfx-price">{{#if charge}}{{charge}}{{else}}{{total}}{{/if}}</span></div>
   <small>{{#if npc}}{{customer}} offers {{total}} for the goods{{#if (eq side "gm")}} · {{fixer}}{{/if}}{{else}}{{#if (eq side "customer")}}From {{fixer}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}}{{#unless hand}} · approved up to {{total}}{{/unless}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}{{/if}}</small>
-  {{#if steps}}<ol class="rfx-track">{{#each steps}}<li class="{{at}}" {{#if (eq at "now")}}aria-current="step"{{/if}}>{{label}}</li>{{/each}}</ol>{{/if}}
+  {{#if steps}}<ol class="rfx-track">{{#each steps}}<li class="{{at}}" title="{{tip}}" {{#if (eq at "now")}}aria-current="step"{{/if}}>{{label}}</li>{{/each}}</ol>{{/if}}
   {{#if pend}}<div class="rfx-rev"><span>Revised offer: <s>{{pend.was}}</s> → <b>{{pend.now}}</b> ({{pend.delta}})</span>{{#if pend.reason}}<span class="why">“{{pend.reason}}”</span>{{/if}}</div>{{/if}}
   {{#if hand}}<div class="rfx-hand" role="group" aria-label="Hand Off">{{#if (eq side "fixer")}}<b>{{hand.title}}</b>{{/if}}
     <span class="who">{{#each hand.sides}}<i class="{{#if ready}}on{{/if}}">{{who}}: {{#if ready}}ready{{#if byGM}} (GM){{/if}}{{else}}not yet{{/if}}</i>{{/each}}</span></div>{{/if}}
@@ -26,28 +26,28 @@
       {{#if go}}<button type="button" class="ros-btn small {{#if first}}rfx-go{{else}}set{{/if}}" data-action="handover" data-handoff="{{kind}}" data-id="{{../id}}">{{button}} · {{total}}</button>{{/if}}</div>
   {{/each}}</div>
   {{/if}}
-  {{#if deal}}<div class="rfx-acts">{{#each deal.first}}{{> rfxDealBtn this id=../id}}{{/each}}{{#each haggle.open}}<button type="button" class="ros-btn small set" data-action="haggle" data-side="{{side}}" data-id="{{../id}}" title="{{title}}">{{text}}</button>{{/each}}{{#each deal.rest}}{{> rfxDealBtn this id=../id}}{{/each}}
+  {{#if deal}}<div class="rfx-acts">{{#each deal.first}}{{> rfxDealBtn this id=../id}}{{/each}}{{#each haggle.open}}<button type="button" class="ros-btn small rfx-amber" data-action="haggle" data-side="{{side}}" data-id="{{../id}}" title="{{title}}">{{text}}</button>{{/each}}{{#each deal.rest}}{{> rfxDealBtn this id=../id}}{{/each}}
     {{#if can.resolve}}<button type="button" class="ros-btn small rfx-go" data-action="resolve" data-id="{{id}}">Resolve…</button>{{/if}}</div>
   {{else}}<div class="rfx-acts">
-    {{#if can.take}}<button type="button" class="ros-btn small rfx-go" data-action="take" data-id="{{id}}">Accept</button>{{/if}}
-    {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" data-action="fulfil" data-id="{{id}}">{{fulfilText}}</button>{{/if}}
+    {{#if can.take}}<button type="button" class="ros-btn small rfx-go" data-action="take" data-id="{{id}}" title="You take the job. Nothing is spent yet.">Accept</button>{{/if}}
+    {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" data-action="fulfil" data-id="{{id}}" title="You take the order: these hours are spent and the search starts.">{{fulfilText}}</button>{{/if}}
     {{#if can.receive}}<button type="button" class="ros-btn small rfx-go" data-action="receive" data-id="{{id}}">{{hand.receive}}</button>{{/if}}
     {{#if can.give}}<button type="button" class="ros-btn small rfx-go" data-action="give" data-id="{{id}}">{{hand.give}}</button>{{/if}}
-    {{#each haggle.open}}<button type="button" class="ros-btn small set" data-action="haggle" data-side="{{side}}" data-id="{{../id}}" title="{{title}}">{{text}}</button>{{/each}}
+    {{#each haggle.open}}<button type="button" class="ros-btn small rfx-amber" data-action="haggle" data-side="{{side}}" data-id="{{../id}}" title="{{title}}">{{text}}</button>{{/each}}
     {{#if can.accept}}<button type="button" class="ros-btn small rfx-go" data-action="accept" data-id="{{id}}">Accept {{pend.now}}</button>{{/if}}
     {{#if can.decline}}<button type="button" class="ros-mini" data-action="decline" data-id="{{id}}">Decline</button>{{/if}}
-    {{#if can.revise}}<button type="button" class="ros-mini cyan" data-action="reprice" data-id="{{id}}">Change price…</button>{{/if}}
+    {{#if can.revise}}<button type="button" class="ros-mini cyan" data-action="reprice" data-id="{{id}}" title="Ask for another price before you take it.">Change price…</button>{{/if}}
     {{#if can.refuse}}<button type="button" class="ros-mini bad" data-action="refuse" data-id="{{id}}">{{#if npc}}{{#if can.take}}Decline{{else}}Drop the job{{/if}}{{else}}Turn down{{/if}}</button>{{/if}}
     {{#if can.cancel}}<button type="button" class="ros-mini bad" data-action="cancel" data-id="{{id}}">Cancel order</button>{{/if}}
     {{#if can.approve}}<button type="button" class="ros-btn small rfx-go" data-action="approve" data-id="{{id}}">Approve</button>{{/if}}
     {{#if can.reject}}<button type="button" class="ros-mini bad" data-action="reject" data-id="{{id}}">Don't approve</button>{{/if}}
     {{#if (eq side "gm")}}{{#unless panel}}
     {{#each hand.stand}}<button type="button" class="ros-btn small {{#if main}}rfx-go{{else}}set{{/if}}" data-action="stand" data-side="{{side}}" data-id="{{../id}}">{{text}}</button>{{/each}}
-    {{#if can.arrive}}<button type="button" class="ros-btn small set" data-action="arrive" data-id="{{id}}">It arrives now</button>{{/if}}{{#if can.delay}}<button type="button" class="ros-mini cyan" data-action="delay" data-id="{{id}}">Delay…</button>{{/if}}
-    {{#if can.letgo}}<button type="button" class="ros-btn small set" data-action="letgo" data-id="{{id}}">Let it go on</button>{{/if}}
-    {{#if keepText}}<button type="button" class="ros-mini cyan" data-action="keep" data-id="{{id}}">{{keepText}}</button>{{/if}}
-    {{#if can.stop}}<button type="button" class="ros-mini bad" data-action="stop" data-id="{{id}}">It never arrives…</button>{{/if}}
-    {{#if can.calloff}}<button type="button" class="ros-mini bad" data-action="calloff" data-id="{{id}}">Call it off…</button>{{/if}}
+    {{#if can.arrive}}<button type="button" class="ros-btn small rfx-green" data-action="arrive" data-id="{{id}}" title="Ends the wait for this order only. The campaign date doesn't change.">It arrives now</button>{{/if}}{{#if can.delay}}<button type="button" class="ros-mini cyan" data-action="delay" data-id="{{id}}" title="Pick a later date, with a reason if you like.">Delay…</button>{{/if}}
+    {{#if can.letgo}}<button type="button" class="ros-btn small set" data-action="letgo" data-id="{{id}}" title="The deal goes on by itself again.">Let it go on</button>{{/if}}
+    {{#if keepText}}<button type="button" class="ros-mini cyan" data-action="keep" data-id="{{id}}" title="The deal waits for you before anything is paid or handed over.">{{keepText}}</button>{{/if}}
+    {{#if can.stop}}<button type="button" class="ros-mini bad" data-action="stop" data-id="{{id}}" title="Ends it: nothing arrives and nothing is paid.">It never arrives…</button>{{/if}}
+    {{#if can.calloff}}<button type="button" class="ros-mini bad" data-action="calloff" data-id="{{id}}" title="Ends the deal before anyone paid. You decide about the hours.">Call it off…</button>{{/if}}
     {{#if can.resolve}}<button type="button" class="ros-btn small rfx-go" data-action="resolve" data-id="{{id}}">Resolve…</button>{{/if}}
     {{#if can.withdraw}}{{#unless can.resolve}}<button type="button" class="ros-mini cyan" data-action="withdraw" data-id="{{id}}">Withdraw refund request…</button>{{/unless}}{{/if}}
     {{#if can.review}}<button type="button" class="ros-mini cyan" data-action="review" data-id="{{id}}">Pause for review…</button>{{/if}}

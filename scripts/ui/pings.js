@@ -36,17 +36,23 @@ function announce(p, open) {
   if (setting('pings') !== false && !(p.kind === 'delivered' && p.tab === 'orders') && !['ready', 'found'].includes(p.kind)) toast(p, go);
 }
 /** An order moved on: what was said about it before is no longer true ("Waiting for you"). */
-function drop(id) { for (const old of [...(document.getElementById('rfx-pings')?.children ?? [])]) if (old.dataset.order === id) old.remove(); }
+function drop(id) { for (const old of [...(document.getElementById('rfx-pings')?.querySelectorAll('.rfx-ping') ?? [])]) if (old.dataset.order === id) old.remove(); }
+const notes = (box) => [...box.querySelectorAll('.rfx-ping')];
+/** Two or more notes: one button that takes them all away, always under the last. */
+function tidy(box) {
+  box.querySelector('.rfx-clear')?.remove(); if (notes(box).length < 2) return;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'rfx-clear'; b.textContent = 'Clear all'; b.addEventListener('click', () => box.replaceChildren()); box.append(b);
+}
 function toast(p, go) {
   let box = document.getElementById('rfx-pings');
-  if (!box) { box = document.createElement('div'); box.id = 'rfx-pings'; box.setAttribute('role', 'log'); box.setAttribute('aria-label', 'Fixer messages'); document.body.append(box); }
+  if (!box) { box = document.createElement('div'); box.id = 'rfx-pings'; box.setAttribute('role', 'log'); box.setAttribute('aria-label', 'Fixer messages'); document.body.append(box); new MutationObserver(() => { if (notes(box).length < 2) box.querySelector('.rfx-clear')?.remove(); }).observe(box, { childList: true }); }
   const el = document.createElement('div'), main = document.createElement('button'), shut = document.createElement('button');
   el.className = `rfx-ping ${p.kind}`; main.type = shut.type = 'button'; main.className = 'go'; shut.className = 'shut'; shut.textContent = '×'; shut.setAttribute('aria-label', 'Dismiss');
-  const head = document.createElement('b'); head.textContent = p.tab === 'gigs' ? 'Gigs' : p.tab === 'gm' ? 'Fixer · GM' : 'Fixer'; const text = document.createElement('span'); text.textContent = p.text; main.append(head, text); el.append(main, shut);
+  const head = document.createElement('b'); head.textContent = p.tab === 'gigs' ? 'Gigs' : p.tab === 'gm' ? 'Fixer · GM' : p.from ?? 'Fixer'; const text = document.createElement('span'); text.textContent = p.text; main.append(head, text); el.append(main, shut);
   let timer; const wait = () => { timer = setTimeout(() => el.remove(), STAY); }, stop = () => clearTimeout(timer);
   main.addEventListener('click', () => { stop(); el.remove(); go(); }); shut.addEventListener('click', () => { stop(); el.remove(); });
   el.addEventListener('pointerenter', stop); el.addEventListener('pointerleave', wait);
   // One line per order: a newer one takes the place of the older.
-  el.dataset.order = p.orderId ?? p.tab; for (const old of [...box.children]) if (old.dataset.order === el.dataset.order) old.remove();
-  box.append(el); while (box.children.length > KEEP) box.firstChild.remove(); wait();
+  el.dataset.order = p.orderId ?? p.tab; for (const old of notes(box)) if (old.dataset.order === el.dataset.order) old.remove();
+  box.append(el); while (notes(box).length > KEEP) notes(box)[0].remove(); tidy(box); wait();
 }

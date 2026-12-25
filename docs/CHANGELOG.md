@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0 (2026-12-25)
+From Kieran's fourth pass, playing whole deals.
+- **Every button and step says what it does** when you point at it.
+- **"It arrives now" is "On to the dealer"**: it only ends the wait for that deal.
+- **Colours:** dealer's price and Haggle amber, "I'll play the dealer" yellow, moving a deal on green.
+- **Messages** say who is talking (the client's name, "The dealer") and have a "Clear all".
+- **Shop:** "Via a Fixer" in the list, a "View item" button with the picture, and an item that can't be sold yet is marked red.
+
 ## 0.13.3 (2026-12-25)
 - Long lines on an order now really wrap.
 

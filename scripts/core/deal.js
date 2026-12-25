@@ -63,5 +63,6 @@ export function trackOf(o, { live = o.live } = {}) {
   const s = o.steps ?? {}, over = o.state === 'delivered', dealer = o.track ? o.track.dealer : hasDealer(o.line.unitPrice);
   const list = [['ordered', 'Ordered', !!o.claim], ['sourcing', 'Sourcing', !!s.buy || (dealer && atDealer(o))], ...(dealer ? [['dealer', 'The dealer', !!s.stock]] : []), ['ready', o.npc ? 'The client' : "Order's ready", o.npc ? !!s.wallet || over : !!o.hands.fixer], ...(o.npc ? [] : [['paid', 'Paid', over]])];
   let now = !['refunded', 'ended', 'refunding'].includes(o.state);
-  return list.map(([id, label, done]) => { const at = done ? 'done' : now ? 'now' : ''; if (!done) now = false; return { id, label, at }; });
+  return list.map(([id, label, done]) => { const at = done ? 'done' : now ? 'now' : ''; if (!done) now = false; return { id, label, at, tip: STEP[o.npc && id === 'ready' ? 'client' : id] }; });
 }
+const STEP = { ordered: 'Asked for. The Fixer can take it or turn it down.', sourcing: "The Fixer's hours are spent and the goods are on their way.", dealer: 'Found it. The Fixer buys it from the dealer with their own money.', ready: 'The Fixer has the goods and says when they are ready.', client: 'The Fixer meets the client, hands it over and is paid.', paid: 'The buyer pays, with a click of their own.' };

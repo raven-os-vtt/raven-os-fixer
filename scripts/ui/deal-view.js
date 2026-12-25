@@ -6,6 +6,20 @@ import { asking, dealerPrice, dealerLine, atDealer, onHim, playing } from '../co
 import { inTransit } from '../core/orders.js';
 
 const B = (action, text, kind = '', more = {}) => ({ action, text, kind, ...more });
+/** What each button does, for when someone points at it. By action, or by action and what it is for. */
+const TIP = {
+  accept: 'You agree to the new price. Nothing is paid yet.', decline: 'The price you agreed to before stands.', receive: 'Takes this amount from your eurobucks and closes the deal.',
+  buy: 'Pays from your own pocket. The goods go on your sheet.', give: 'Tells the buyer it is ready. They pay with a click of their own.', 'give/npc': 'You go and meet the client with the goods.',
+  outYes: 'Ends the deal for both of you. Hours stay spent; the Fixer keeps what was bought.', outNo: 'The deal goes on as it was.', outAsk: 'Asks the other one to end the deal. It only ends if they agree.', outBack: 'Takes back that you want out.',
+  reprice: 'Asks the buyer for another price. If they say no, the old one stands.', 'walk/dealer': 'You leave without buying. Your hours stay spent and the buyer pays nothing.', 'walk/has': 'The goods stay yours. The client gets nothing and pays nothing.',
+  arrive: "Ends the wait for this deal only and moves it to its next step. The campaign date and the Fixer's hours don't change.", asks: 'Change what the dealer wants, and what they say about it. The Fixer pays this.',
+  dealer: 'You act as the dealer: once the Fixer puts the money down, the deal waits for you.', undealer: 'The deal no longer waits for you at the dealer.', delay: 'Pick a later date, with a reason if you like.',
+  'keep/npc': 'You act as the client: when the Fixer gets there, the deal waits for you.', keep: 'When everyone has agreed, nothing is paid or handed over until you let it go on.', letgo: 'The deal goes on by itself again.',
+  undo: 'Takes back money, goods and hours, as if the deal never happened. Shows what changes first.',
+  'stand/npc': 'You pay as the client and take the goods.', 'stand/fixer': "For a player who isn't here: says the order is ready.", 'stand/customer': "For a player who isn't here: pays from their eurobucks.",
+  'move/hand': 'You take the money and hand over the goods.', 'move/rob': 'Takes it from the Fixer at once and ends the deal.', 'move/off': 'You end it. Nothing changes hands.', 'move/say': 'A line the Fixer sees.',
+};
+const tipped = (b, o) => { const more = b.go ?? b.side ?? (o.npc && ['give', 'keep'].includes(b.action) ? 'npc' : b.action === 'walk' ? (onHim(o) ? 'has' : 'dealer') : null); return { ...b, tip: TIP[`${b.action}/${more}`] ?? TIP[b.action] ?? '' }; };
 /** `x`: { me: 'fixer' | 'customer' | 'gm', fixer, buyer, eb, online, where (goods.js whereIs), wait (why it is parked, for this person), extra (would he take the extra unit) } */
 export function dealView(o, can, x) {
   const { me, fixer, buyer, eb, online, where, wait } = x, his = me === 'fixer', hers = me === 'customer', gm = me === 'gm', item = o.line.name, due = eb(o.charge ?? o.authorizedTotal);
@@ -54,16 +68,16 @@ export function dealView(o, can, x) {
   if (gm) {
     if (can['meet-dealer']) b.push(B('move', 'Hand it over', 'go', { go: 'hand' }), B('move', 'Take the money and run…', 'bad', { go: 'rob' }), B('move', 'Call it off…', 'bad', { go: 'off' }), B('move', 'Say something…', 'cyan', { go: 'say' }));
     if (can['meet-client']) b.push(B('stand', `Pay ${due} and take it`, 'go', { side: 'npc' }), B('move', 'Grab it and run…', 'bad', { go: 'rob' }), B('move', 'Walk away…', 'bad', { go: 'off' }), B('move', 'Say something…', 'cyan', { go: 'say' }));
-    if (can.arrive) b.push(B('arrive', 'It arrives now', 'set'));
-    if (can.asks) b.push(B('asks', `Dealer's price: ${eb(asking(o))}…`, 'set'));
-    if (can.dealer) b.push(B('dealer', "I'll play the dealer", 'purple')); if (can.undealer) b.push(B('undealer', 'Let the dealer run by himself', 'purple'));
+    if (can.arrive) b.push(B('arrive', o.track.dealer ? 'On to the dealer' : 'The goods are in', 'green'));
+    if (can.asks) b.push(B('asks', `Dealer's price: ${eb(asking(o))}…`, 'amber'));
+    if (can.dealer) b.push(B('dealer', "I'll play the dealer", 'yellow')); if (can.undealer) b.push(B('undealer', 'Let the dealer run by himself', 'purple'));
     if (can['meet-say']) b.push(B('move', 'Say something as the dealer…', 'cyan', { go: 'say' }));
     if (can.delay) b.push(B('delay', 'Delay…', 'cyan'));
     if (can.keep && !asClient) b.push(B('keep', o.npc ? `I'll play ${buyer}` : 'Hold this deal', 'purple')); if (can.letgo) b.push(B('letgo', o.npc ? `Let ${buyer} run by himself` : 'Let it go on', o.npc ? 'purple' : 'set'));
     if (can['stand-fixer']) b.push(B('stand', `Say it's ready for ${fixer}`, 'cyan', { side: 'fixer' })); if (can['stand-customer']) b.push(B('stand', `Pay for ${buyer}`, 'cyan', { side: 'customer' }));
     if (can.undo) b.push(B('undo', 'Undo everything…', 'bad'));
   }
-  return { label, cls, note: [note, ...more].filter(Boolean).join(' '), first: b.slice(0, mid), rest: b.slice(mid) };
+  return { label, cls, note: [note, ...more].filter(Boolean).join(' '), first: b.slice(0, mid).map((x) => tipped(x, o)), rest: b.slice(mid).map((x) => tipped(x, o)) };
 }
 /** How it ended when nobody got what they asked for. */
 export function endedText(o, { me, fixer, buyer, eb }) {

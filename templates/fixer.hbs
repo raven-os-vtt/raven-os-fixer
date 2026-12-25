@@ -33,7 +33,8 @@
     <div class="rfx-right">
       {{#if detail}}
       <h3 class="ros-hd">{{detail.name}}</h3>
-      <p class="ros-note">{{#if detail.category}}{{detail.category}} · {{/if}}{{detail.unit}}{{#if detail.source}} · {{detail.source}}{{/if}} · <a data-action="openItem" data-uuid="{{detail.uuid}}">details</a></p>
+      <p class="ros-note">{{#if detail.category}}{{detail.category}} · {{/if}}{{detail.unit}}{{#if detail.source}} · {{detail.source}}{{/if}}</p>
+      <button type="button" class="rfx-view" data-action="openItem" data-uuid="{{detail.uuid}}" title="Opens the item's own card, with everything about it."><img src="{{detail.img}}" alt="" onerror="this.remove()"><span>View item</span></button>
       {{#if noShopper}}
         <div class="rfx-line total"><span>Price</span><b>{{detail.price}}</b></div>
         <p class="ros-note">Just looking. You can't order this until one of your characters is set up to shop: ask your GM.</p>
@@ -49,8 +50,8 @@
         {{#if detail.needsApproval}}<p class="rfx-warn">Restricted: this order waits for the GM's approval before anything moves.</p>{{/if}}
         {{#if detail.fixerName}}<p class="ros-note">One click approves exactly this item and quantity, up to this total. {{detail.fixerName}} can deliver at this price or less without asking you again. A higher price comes back to you first.</p>{{/if}}
       {{else}}
-        <p class="rfx-warn">{{detail.reason}}</p>
-        <p class="ros-note">{{#if needsPairing}}You're in a crew, but your GM hasn't said which of your characters is in it, so this character can't reach its Fixer yet.{{else if noFixers}}No Fixer is set up for your crew.{{else}}Nobody you can reach sells this yet.{{/if}} This isn't a ban: another route (a market, a contact, the GM) can still supply it.</p>
+        {{#if detail.broken}}<p class="rfx-broken" role="alert"><b>⚠ Can't be sold yet</b>{{detail.broken}}. The GM has to look at this item first.</p>{{else}}<p class="rfx-warn">{{detail.reason}}</p>{{/if}}
+        {{#unless detail.broken}}<p class="ros-note">{{#if needsPairing}}You're in a crew, but your GM hasn't said which of your characters is in it, so this character can't reach its Fixer yet.{{else if noFixers}}No Fixer is set up for your crew.{{else}}Nobody you can reach sells this yet.{{/if}} This isn't a ban: another route (a market, a contact, the GM) can still supply it.</p>{{/unless}}
       {{/if}}
       {{else}}
       <p class="ros-empty">{{hint}}</p>

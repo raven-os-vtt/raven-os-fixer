@@ -265,8 +265,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const av = availability(p, ctx, registry);
       if (av.hidden) continue;
       const retail = av.offers.some((o) => o.kind === 'retail'), via = av.offers.filter((o) => o.kind !== 'retail');
-      const chip = av.offers.length ? (retail ? { text: 'Retail', cls: 'ok' } : { text: `Via ${via[0].label}${via.length > 1 ? ` +${via.length - 1}` : ''}`, cls: 'fixer' })
-        : { text: av.reason, cls: av.review?.length ? 'review' : 'none' };
+      const chip = av.offers.length ? (retail ? { text: 'Retail', cls: 'ok' } : { text: 'Via a Fixer', cls: 'fixer' })
+        : { text: av.review?.length ? `⚠ ${av.review.join(', ')}` : av.reason, cls: av.review?.length ? 'review' : 'none' };
       if (av.needsApproval && av.offers.length) chip.text += ' · GM approval';
       const unit = purchaseUnit(p);
       rows.push({ uuid: p.uuid, name: p.name, img: p.img, key: p.name.toLowerCase(), type: TYPE_LABEL[p.type] ?? p.type, price: Number.isSafeInteger(p.price) ? eb(p.price) : '?', unit: unit.size > 1 ? unit.label : '', chip, sel: p.uuid === this.picked, av, p });
@@ -283,7 +283,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const fixer = offer?.fixerActorId ? fixers.find((f) => f.actorId === offer.fixerActorId) : null;
       const hours = offer ? (fixer ? fixerSourcingHours(cat, { qty: this.qty, delivery: !(dealTrack() && liveAllowed([actor.id, fixer.actorId])) }) : retailHours()) : null;
       const named = (o) => fixers.find((f) => f.actorId === o.fixerActorId)?.name ?? o.label, own = retailHours(), handOff = liveAllowed([actor?.id]) && setting('handOff') !== false;
-      detail = { name: p.name, price: row.price, img: p.img, uuid: p.uuid, source: p.source, pack: p.packLabel, category: cat ? TIER_LABELS[cat] : null,
+      detail = { name: p.name, price: row.price, img: p.img, uuid: p.uuid, broken: row.av.review?.length ? row.av.review.join(', ') : null, source: p.source, pack: p.packLabel, category: cat ? TIER_LABELS[cat] : null,
         unit: unit.size > 1 ? `Sold as a ${unit.label}` : 'Sold singly', gets: this.qty * unit.size, qty: this.qty, reason: row.av.reason,
         choose: offers.length > 1 && !offer,
         routes: offers.map((o) => { const retail = o.kind === 'retail', price = eb(lineTotal(o.unitPrice, this.qty)); return { id: o.routeId, on: o.routeId === offer?.routeId, retail, label: retail ? 'Buy retail' : `Ask ${named(o)}`, price: retail ? price : `up to ${price}`,

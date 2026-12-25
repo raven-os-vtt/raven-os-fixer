@@ -60,3 +60,10 @@ test('no old Hand Off strip on the track, and no track on an order that never go
   const w = await setup(); await w.place('o1'); await run(w); for (const [c, tab] of [[w.steven, 'desk'], [w.peon, 'orders'], [w.gm, 'gm']]) assert.equal(find((await open(c, tab)).ctx, 'o1').hand, null);
   await w.request('o2'); await w.peon.store.append('cancel', 'o2', {}); await w.settle(); assert.deepEqual((await see(w, 'buyer', 'o2')).steps, []); w.close();
 });
+test('every button of a deal says what it does, and a line comes from whoever says it', async () => {
+  const w = await setup(), S = eye(w, 'steven'); const views = async (id) => { const out = []; for (const [c, tab] of [[w.steven, 'desk'], [w.peon, 'orders'], [w.gm, 'gm']]) { const v = find((await open(c, tab)).ctx, id); if (v?.deal) out.push(...v.deal.first, ...v.deal.rest); if (v) assert.ok((v.steps ?? []).every((x) => x.tip)); } return out; }; const all = [];
+  await w.place('o1'); await run(w); all.push(...await views('o1')); await click(w, 'fixer', 'buy', { id: 'o1' }); all.push(...await views('o1')); await click(w, 'fixer', 'give', { id: 'o1' }); all.push(...await views('o1'));
+  await post(w); all.push(...await views('n1')); await click(w, 'gm', 'dealer', { id: 'n1' }); await click(w, 'fixer', 'buy', { id: 'n1' }); all.push(...await views('n1')); await click(w, 'gm', 'move', { id: 'n1', go: 'hand' }); await click(w, 'gm', 'keep', { id: 'n1' }); await click(w, 'fixer', 'give', { id: 'n1' }); all.push(...await views('n1'));
+  assert.deepEqual(all.filter((b) => !b.tip).map((b) => b.text), []); assert.equal(all.find((b) => b.action === 'asks').kind, 'amber'); S();
+  const was = new Map(w.steven.store.visibleOrders().map((o) => [o.id, snapshot(o)])); await w.gm.executor.gmMove('n1', 'say', 'You alone?'); await run(w); const o = w.steven.store.visibleOrders().find((x) => x.id === 'n1'); assert.equal(pingFor(was.get('n1'), o, { userId: 'steven', isGM: false, who: { fixer: 'Ivars', buyer: 'Rourke' }, eb }).from, 'Rourke'); w.close();
+});
