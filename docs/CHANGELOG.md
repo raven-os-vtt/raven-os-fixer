@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.1 (2026-12-25)
+- **Haggle rolls count again.** Since 0.8.0 the Fixer's 1d10 was rolled but never added, so every Haggle came out at COOL + Trading + Operator Rank. The other side always rolled as it should.
+
 ## 0.11.0 (2026-12-24)
 From Kieran's second pass through the console. Needs Interface Core 0.13.0.
 - **Things take time.** Goods above 100eb arrive on a campaign date: a day for an Expensive item, longer for dearer ones, half of that when a contact asks around, at once from a contact's shelf. A new contact gets back to you after a day. A GM sets the times ("How long things take…").

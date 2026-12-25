@@ -27,12 +27,16 @@ const audience = () => [game.user.id, ...game.users.filter((u) => u.isGM && u.id
 /** 3D dice, if there are any, for the same people as the card. They are decoration: the roll waits a moment for them, never longer (in a background tab the animation does not end). */
 const DICE_WAIT = 5000;
 const dice3d = async (roll) => { try { if (game.modules.get('dice-so-nice')?.active) await Promise.race([game.dice3d?.showForRoll?.(roll, game.user, true, audience(), false), new Promise((r) => { setTimeout(r, DICE_WAIT); })]); } catch (e) { warn('3D dice', e); } };
-/** What RED's CPRRoll.roll() does (0.93.2, modules/rolls/cpr-rolls.js), without showing the dice to everyone. */
-async function rollQuietly(roll) {
-  const die = async () => { const r = await new foundry.dice.Roll(roll.formula).evaluate(); await dice3d(r); return r; };
-  roll._roll = await die(); roll.initialRoll = roll._roll.total; roll.faces = roll._roll.terms[0].results.map((r) => r.result);
-  if (roll.wasCritical() && roll.calculateCritical) { roll._critRoll = await die(); roll.criticalRoll = roll._critRoll.total; }
-  roll._computeResult();
+/**
+ * RED's own roll (0.93.2, modules/rolls/cpr-rolls.js), without showing the dice to everyone. RED's total is worked out from the
+ * roll object itself, so that very object has to be rolled: a die beside it never counts (0.8.0 to 0.11.0 did that, and every
+ * Haggle came out at the bare base).
+ */
+export async function rollQuietly(roll) {
+  if (!roll._evaluated) await roll.evaluate();
+  await dice3d(roll);
+  await roll.roll(); // already evaluated: this only reads the faces and adds everything up
+  return roll;
 }
 /**
  * Roll one attempt. Resolves to null when the player closed the dialog (nothing happened), else to the two totals and a
