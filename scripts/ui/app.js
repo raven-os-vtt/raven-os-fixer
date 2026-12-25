@@ -45,8 +45,9 @@ const DONE = new Set([STATE.DELIVERED, STATE.DECLINED, STATE.CANCELLED, STATE.RE
 const openFirst = (list) => { const rank = (v) => (v.can.accept || v.can.receive || v.can.give || v.can.buy || v.can['out-yes'] ? 0 : v.done ? 2 : 1); return list.map((v, i) => [v, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([v]) => v); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const spanless = (h) => (h ? `here in ${spanText(h)}` : 'here at once');
-/** What a reset gave back, for whoever it concerns. */
-const lines0 = (o, isGM, who, mine) => (o.refund?.adjust ?? []).filter((x) => isGM || mine(x.actorId)).map((x) => `${isGM ? `${who(x.actorId)} ` : ''}${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.kind === 'goods' ? `−${x.amount} × ${x.name}` : `+${x.amount}h`}`).join('; ').replace(/$/, (o.refund?.adjust ?? []).length ? '.' : '');
+/** What a reset gives back, added up per person: someone who paid and was paid the same reads nothing. */
+const added = (adjust) => { const by = new Map(); for (const x of adjust ?? []) { const k = `${x.actorId}/${x.kind}/${x.kind === 'goods' ? x.name : ''}`; by.set(k, { ...x, amount: (by.get(k)?.amount ?? 0) + x.amount }); } return [...by.values()].filter((x) => x.amount); };
+const lines0 = (o, isGM, who, mine) => { const l = added(o.refund?.adjust).filter((x) => isGM || mine(x.actorId)).map((x) => `${isGM ? `${who(x.actorId)}: ` : ''}${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.kind === 'goods' ? `−${x.amount} × ${x.name}` : `+${x.amount}h of work`}`); return l.length ? `${l.join('; ')}.` : ''; };
 /** Will this order run on the deal track, or does it already? */
 const onTrack = (o) => !!o.track || (o.live && !o.claim && !!o.fixerActorId && o.fixerActorId !== o.customerActorId && dealTrack());
 const over0 = (o) => o.state === STATE.DELIVERED && !o.result?.simulated;
@@ -343,7 +344,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       note = `Resolved by the GM: “${o.resolution?.note ?? ''}”${isGM ? ` Kept: ${o.resolution?.kept?.join('; ') || 'nothing'}. Not carried out: ${o.resolution?.outstanding?.join(' ') || 'nothing.'}${o.resolution?.uncertain?.length ? ` Uncertain at the time: ${o.resolution.uncertain.join(' ')}` : ''}` : ' Nothing more will happen on this order.'}`; }
     if (o.state === STATE.CANCELLED && o.legacyCommitted?.length) { label = 'Cancelled · resources committed'; cls = 'attention'; }
     if (!way && o.state === STATE.SETTLING && o.paused && isGM) note += ' To stop it, use Pause for review.';
-    const hand = inHand(o) && o.paused && !way ? this.#handView(o, can, { online, isGM, why }) : null;
+    const hand = inHand(o) && o.paused && !way && !o.track ? this.#handView(o, can, { online, isGM, why }) : null;
     if (hand) { label = hand.label; cls = 'handoff'; note = hand.note; }
     if (o.state === STATE.REFUNDED && o.calledOff) { label = 'Called off'; const his = isGM || o.fixerUserId === game.user.id;
       note = `The GM called this deal off. Nothing was paid and nothing changed hands.${!his ? '' : o.keepHours ? ` The hours ${isGM ? `${first(o.fixerActorId)} ` : 'you '}put in stay spent.` : (o.refund?.adjust ?? []).some((x) => x.kind === 'hours') ? ` ${o.refund.adjust.find((x) => x.kind === 'hours').amount}h went back into ${isGM ? `${first(o.fixerActorId)}'s` : 'your'} banked work hours.` : ''}`; }
@@ -355,7 +356,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (o.state === STATE.SETTLING) { label = deal.label; cls = deal.cls; note = deal.note; }
     }
     if (o.state === STATE.ENDED) { cls = 'resolved'; note = endedText(o, { me: isGM ? 'gm' : o.fixerUserId === game.user.id ? 'fixer' : 'customer', fixer: first(o.fixerActorId), buyer: npc ? npc.name : first(o.customerActorId), eb }); }
-    if (o.state === STATE.DELIVERED && o.track && o.result) { const p = o.result.place, paid = eb(o.result.charge), it = `${o.result.deliver?.amount} × ${o.line.name}`; label = 'Done'; note = npc ? `${buyer} paid ${paid} for ${it}.` : `${first(o.customerActorId)} paid ${paid}. ${p?.at === 'place' ? `${it} is in ${p.name}.` : p?.at === 'none' ? 'The goods had changed hands already.' : `${it} is with ${first(o.customerActorId)} now.`}`; }
+    if (o.state === STATE.DELIVERED && o.track && o.result) { const p = o.result.place, paid = eb(o.result.charge), it = `${o.result.deliver?.amount} × ${o.line.name}`; label = 'Done'; note = npc ? `${buyer} paid ${paid} for ${it}.` : `${first(o.customerActorId)} paid ${paid}. ${p?.at === 'place' ? `${it} is ${p.how ?? 'in'} ${p.name}.` : p?.at === 'none' ? 'The goods had changed hands already.' : `${it} is with ${first(o.customerActorId)} now.`}`; }
     if (o.state === STATE.REFUNDED && o.undone) { label = 'Reset by the GM'; note = `The GM took this whole deal back. ${lines0(o, isGM, who, mineActor) || 'Nothing of yours had moved.'}`; }
     const panel = isGM && this.panel?.id === o.id ? this.#panelView(o) : null;
     const priv = isGM && o.state === STATE.RESOLVED ? gmNotes(o.id).map((n) => ({ text: n.text, by: game.users.get(n.by)?.name ?? 'a GM' })) : [];
@@ -612,7 +613,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** GM: the emergency button. Shows exactly what changes first. */
   static #undo(ev, el) { return this.#do(async () => { const o = this.#may(el, 'undo'), v = assessOrder(o.id), who = (id) => game.actors.get(id)?.name ?? 'someone who no longer exists';
     if (v.refund.blocked.length) throw new Error(v.refund.blocked.join(' '));
-    const rows = v.refund.adjust.map((x) => `<li>${esc(who(x.actorId))} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.kind === 'goods' ? `loses ${x.amount} × ${esc(x.name)}` : `gets ${x.amount}h back`}</li>`), lost = o.steps.stock && !v.refund.adjust.some((x) => x.kind === 'goods');
+    const rows = added(v.refund.adjust).map((x) => `<li>${esc(who(x.actorId))} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.kind === 'goods' ? `loses ${x.amount} × ${esc(x.name)}` : `gets ${x.amount}h back`}</li>`), lost = o.steps.stock && !v.refund.adjust.some((x) => x.kind === 'goods');
     if (!(await DialogV2.confirm({ window: { title: `Undo everything · ${o.line.name}` }, classes: ['ros', 'rfx'], position: { width: 440 }, rejectClose: false, content: `<div class="ros-root ros-pad"><p>As if this deal never happened:</p><ul class="rfx-undo">${rows.join('') || '<li>Nothing has moved yet.</li>'}</ul>${lost ? '<p class="ros-note">The goods can no longer be found (used, sold or stacked). Take those back by hand.</p>' : ''}</div>` }))) return;
     await gmUndo(o.id); return 'The deal is being taken back.'; }); }
   static async #stand(ev, el) { try { await gmStand(el.dataset.id, el.dataset.side); this.#say('Accepted.'); } catch (e) { this.#say(e.message); } }

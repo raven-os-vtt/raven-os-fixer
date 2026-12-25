@@ -54,5 +54,9 @@ for (const [how, go, end] of [['pays', null, ['delivered', 5100, /Rourke paid 60
 test('NPC client nobody plays: he goes there and is paid', async () => { const w = await setup(); await post(w); await click(w, 'fixer', 'buy', { id: 'n1' }); await click(w, 'fixer', 'give', { id: 'n1' }); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS')], ['delivered', 5100]); w.close(); });
 test('the reset reads the same to everyone it concerned', async () => {
   const w = await setup(), P = eye(w, 'peon'); await w.place('o1'); await run(w); await click(w, 'fixer', 'buy', { id: 'o1' }); await click(w, 'fixer', 'give', { id: 'o1' }); await click(w, 'buyer', 'receive', { id: 'o1' }); P(); await w.gm.executor.gmUndo('o1'); await run(w); await run(w);
-  assert.deepEqual([w.order('o1').state, w.eb('RONIN'), w.eb('IVARS'), w.bank('IVARS') + 8 * w.daysOf('IVARS')], ['refunded', 5000, 5000, 40]); assert.deepEqual(P(), ['off: Assault Rifle: the GM took the whole deal back.']); const b = await see(w, 'buyer', 'o1'); assert.equal(b.label, 'Reset by the GM'); assert.match(b.note, /\+500eb/); w.close();
+  assert.deepEqual([w.order('o1').state, w.eb('RONIN'), w.eb('IVARS'), w.bank('IVARS') + 8 * w.daysOf('IVARS')], ['refunded', 5000, 5000, 40]); assert.deepEqual(P(), ['off: Assault Rifle: the GM took the whole deal back.']); const b = await see(w, 'buyer', 'o1'); assert.equal(b.label, 'Reset by the GM'); assert.match(b.note, /\+500eb/); const f = await see(w, 'fixer', 'o1'); assert.match(f.note, /whole deal back\. \+4\.5h of work\.$/, 'he paid 500 and got 500: no eurobucks to mention'); w.close();
+});
+test('no old Hand Off strip on the track, and no track on an order that never got anywhere', async () => {
+  const w = await setup(); await w.place('o1'); await run(w); for (const [c, tab] of [[w.steven, 'desk'], [w.peon, 'orders'], [w.gm, 'gm']]) assert.equal(find((await open(c, tab)).ctx, 'o1').hand, null);
+  await w.request('o2'); await w.peon.store.append('cancel', 'o2', {}); await w.settle(); assert.deepEqual((await see(w, 'buyer', 'o2')).steps, []); w.close();
 });

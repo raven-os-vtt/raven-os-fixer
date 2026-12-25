@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.1 (2026-12-25)
+From the first play-through of 0.13.0.
+- The old "not yet / not yet" strip is gone from deals on the track, and orders that never got anywhere show no track.
+- Dropping the goods in a stash shows at once on the "Order's ready" button.
+- The "Found it" and "Order's ready" cards go away once that is done.
+- A reset is added up per person: who paid 500 and was paid 500 reads nothing about money.
+
 ## 0.13.0 (2026-12-25)
 **A deal is played out, step by step.** Every live order through a Fixer shows a track: Ordered, Sourcing, The dealer, Order's ready, Paid.
 - **The dealer.** Once the goods are found (above 100eb), the Fixer hears what the dealer wants and pays it from their own pocket, haggles, or walks away. Asking the buyer for more is optional. Up to 100eb the goods are bought without a meeting.

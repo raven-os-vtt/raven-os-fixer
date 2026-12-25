@@ -20,11 +20,16 @@ const all = (since) => newsFor({ orders: visibleOrders(), contacts: contacts() }
 /** This session's news, newest first, for the console. */
 export const news = () => session;
 export function putAway() { session = []; document.getElementById('rfx-fanfare')?.remove(); }
+/** "Go see them" and "Pay" are only true until it's done: take such a card away once the order has moved on. */
+function stale() { const el = document.getElementById('rfx-fanfare'); if (!el || !shown.some((n) => ['found', 'ready'].includes(n.kind))) return; const now = new Set(all(0).map((n) => n.id));
+  if (shown.every((n) => !now.has(n.id))) el.remove(); else for (const [i, n] of shown.entries()) if (['found', 'ready'].includes(n.kind) && !now.has(n.id)) el.querySelector(`[data-go="${i}"]`)?.closest('article')?.remove(); }
+let shown = [];
 /** Anything new since this player last looked? The very first look only learns how things are. */
 export function watchNews(open, delay = 400) {
   if (game.user.isGM) return; clearTimeout(soon);
   soon = setTimeout(async () => {
     try {
+      stale(); const known = new Set(all(0).map((n) => n.id)); session = session.filter((n) => !['found', 'ready'].includes(n.kind) || known.has(n.id));
       const saved = game.user.flags?.[MOD]?.newsAt, since = Math.max(saved ?? 0, mark ?? 0), fresh = all(since), late = first; first = false;
       if (!fresh.length) { if (saved === undefined) { mark ??= 0; await game.user.update({ [`flags.${MOD}.newsAt`]: 1 }); } return; }
       mark = fresh.at(-1).at; await game.user.update({ [`flags.${MOD}.newsAt`]: mark });
@@ -37,7 +42,7 @@ export function watchNews(open, delay = 400) {
   }, delay);
 }
 function fanfare(list, open, late) {
-  document.getElementById('rfx-fanfare')?.remove();
+  document.getElementById('rfx-fanfare')?.remove(); shown = list;
   const el = document.createElement('section'); el.id = 'rfx-fanfare'; el.className = list.some((n) => n.kind === 'contact') ? 'contact' : list.every((n) => n.kind === 'lost') ? 'lost' : list.some((n) => n.kind === 'found') ? 'found' : ''; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'News from the Fixer');
   const card = (n, i) => (n.kind === 'contact' ? `<article class="who"><span class="sign"><i class="fa-solid ${ICON[Object.keys(TRADES).find((k) => TRADES[k].label === n.trade)] ?? 'fa-user-secret'}" aria-hidden="true"></i></span><div><small>${HEAD.contact}${n.preview ? ' · preview' : ''}</small><h2>${esc(n.title)}</h2><p>${esc(n.trade)} · ${esc(n.who)}</p><blockquote>“${esc(n.text)}”</blockquote><button type="button" data-go="${i}">See what they have</button></div></article>`
     : `<article class="${n.kind}"><img src="${esc(n.img)}" alt=""><div><small>${HEAD[n.kind]}${n.preview ? ' · preview' : ''}</small><h3>${esc(n.title)}</h3>${n.kind === 'found' ? `<blockquote>${esc(n.text)}</blockquote><p>${esc(n.extra)}</p>` : `<p>${esc(n.text)}</p>`}<button type="button" class="${n.go ? 'main' : ''}" data-go="${i}">${esc(n.go ?? 'Show me')}</button></div></article>`);

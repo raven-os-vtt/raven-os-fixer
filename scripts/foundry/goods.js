@@ -25,7 +25,7 @@ export function heldOf(o) {
 export function whereIs(o) {
   const want = o.line.qty * (o.line.unitSize ?? 1);
   for (const a of holders(o)) { const items = a.items.filter((i) => carries(o, i, ['hold'])); if (!items.length || amountOf(items) < want) continue;
-    return { at: a.id === o.fixerActorId ? 'fixer' : a.id === o.customerActorId ? 'buyer' : 'place', actorId: a.id, name: a.name, stuck: a.id === o.fixerActorId && items.some(loaded), items }; }
+    return { at: a.id === o.fixerActorId ? 'fixer' : a.id === o.customerActorId ? 'buyer' : 'place', how: a.type === 'character' ? 'with' : 'in', actorId: a.id, name: a.name, stuck: a.id === o.fixerActorId && items.some(loaded), items }; }
   return { at: 'none', actorId: null, name: null, stuck: false, items: [] };
 }
 /** The buyer's name on it, so it doesn't blend in with his own gear. */
@@ -36,7 +36,7 @@ export async function moveHeld(o, plan) {
   const from = game.actors.get(o.fixerActorId), left = from.items.filter((i) => mark(i).hold === o.id);
   if (given.length) { if (left.length) await from.deleteEmbeddedDocuments('Item', left.map((i) => i.id)); return { at: 'buyer', name: to.name }; } // a browser died in between: finish it
   if (w.at === 'none') return { at: 'none', name: null };
-  if (w.at !== 'fixer') { await rename(game.actors.get(w.actorId), w.items, plan.deliver.name, { hold: null, order: o.id }); return { at: w.at, name: w.name }; }
+  if (w.at !== 'fixer') { await rename(game.actors.get(w.actorId), w.items, plan.deliver.name, { hold: null, order: o.id }); return { at: w.at, name: w.name, how: w.how }; }
   const doc = await fromUuid(plan.deliver.uuid); if (!doc) throw new Error('The item is no longer in the catalogue.');
   const stack = doc.system?.amount !== undefined, data = doc.toObject(); delete data._id; data.flags = { ...(data.flags ?? {}), [MOD]: { order: o.id } }; if (stack) data.system.amount = plan.deliver.amount;
   await to.createEmbeddedDocuments('Item', Array.from({ length: stack ? 1 : plan.deliver.amount }, () => foundry.utils.deepClone(data)), { CPRsplitStack: true });

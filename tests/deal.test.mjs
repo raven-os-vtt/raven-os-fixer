@@ -36,7 +36,7 @@ test('the dealer is paid by the Fixer, the Fixer by the buyer, and only by the b
 });
 test('left in the stash: she pays, it stays there under its own name', async () => {
   const w = await setup(); await w.place('o1'); await run(w); await buy(w, 'o1'); await run(w); const i = w.A('IVARS').items.find((x) => x.flags?.[MOD]?.hold); w.s.run('gm', { op: 'createItems', actor: 'STASH', items: [i] }); w.s.run('gm', { op: 'deleteItem', actor: 'IVARS', id: i._id }); await w.settle();
-  await ready(w, 'o1'); await pay(w, 'o1'); await run(w); assert.deepEqual(books(w, 'o1'), ['delivered', 4500, 5000, 35.5, ['STASH:Assault Rifle']]); assert.deepEqual(w.order('o1').result.place, { at: 'place', name: 'The Last Haiku' }); w.close();
+  await ready(w, 'o1'); await pay(w, 'o1'); await run(w); assert.deepEqual(books(w, 'o1'), ['delivered', 4500, 5000, 35.5, ['STASH:Assault Rifle']]); assert.deepEqual(w.order('o1').result.place, { at: 'place', name: 'The Last Haiku', how: 'in' }); w.close();
 });
 test('gone after she said yes: nobody is paid until it is back', async () => {
   const w = await setup(); await w.place('o1'); await run(w); await buy(w, 'o1'); await run(w); await ready(w, 'o1'); await pay(w, 'o1'); const i = held(w, 'o1')[0]; w.s.run('gm', { op: 'deleteItem', actor: 'IVARS', id: i._id }); await w.settle(); await run(w);

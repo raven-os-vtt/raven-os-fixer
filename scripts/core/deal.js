@@ -58,9 +58,10 @@ export function stage(o) {
 }
 /** The track as steps to draw: [{ id, label, at: 'done' | 'now' | '' }]. null for orders that have none. */
 export function trackOf(o, { live = o.live } = {}) {
+  if (['cancelled', 'declined', 'resolved'].includes(o.state)) return null; // it never got anywhere
   if (!live || !o.fixerActorId || o.fixerActorId === o.customerActorId || (o.claim?.live && !o.track)) return null;
   const s = o.steps ?? {}, over = o.state === 'delivered', dealer = o.track ? o.track.dealer : hasDealer(o.line.unitPrice);
   const list = [['ordered', 'Ordered', !!o.claim], ['sourcing', 'Sourcing', !!s.buy || (dealer && atDealer(o))], ...(dealer ? [['dealer', 'The dealer', !!s.stock]] : []), ['ready', o.npc ? 'The client' : "Order's ready", o.npc ? !!s.wallet || over : !!o.hands.fixer], ...(o.npc ? [] : [['paid', 'Paid', over]])];
-  let now = !['cancelled', 'declined', 'refunded', 'resolved', 'ended', 'refunding'].includes(o.state);
+  let now = !['refunded', 'ended', 'refunding'].includes(o.state);
   return list.map(([id, label, done]) => { const at = done ? 'done' : now ? 'now' : ''; if (!done) now = false; return { id, label, at }; });
 }
