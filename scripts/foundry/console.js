@@ -45,7 +45,8 @@ export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null
       ...gigs().filter((g) => !gigDone(g) && (isGM || knowsGig(g, user.id))).flatMap((g) => [['acceptBy', 'answer by'], ['finishBy', 'finish by']].filter(([k]) => g[k]).map(([k, t]) => ({ id: `g-${g.id}-${k}`, at: g[k], name: `${g.title}: ${t}`, open: () => { open({ tab: 'gigs', orderId: `gig-${g.id}` }); } })))],
     tasks: () => rows(tasks().filter((t) => !t.gigId)),
     tiles: ({ actor, isGM }) => {
-      if (isGM) { const n = tasks().filter((t) => t.state === 'deal' || t.state === 'needs').length; return [{ id: 'deals', order: 20, label: 'Open deals', value: String(n), tone: n ? '' : 'dim', run: () => { open({ tab: 'gm' }); } }]; }
+      if (isGM) { const all = tasks().filter((t) => t.state === 'deal' || t.state === 'needs'), g = all.filter((t) => t.gigId).length, n = all.length - g; // gigs have a page of their own
+        return [{ id: 'deals', order: 20, label: 'Open deals', value: String(n), tone: n ? '' : 'dim', run: () => { open({ tab: 'gm' }); } }, { id: 'gigs', order: 25, label: 'Open gigs', value: String(g), tone: g ? '' : 'dim', run: () => { open({ tab: 'gigs' }); } }]; }
       const t = actor ? downtimeStatus(actor) : null, n = t?.kind === 'ok' ? potentialHours(t) : 0;
       return t?.kind === 'ok' ? [{ id: 'hours', order: 20, label: 'Hours to spend', value: `${n} h`, tone: n ? 'good' : 'dim', note: `${days(t.days)} and ${t.bank} h left over`, run: () => { open({ tab: myFixers().length ? 'desk' : 'shop' }); } }] : [];
     },

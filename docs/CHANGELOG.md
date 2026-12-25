@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.2 (2026-12-25)
+- Console: "Open deals" no longer counts gigs. They have a tile of their own.
+
 ## 0.11.1 (2026-12-25)
 - **Haggle rolls count again.** Since 0.8.0 the Fixer's 1d10 was rolled but never added, so every Haggle came out at COOL + Trading + Operator Rank. The other side always rolled as it should.
 
