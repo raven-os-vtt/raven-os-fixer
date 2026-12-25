@@ -247,3 +247,4 @@
 .rfx-undo { margin: 6px 0; padding-left: 18px; }
 #rfx-fanfare.found { border-color: #fcee0a; } #rfx-fanfare.found small { color: #fcee0a; } #rfx-fanfare.found blockquote { border-left-color: #fcee0a; }
 #rfx-fanfare button.main { background: #fcee0a; border-color: #fcee0a; color: #120608; }
+.ros.ros.rfx .rfx-order .over.note { white-space: normal; overflow: visible; text-overflow: clip; }

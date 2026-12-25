@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.2 (2026-12-25)
+- Wording: "dealer" instead of "supplier" on the track; an NPC's deal offers "I'll play <client>" instead of "Hold this deal", and nothing when the GM already does. Long lines on an order wrap instead of being cut off.
+- 0.13.1 asked for Interface Core 0.13.1 by mistake; it is 0.13.0 again.
+
 ## 0.13.1 (2026-12-25)
 From the first play-through of 0.13.0.
 - The old "not yet / not yet" strip is gone from deals on the track, and orders that never got anywhere show no track.

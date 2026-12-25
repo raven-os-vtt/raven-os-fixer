@@ -21,7 +21,7 @@
   {{#if offer.promise}}<div class="over note">Bonus: {{offer.promise}} if the special condition is met.</div>{{/if}}
   {{#if offer.tick}}<label class="rfx-met"><input type="checkbox" data-met="{{id}}" {{#if offer.tick.on}}checked{{/if}}> Special condition met (+{{offer.tick.amount}})</label>{{/if}}
   <div class="rfx-terms">{{#each offer.rows}}
-    <div class="rfx-term"><b>{{label}}</b><span>{{total}}{{#if bonus}} <i>with {{bonus}} bonus</i>{{/if}}</span><span>− {{cost}} supplier</span><span>{{hours}} work hours</span><span class="{{#if good}}good{{else}}bad{{/if}}">{{result}}</span>
+    <div class="rfx-term"><b>{{label}}</b><span>{{total}}{{#if bonus}} <i>with {{bonus}} bonus</i>{{/if}}</span><span>− {{cost}} {{../payee}}</span><span>{{hours}} work hours</span><span class="{{#if good}}good{{else}}bad{{/if}}">{{result}}</span>
       {{#if job}}<small>{{job}}</small>{{/if}}
       {{#if go}}<button type="button" class="ros-btn small {{#if first}}rfx-go{{else}}set{{/if}}" data-action="handover" data-handoff="{{kind}}" data-id="{{../id}}">{{button}} · {{total}}</button>{{/if}}</div>
   {{/each}}</div>
@@ -45,7 +45,7 @@
     {{#each hand.stand}}<button type="button" class="ros-btn small {{#if main}}rfx-go{{else}}set{{/if}}" data-action="stand" data-side="{{side}}" data-id="{{../id}}">{{text}}</button>{{/each}}
     {{#if can.arrive}}<button type="button" class="ros-btn small set" data-action="arrive" data-id="{{id}}">It arrives now</button>{{/if}}{{#if can.delay}}<button type="button" class="ros-mini cyan" data-action="delay" data-id="{{id}}">Delay…</button>{{/if}}
     {{#if can.letgo}}<button type="button" class="ros-btn small set" data-action="letgo" data-id="{{id}}">Let it go on</button>{{/if}}
-    {{#if can.keep}}<button type="button" class="ros-mini cyan" data-action="keep" data-id="{{id}}" title="Nothing changes hands until you let it go on.">Hold this deal</button>{{/if}}
+    {{#if keepText}}<button type="button" class="ros-mini cyan" data-action="keep" data-id="{{id}}">{{keepText}}</button>{{/if}}
     {{#if can.stop}}<button type="button" class="ros-mini bad" data-action="stop" data-id="{{id}}">It never arrives…</button>{{/if}}
     {{#if can.calloff}}<button type="button" class="ros-mini bad" data-action="calloff" data-id="{{id}}">Call it off…</button>{{/if}}
     {{#if can.resolve}}<button type="button" class="ros-btn small rfx-go" data-action="resolve" data-id="{{id}}">Resolve…</button>{{/if}}
