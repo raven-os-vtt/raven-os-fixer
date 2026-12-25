@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.3 (2026-12-25)
+- Long lines on an order now really wrap.
+
 ## 0.13.2 (2026-12-25)
 - Wording: "dealer" instead of "supplier" on the track; an NPC's deal offers "I'll play <client>" instead of "Hold this deal", and nothing when the GM already does. Long lines on an order wrap instead of being cut off.
 - 0.13.1 asked for Interface Core 0.13.1 by mistake; it is 0.13.0 again.
