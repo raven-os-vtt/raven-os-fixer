@@ -7,7 +7,7 @@
  */
 import { STATE, STATE_LABEL, WAIT, actionsFor, gmQueue, handsLeft, atHand, inTransit } from './orders.js';
 import { etaText } from './transit.js';
-import { stage, asking, dealerLine, dealerPrice, playing } from './deal.js';
+import { stage, asking, dealerLine, dealerPrice, playing, inTrouble } from './deal.js';
 
 const DONE = new Set([STATE.DELIVERED, STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED, STATE.ENDED]);
 const WITH_GM = new Set([STATE.ATTENTION, STATE.REVIEW, STATE.RECONCILE, STATE.REFUNDING]);
@@ -33,6 +33,7 @@ function forPerson(o, { userId, who, eb, world }) {
     if (fixer && at === 'found') return row('fixer', 'needs', `The dealer has ${item(o)}`, `“${dealerLine(o)}” ${eb(dealerPrice(o))}.`, 'Go see them');
     if (fixer && at === 'has') return row('fixer', 'needs', `${item(o)} for ${who.buyer}`, o.pending ? `Waiting for ${who.buyer} to answer ${eb(o.pending.total)}.` : o.npc ? `You have it. ${who.buyer} pays ${due}.` : `You have it. Tell ${who.buyer} when it's ready.`, o.npc ? 'Meet them' : "It's ready");
     if (mine && at === 'ready' && can.has('receive')) return row('customer', 'needs', `${item(o)} is ready`, `${who.fixer} has it for you. ${due}.`, 'Pay');
+    if (fixer && inTrouble(o)) return row('fixer', 'needs', `It's going sideways: ${item(o)}`, `With ${playing(o) === 'client' ? who.buyer : 'the dealer'}. Play it out.`, 'Open');
     const side = fixer ? 'fixer' : 'customer', name = fixer ? `${item(o)} for ${who.buyer}` : `${item(o)} from ${who.fixer}`;
     return row(side, 'waiting', name, coming(o, world) ? `${coming(o, world)}${o.eta.note ? ` “${o.eta.note}”` : ''}` : at === 'dealer' && fixer ? 'The dealer is looking at your money.' : at === 'ready' ? (o.npc ? `You are with ${who.buyer}.` : `Waiting for ${who.buyer} to pay ${due}.`) : at === 'paid' ? 'It goes through when a GM is connected.' : at === 'held' && o.paused ? why(o.paused) ?? 'Under way.' : fixer ? 'Under way.' : `${who.fixer} is on it.`);
   }
@@ -60,10 +61,11 @@ function forGM(orders, { who, eb, now, world }) {
     if (DONE.has(o.state)) continue;
     const w = who(o), can = new Set(actionsFor(o, { userId: null, isGM: true })), due = eb(o.charge ?? o.authorizedTotal), left = waits(o) ? handsLeft(o) : [];
     const hold = can.has('letgo') ? 'letgo' : can.has('keep') ? 'keep' : null, pair = !o.fixerActorId ? `${w.buyer}, retail, ${due}.` : o.fixerActorId === o.customerActorId ? `${w.fixer}, for their own use, ${due}.` : `${w.fixer} to ${w.buyer}, ${due}.`, way = coming(o, world);
-    const row = (state, title, detail, action = 'Open') => out.push({ id: o.id, orderId: o.id, tab: 'gm', state, title, detail, action, actorId: null, hold, arrive: can.has('arrive'), toDealer: !!o.track?.dealer });
+    const row = (state, title, detail, action = 'Open') => out.push({ id: o.id, orderId: o.id, tab: 'gm', state, title, detail, action, actorId: null, hold, arrive: can.has('arrive') });
     const at = stage(o), asDealer = can.has('dealer'), push = (state, title, detail, action = 'Open') => { row(state, title, detail, action); Object.assign(out.at(-1), { dealer: asDealer }); };
     if (at) {
-      if (at === 'dealer') push('needs', `You are the dealer: ${item(o)}`, `${w.fixer} puts ${eb(o.buy.total)} on the table.`, 'Play the deal');
+      if (inTrouble(o)) push('needs', `It's going sideways: ${item(o)}`, `You are ${playing(o) === 'client' ? w.buyer : 'the dealer'}. Say how it ended.`, 'How it ended');
+      else if (at === 'dealer') push('needs', `You are the dealer: ${item(o)}`, `${w.fixer} puts ${eb(o.buy.total)} on the table.`, 'Play the deal');
       else if (playing(o) === 'client') push('needs', `You are ${w.buyer}`, `${w.fixer} is there with ${item(o)}. You pay ${due}.`, 'Play the deal');
       else if (o.kept && at === 'paid') push('needs', `You are holding ${item(o)}`, pair);
       else push('deal', item(o), `${pair} ${way ?? { found: `The dealer wants ${eb(asking(o))}.`, has: `${w.fixer} has it.`, ready: o.npc ? 'They are meeting.' : `Ready. ${w.buyer} still has to pay.`, paid: 'Going through.' }[at] ?? why(o.paused) ?? 'Under way.'}${o.dealer ? ' You play the dealer.' : ''}${o.kept ? (o.npc ? ` You play ${w.buyer}.` : ' You are holding it.') : ''}`);

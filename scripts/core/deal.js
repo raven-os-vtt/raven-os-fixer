@@ -14,6 +14,8 @@
  *   buyer:  receive (pays) · accept / decline (a new price)
  *   both:   out (wants to end the deal; it ends when the other one agrees)
  *   GM:     asks (the dealer's price) · dealer (plays them, or not) · meet (what the dealer or client he plays does) · undo
+ *           meet: say · shit (it goes sideways: nothing moves, it is played out at the table) · then how it ended: hand · rob · off,
+ *           and only after trouble: take (the Fixer has the goods and paid nothing) · gone (nobody has them any more)
  *   executor: gate (from here on nobody can walk away: money is about to move) · ended
  * An order carries `track: { dealer, list }` from its claim on. Orders claimed before 0.13.0 have none and finish the old way.
  */
@@ -34,8 +36,15 @@ export const atDealer = (o) => !!o.track?.dealer && o.state === 'settling' && !!
 export const onHim = (o) => !!o.track && o.state === 'settling' && !!o.steps.stock && !o.steps.wallet;
 /** May this deal still be ended by the people in it? Not once money is about to move for good. */
 export const canEnd = (o) => !!o.track && o.state === 'settling' && !o.steps.wallet && !o.gates.wallet && !(o.gates.buy && !o.steps.buy);
-/** Has the dealer or client a GM plays made up his mind? 'hand', 'rob', 'off', or null. */
-export const verdict = (o) => (o.meet && o.meet.go !== 'say' ? o.meet.go : null);
+const TALK = ['say', 'shit'];
+/** Has the dealer or client a GM plays made up his mind? 'hand', 'rob', 'off', 'take', 'gone', or null. */
+export const verdict = (o) => (o.meet && !TALK.includes(o.meet.go) ? o.meet.go : null);
+/** It went sideways and nobody has said yet how it ended. */
+export const inTrouble = (o) => !!o.trouble && !verdict(o) && !!playing(o);
+/** What the Fixer really paid the dealer: nothing when he just took it. */
+export const paidDealer = (o) => (o.took ? 0 : o.buy?.total ?? o.track?.list ?? 0);
+/** May a GM make this move now, as whom he plays? */
+export const mayMove = (o, go, as) => (go === 'say' ? (!!o.dealer && !!o.track && o.state === 'settling' && !o.steps.buy) || playing(o) === 'client' : playing(o) === as && (go === 'shit' ? !o.trouble : go === 'take' ? as === 'dealer' && !!o.trouble : go === 'gone' ? as === 'client' && !!o.trouble : ['hand', 'rob', 'off'].includes(go)));
 /** What a GM may do as the dealer or the client, right now: which of the two he is, or null. */
 export const playing = (o) => (o.track && o.state === 'settling' && o.paused?.kind === 'dealer' ? 'dealer' : onHim(o) && o.npc && o.sides.includes('npc') && o.hands.fixer && !o.hands.npc ? 'client' : null); // holding an NPC's deal is playing him
 

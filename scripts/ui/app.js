@@ -29,7 +29,7 @@ import { saleAfter, buyAfter, buyDeal, extraAllowed, dealOf, dealHolds } from '.
 import { supplierPays } from '../core/settlement.js';
 import { npcOfferForm } from './offer-form.js';
 import { dealView, endedText } from './deal-view.js';
-import { hasDealer, dealerPrice, asking, trackOf, dealerLine } from '../core/deal.js';
+import { hasDealer, dealerPrice, asking, trackOf, dealerLine, paidDealer, playing } from '../core/deal.js';
 import { whereIs } from '../foundry/goods.js';
 import { registry } from '../foundry/registry.js';
 
@@ -390,7 +390,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const deciding = can.take || can.handover, account = !isGM && deciding ? this.#account(game.actors.get(o.fixerActorId)) : null;
     let rows = [];
     const met = o.handoff ? o.met : this.met.has(o.id), n = o.npc, withDeal = this.#picked(o), keeps = dealOf(withDeal) === 'extra' ? ` and ${over0(o) ? 'kept' : isGM ? 'keeps' : 'keep'} 1 extra` : '';
-    try { rows = offerFigures({ unitPrice: o.line.unitPrice, qty: o.line.qty, payment: goodsPay(o), handoff: n.handoff, bonus: (kind) => bonusFor(n, kind, met), cost: o.track ? (o.steps.buy && o.buy ? o.buy.total : dealerPrice(o)) : supplierPays(withDeal, o.line.unitPrice), source: withDeal.source?.kind }); } catch { /* an unreadable offer has no figures */ }
+    try { rows = offerFigures({ unitPrice: o.line.unitPrice, qty: o.line.qty, payment: goodsPay(o), handoff: n.handoff, bonus: (kind) => bonusFor(n, kind, met), cost: o.track ? (o.steps.buy && o.buy ? paidDealer(o) : dealerPrice(o)) : supplierPays(withDeal, o.line.unitPrice), source: withDeal.source?.kind }); } catch { /* an unreadable offer has no figures */ }
     if ([STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED, STATE.ENDED].includes(o.state)) rows = []; // it did not happen: no figures
     const over = o.state === STATE.DELIVERED && !o.result?.simulated, you = isGM ? (game.actors.get(o.fixerActorId)?.name ?? 'The Fixer').split(' ')[0] : 'You';
     if (o.handoff) rows = rows.filter((r) => r.kind === o.handoff);
@@ -607,9 +607,10 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static #dealer(ev, el) { const on = el.dataset.action === 'dealer'; return this.#do(async () => { await gmDealer(el.dataset.id, on); return on ? 'You play the dealer. Once the money is down, it waits for you.' : 'The dealer runs by himself.'; }); }
   /** GM as the dealer or the client. Everything but handing it over asks for a line first. */
   static #move(ev, el) { const go = el.dataset.go; return this.#do(async () => { let note = '';
-    if (go !== 'hand') { const [title, hint, ok] = { say: ['Say something', 'You alone?', 'Say it'], rob: ['Grab it and run', 'Thanks for the donation, choom.', 'Do it'], off: ['Call it off', 'Too many eyes here. Forget it.', 'Call it off'] }[go];
-      note = await DialogV2.prompt({ window: { title }, classes: ['ros', 'rfx'], position: { width: 420 }, rejectClose: false, content: `<div class="ros-root ros-pad rfx-form"><label>What the Fixer hears${go === 'say' ? '' : ' (you can leave this empty)'}<input type="text" name="note" maxlength="300" placeholder="${esc(hint)}" autocomplete="off" autofocus></label></div>`, ok: { label: ok, class: 'rfx-go', callback: (_e, b) => b.form.elements.note.value.trim() } }); if (note === null || note === undefined) return; }
-    await gmMove(el.dataset.id, go, note); return { say: 'Said.', hand: 'You hand it over.', rob: 'And they are gone.', off: 'You call it off.' }[go]; }); }
+    if (go !== 'hand') { const bad = !!this.#order(el.dataset.id)?.trouble, [title, hint, ok, what] = { say: ['Say something', 'You alone?', 'Say it', 'What the Fixer hears'], shit: ['Start shit', "That's not what we agreed on.", 'Here we go', 'What sets it off (the Fixer sees this; you can leave it empty)'],
+      rob: ['They got away with it', 'Two of them, one with a shotgun.', "That's how it ended", null], take: ['The Fixer took it without paying', 'He never saw the shotgun.', "That's how it ended", null], gone: ['The goods are gone', 'In the canal, with the car.', "That's how it ended", null], off: bad ? ['No deal', 'Everyone walked away.', "That's how it ended", null] : ['Call it off', 'Too many eyes here. Forget it.', 'Call it off', null] }[go];
+      note = await DialogV2.prompt({ window: { title }, classes: ['ros', 'rfx'], position: { width: 420 }, rejectClose: false, content: `<div class="ros-root ros-pad rfx-form"><label>${what ?? 'What happened, in a line (the Fixer sees this; you can leave it empty)'}<input type="text" name="note" maxlength="300" placeholder="${esc(hint)}" autocomplete="off" autofocus></label></div>`, ok: { label: ok, class: 'rfx-go', callback: (_e, b) => b.form.elements.note.value.trim() } }); if (note === null || note === undefined) return; }
+    await gmMove(el.dataset.id, go, note); return { say: 'Said.', shit: "It's going sideways. Play it out, then say here how it ended.", hand: 'You hand it over.', rob: 'They got away with it.', take: 'The Fixer has the goods and kept the money.', gone: 'The goods are gone.', off: 'No deal.' }[go]; }); }
   /** GM: the emergency button. Shows exactly what changes first. */
   static #undo(ev, el) { return this.#do(async () => { const o = this.#may(el, 'undo'), v = assessOrder(o.id), who = (id) => game.actors.get(id)?.name ?? 'someone who no longer exists';
     if (v.refund.blocked.length) throw new Error(v.refund.blocked.join(' '));

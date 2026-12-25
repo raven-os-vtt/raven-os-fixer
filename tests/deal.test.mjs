@@ -119,7 +119,7 @@ for (const seed of [11, 12, 13, 14]) test(`random: everyone clicks everything, t
   for (let round = 0; round < 6; round++) {
     const w = await setup({ latency: () => rnd(9), buyer: 9000, fixer: 9000, days: 9 }), gm2 = await w.join('gm2'), ids = ['a', 'b', 'c']; for (const id of ids) await w.place(id, RIFLE);
     for (let n = 0; n < 70; n++) { const id = ids[rnd(3)], g = rnd(2) ? w.gm : gm2, o = w.order(id), E = g.executor;
-      const does = [() => buy(w, id), () => buy(w, id), () => ready(w, id), () => ready(w, id), () => pay(w, id), () => pay(w, id), () => out(w, 'customer', id), () => out(w, 'fixer', id, ['yes', 'no', 'back'][rnd(3)]), () => E.reconcile(), () => E.reconcile(), () => E.reconcile(), () => (rnd(4) ? E.gmDealer(id, !o.dealer) : E.gmAsk(id, 400 + 50 * rnd(5))), () => E.gmMove(id, ['say', 'hand', 'hand', 'rob', 'off'][rnd(5)], 'x'),
+      const does = [() => buy(w, id), () => buy(w, id), () => ready(w, id), () => ready(w, id), () => pay(w, id), () => pay(w, id), () => out(w, 'customer', id), () => out(w, 'fixer', id, ['yes', 'no', 'back'][rnd(3)]), () => E.reconcile(), () => E.reconcile(), () => E.reconcile(), () => (rnd(4) ? E.gmDealer(id, !o.dealer) : E.gmAsk(id, 400 + 50 * rnd(5))), () => E.gmMove(id, ['say', 'shit', 'shit', 'hand', 'hand', 'rob', 'off', 'take', 'take'][rnd(9)], 'x'),
         () => (rnd(5) ? null : E.gmUndo(id)), () => (rnd(6) ? null : say(w.steven, w, 'walk', id)), () => { if (!rnd(3)) E.testing.failAfter = ['time', 'buy', 'stock', 'wallet', 'item'][rnd(5)]; }][rnd(16)];
       const p = quiet(Promise.resolve().then(does)); if (rnd(3)) await p; await w.wait(rnd(12)); }
     for (const g of [w.gm, gm2]) { g.executor.testing.failAfter = null; } await w.wait(300); await w.settle();

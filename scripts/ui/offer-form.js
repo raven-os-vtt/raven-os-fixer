@@ -24,10 +24,10 @@ export async function npcOfferForm() {
   let picked = null, rival = null, typed = false; // the item, and the actor on the other side when it is not a preset
   const people = game.actors.filter((a) => ['character', 'mook'].includes(a.type)).sort((a, b) => a.name.localeCompare(b.name));
   const read = (form) => { const f = form.elements, num = (n) => (f[n].value.trim() === '' ? NaN : Number(f[n].value)); const [fixerActorId, fixerUserId] = f.fixer.value.split(':');
-    return { fixerActorId, fixerUserId, name: f.name.value.trim(), uuid: picked?.uuid ?? null, qty: num('qty'), payment: num('payment'), handoff: f.handoff.value, bonus: num('bonus'), play: f.play.checked, notes: f.notes.value.trim(), bargaining: f.bargaining.value === 'actor' ? 'regular' : f.bargaining.value, opponentRank: f.bargaining.value !== 'actor' && f.isFixer.checked ? Number(f.rank.value) : 0, opponentActorId: f.bargaining.value === 'actor' ? rival?.id ?? null : null }; };
+    return { fixerActorId, fixerUserId, name: f.name.value.trim(), senderActorId: people.find((a) => a.name === f.name.value.trim())?.id ?? null, uuid: picked?.uuid ?? null, qty: num('qty'), payment: num('payment'), handoff: f.handoff.value, bonus: num('bonus'), play: f.play.checked, notes: f.notes.value.trim(), bargaining: f.bargaining.value === 'actor' ? 'regular' : f.bargaining.value, opponentRank: f.bargaining.value !== 'actor' && f.isFixer.checked ? Number(f.rank.value) : 0, opponentActorId: f.bargaining.value === 'actor' ? rival?.id ?? null : null }; };
   const content = `<div class="ros-root ros-pad rfx-form rfx-offer">
     <div class="rfx-two"><label>For<select name="fixer">${targets.map((t) => `<option value="${t.key}">${esc(t.name)} · Operator ${t.rank}${t.shared ? ` · ${esc(t.player)}` : ''}</option>`).join('')}</select></label>
-      <label>Who is asking<input type="text" name="name" maxlength="80" placeholder="e.g. Rourke" autocomplete="off" autofocus></label></div>
+      <label>Who is asking<input type="text" name="name" maxlength="80" placeholder="e.g. Rourke, or pick an actor" list="rfx-people" autocomplete="off" autofocus></label><datalist id="rfx-people">${people.map((a) => `<option value="${esc(a.name)}"></option>`).join('')}</datalist></div>
     <div class="rfx-find"><label>What they want<input type="search" name="find" placeholder="Search gear…" autocomplete="off"></label>
     <div class="rfx-hits" role="listbox" aria-label="Matching gear"></div></div>
     <div class="rfx-two"><label>How many<input type="number" name="qty" min="1" max="99" step="1" value="1"></label>
@@ -63,7 +63,7 @@ export async function npcOfferForm() {
         const qtyOk = Number.isSafeInteger(v.qty) && v.qty >= 1 && v.qty <= 99, payOk = Number.isSafeInteger(v.payment) && v.payment >= 0, bonusOk = Number.isSafeInteger(v.bonus) && v.bonus >= 0;
         if (!qtyOk) miss.push('a quantity from 1 to 99'); if (!payOk) miss.push('the payment'); if (!bonusOk) miss.push('the bonus as a whole number'); if (byActor && !rival) miss.push('whose sheet to roll against');
         if (bonusOk && v.bonus > 0 && !v.notes) miss.push('a note saying what earns the bonus');
-        let bad = [];
+        let bad = []; const face = people.find((a) => a.id === v.senderActorId); if (face) lines.push(`<p class="rfx-sender"><img src="${esc(face.img)}" alt=""> Shown to the Fixer with ${esc(face.name)}'s picture.</p>`);
         if (picked) {
           bad = offerProblems(picked, t.rank, { overrides: setting('overrides'), options: { requireSources: setting('requireSources') } });
           const unit = purchaseUnit(picked);

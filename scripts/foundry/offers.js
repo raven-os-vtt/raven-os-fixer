@@ -26,7 +26,7 @@ export function offerFigures({ unitPrice, qty, payment, handoff, bonus = () => 0
   return handoffsOf({ handoff }).map((kind) => { const extra = bonus(kind), total = payment + extra; return { kind, total, extra, cost, profit: total - cost, hours: fixerSourcingHours(category, { delivery: kind === 'delivery', qty, source }) }; });
 }
 
-export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1, payment, handoff = 'either', bonus = 0, notes = '', bargaining = 'regular', opponentRank = 0, opponentActorId = null, play = false } = {}) {
+export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1, payment, handoff = 'either', bonus = 0, notes = '', bargaining = 'regular', opponentRank = 0, opponentActorId = null, senderActorId = null, play = false } = {}) {
   if (!game.user.isGM) throw new Error('Only a GM can post an NPC offer.');
   const target = offerTargets().find((t) => t.actorId === fixerActorId && (!fixerUserId || t.userId === fixerUserId));
   if (!target) throw new Error('Choose a Fixer whose player is set up to trade as them.');
@@ -50,7 +50,7 @@ export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1
   const orderId = foundry.utils.randomID(16);
   const live = liveAllowed([target.actorId]);
   const ok = await append('npcoffer', orderId, { fixerActorId: target.actorId, fixerUserId: target.userId, routeId: `fixer:${target.actorId}`,
-    npc: { name: npcName, handoff, bonus, condition: true, play: play === true, opponent, notes: String(notes ?? '').trim().slice(0, 600) },
+    npc: { name: npcName, handoff, bonus, condition: true, play: play === true, img: game.actors.get(senderActorId)?.img ?? null, opponent, notes: String(notes ?? '').trim().slice(0, 600) },
     line: { uuid: p.uuid, name: p.name, img: p.img, type: p.type, unitPrice: p.price, qty, unitSize: purchaseUnit(p).size }, total: payment, delivery: { kind: 'npc' }, live },
   0, `${npcName} offers ${target.name} ${payment}eb for ${p.name} ×${qty}${bonus ? `, ${bonus}eb more if the special condition is met` : ''}.`);
   if (!ok) throw new Error('That offer was not saved. Try again.');

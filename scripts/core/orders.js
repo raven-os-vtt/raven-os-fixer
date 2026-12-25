@@ -67,7 +67,7 @@
  */
 import { readAttempt, saleAfter, saleAfterOld, validOpponent, dealOf } from './haggle.js';
 import { readSource } from './source.js';
-import { dealerPrice, atDealer, onHim, canEnd, verdict, playing } from './deal.js';
+import { dealerPrice, atDealer, onHim, canEnd, verdict, playing, mayMove } from './deal.js';
 
 export const STATE = Object.freeze({
   REQUESTED: 'requested', ACCEPTED: 'accepted', REVISED: 'revised', READY: 'ready', SETTLING: 'settling', DELIVERED: 'delivered',
@@ -163,7 +163,7 @@ export function foldOrder(events) {
     live: req.live === true, waiting: null, attempt: 0, steps: {}, resumes: 0, claim: null, paused: null, releasedKind: null,
     reviews: 0, decisions: 0, review: null, path: null, compensating: false, rsteps: {}, refund: null, reconcile: null, resolution: null, legacyCommitted: null, acked: false,
     began: false, withdrawn: null, tampered: false,
-    track: null, ask: null, asks: 0, buy: null, dealer: null, dealers: 0, meet: null, meets: 0, out: { customer: false, fixer: false }, gates: {}, undos: 0, undone: false, refused: null, foundAt: null, ended: null,
+    track: null, ask: null, asks: 0, buy: null, dealer: null, dealers: 0, meet: null, meets: 0, talk: [], trouble: null, took: false, out: { customer: false, fixer: false }, gates: {}, undos: 0, undone: false, refused: null, foundAt: null, ended: null,
   };
   const attention = (why) => { o.state = STATE.ATTENTION; o.reason = why; };
   const tampered = (why) => { o.tampered = true; attention(why); };
@@ -305,9 +305,10 @@ export function foldOrder(events) {
       case 'dealer': // GM: plays the dealer himself, or not after all
         if (o.track?.dealer && o.state === STATE.SETTLING && !o.steps.buy && !o.gates.buy && (e.rev ?? 0) === o.dealers && (e.on === true) !== !!o.dealer) { o.dealers += 1; o.dealer = e.on === true ? { by: e.author } : null; } else notes.push('Ignored a change of dealer that no longer applied.');
         break;
-      case 'meet': { // GM, as the dealer or the client: says something, hands over (or pays), robs him, or calls it off
-        if (!['say', 'hand', 'rob', 'off'].includes(e.go) || (e.rev ?? 0) !== o.meets || verdict(o) || (e.go === 'say' ? !(o.dealer && o.track && o.state === STATE.SETTLING && !o.steps.buy) && playing(o) !== 'client' : playing(o) !== e.as)) { notes.push('Ignored a move that no longer applied.'); break; }
-        o.meets += 1; o.meet = { go: e.go, note: e.note ? String(e.note) : null, at: e.time, as: e.as };
+      case 'meet': { // GM, as the dealer or the client: says something, starts trouble, and how it ends
+        if ((e.rev ?? 0) !== o.meets || verdict(o) || !mayMove(o, e.go, e.as)) { notes.push('Ignored a move that no longer applied.'); break; }
+        o.meets += 1; o.meet = { go: e.go, note: e.note ? String(e.note) : null, at: e.time, as: e.as }; if (e.go === 'take') o.took = true;
+        if (e.go === 'shit') o.trouble = { as: e.as, at: e.time }; if (['say', 'shit'].includes(e.go)) o.talk = [...o.talk, { go: e.go, as: e.as, note: o.meet.note }].slice(-6);
         break;
       }
       case 'buy': // the Fixer pays the dealer: exactly what is asked at that moment
@@ -321,7 +322,7 @@ export function foldOrder(events) {
         const side = need, other = side === 'fixer' ? 'customer' : 'fixer';
         if (o.npc || !canEnd(o)) { notes.push('Ignored a wish to end the deal that no longer applied.'); break; }
         if (e.say === 'no') o.out[other] = false; else o.out[side] = e.say === 'yes';
-        if (o.out.customer && o.out.fixer) { o.state = STATE.ENDED; o.paused = null; o.pending = null; o.ended = { how: 'agreed', by: other, at: e.time }; o.reason = null; }
+        /* in the middle of trouble it is not over yet; the wish stays */ if (o.out.customer && o.out.fixer && !o.trouble) { o.state = STATE.ENDED; o.paused = null; o.pending = null; o.ended = { how: 'agreed', by: other, at: e.time }; o.reason = null; }
         break;
       }
       case 'gate': // executor: money moves next, so nobody walks away from here on
@@ -341,7 +342,7 @@ export function foldOrder(events) {
         else loose = e; // normally a cancel that got in first (then nothing follows)
         break;
       case 'step': // also counted while paused or isolated: a step that finished a moment after the GM's click still happened
-        if ((o.state === STATE.SETTLING || RECOVERY.has(o.state) || o.state === STATE.ATTENTION || o.state === STATE.ENDED) && e.attempt === o.attempt) { o.steps[e.step] = true; if (e.step === 'stock' && o.state === STATE.SETTLING) o.meet = null; }
+        if ((o.state === STATE.SETTLING || RECOVERY.has(o.state) || o.state === STATE.ATTENTION || o.state === STATE.ENDED) && e.attempt === o.attempt) { o.steps[e.step] = true; if (e.step === 'stock' && o.state === STATE.SETTLING) { o.meet = null; o.trouble = null; o.talk = []; } }
         break;
       case 'review': // GM: take a started live settlement out of automatic processing
         if (o.state === STATE.SETTLING && o.claim?.live && (e.rev ?? 0) === o.reviews) {
@@ -408,7 +409,7 @@ export function foldOrder(events) {
 }
 
 /** May the Fixer ask the buyer for another price? Once the goods are found, until he says the order is ready. */
-export const canRaise = (o) => !!o.track && !o.npc && canEnd(o) && !o.hands.fixer && (atDealer(o) || onHim(o) || !!o.steps.buy);
+export const canRaise = (o) => !!o.track && !o.npc && !o.trouble && canEnd(o) && !o.hands.fixer && (atDealer(o) || onHim(o) || !!o.steps.buy);
 /** May the Fixer leave? From the dealer until he has paid; from an NPC's job also with the goods, until the client is there. */
 export const canWalk = (o) => (atDealer(o) && !o.buy && !o.gates.buy) || (atDealer(o) && !!o.buy && !o.gates.buy && !!o.paused?.kind.startsWith('funds')) || (!!o.npc && onHim(o) && !o.hands.fixer && !o.gates.wallet);
 /** May a GM take the whole deal back? Any time after the claim, also when it is long done. */
@@ -439,7 +440,7 @@ export function forPlayer(o, userId) {
   const wait = (w) => (w ? { ...w, private: w.private && own(w.private.actorId) ? { actorId: w.private.actorId, text: w.private.text } : null } : w);
   const isolated = o.claim?.live && (o.state === STATE.ATTENTION || o.state === STATE.RECONCILE);
   return { ...o, haggle: o.fixerUserId === userId ? o.haggle : { sale: null, buy: null }, deal: o.fixerUserId === userId ? o.deal : 'off', notes: [], // what a Fixer got out of a supplier, and who that is, is his business
-    ...(o.fixerUserId === userId ? {} : { ask: null, buy: null, meet: null, foundAt: null, ended: o.ended ? { ...o.ended, note: null } : null, track: o.track ? { dealer: o.track.dealer, list: null } : null, source: null, sourcedAt: null, returns: 0, returned: null, hours: null, keepHours: false }),
+    ...(o.fixerUserId === userId ? {} : { ask: null, buy: null, meet: null, talk: [], trouble: null, took: false, foundAt: null, ended: o.ended ? { ...o.ended, note: null } : null, track: o.track ? { dealer: o.track.dealer, list: null } : null, source: null, sourcedAt: null, returns: 0, returned: null, hours: null, keepHours: false }),
     dealer: null, kept: o.kept ? { at: o.kept.at } : null, waiting: wait(o.waiting), paused: wait(o.paused), claim: o.claim ? { live: o.claim.live } : null, review: null, withdrawn: null, decidedBy: null,
     reason: isolated ? null : o.reason, result: isolated ? null : o.result, reconcile: null,
     refund: o.refund ? { ...o.refund, adjust: o.refund.adjust.filter((x) => own(x.actorId)) } : null,
@@ -488,7 +489,7 @@ function trackActions(o, { mine, fixer, isGM }) {
   if (fixer && atDealer(o) && !o.buy) a.push('buy', ...(o.haggle.buy ? [] : ['haggle-buy']));
   if (fixer && canWalk(o)) a.push('walk');
   if (fixer && canRaise(o)) a.push('revise');
-  if (side && can && !o.npc && !(fixer && canWalk(o))) a.push(...(o.out[other] ? ['out-yes', 'out-no'] : [o.out[side] ? 'out-back' : 'out-ask']));
+  if (side && can && !o.npc && !(fixer && o.trouble) && !(fixer && canWalk(o))) a.push(...(o.out[other] ? ['out-yes', 'out-no'] : [o.out[side] ? 'out-back' : 'out-ask']));
   if (isGM) {
     if (T1(o)) a.push('asks', o.dealer ? 'undealer' : 'dealer');
     const as = playing(o); if (as && !verdict(o)) a.push(`meet-${as}`); else if (o.dealer && T1(o)) a.push('meet-say');

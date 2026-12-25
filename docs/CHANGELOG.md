@@ -1,9 +1,14 @@
 # Changelog
 
+## 0.15.0 (2026-12-25)
+- **"Start shit…"** instead of "Grab it and run". Nothing is taken or paid: the deal shows "It's going sideways", it is played out at the table, and then the GM says how it ended. At the client: they pay after all, they got away with it, the Fixer keeps the goods, or the goods are gone. At the dealer: handed over after all, the dealer keeps the money, no deal, or the Fixer took it without paying.
+- **Face to face:** what a dealer or client says at a meeting is a card with who is speaking, not a message.
+- **Messages look like phone notifications:** icon, title, swipe or click away, "Clear all".
+- **NPC requisition:** "Who is asking" suggests existing actors; pick one and their picture is on the card.
+
 ## 0.14.0 (2026-12-25)
 From Kieran's fourth pass, playing whole deals.
 - **Every button and step says what it does** when you point at it.
-- **"It arrives now" is "On to the dealer"**: it only ends the wait for that deal.
 - **Colours:** dealer's price and Haggle amber, "I'll play the dealer" yellow, moving a deal on green.
 - **Messages** say who is talking (the client's name, "The dealer") and have a "Clear all".
 - **Shop:** "Via a Fixer" in the list, a "View item" button with the picture, and an item that can't be sold yet is marked red.

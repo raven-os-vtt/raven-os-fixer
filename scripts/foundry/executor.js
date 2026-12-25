@@ -41,7 +41,7 @@
  * and the later one waits.
  */
 import { MOD, setting, liveAllowed, leadTable, dealTrack, log, warn } from './config.js';
-import { dealerPrice, atDealer, onHim, verdict } from '../core/deal.js';
+import { dealerPrice, atDealer, onHim, verdict, mayMove } from '../core/deal.js';
 import { heldOf, whereIs, holdData, moveHeld, takeHeld, release } from './goods.js';
 import { HOUR, leadHours, onTheWay, etaText } from '../core/transit.js';
 import { categoryOf } from '../core/prices.js';
@@ -373,11 +373,11 @@ async function runTrack(order, plan, attempt, myResume) {
       if (o.dealer && !verdict(o)) return await wait({ wait: 'dealer', problems: ['The dealer is counting the money.'] });
       if (verdict(o) === 'off') return await end('off', 'dealer', o.meet.note);
       const who = unconfirmed(order); if (who) return await wait(who);
-      const short = dealerShort(o); if (short) return await wait(short);
+      const short = o.took ? null : dealerShort(o); if (short) return await wait(short);
       if (inCombat(order.fixerActorId)) return await wait(FIGHT('The Fixer'));
       if (testing.beforeWallet) { const fn = testing.beforeWallet; testing.beforeWallet = null; await fn(order); }
-      await gate('buy'); o = await mine(); const cost = dealerPrice(o), actor = game.actors.get(order.fixerActorId);
-      if (actor.flags?.[MOD]?.paid?.[buyKey(id)] === undefined) await Actor.updateDocuments([walletUpdate(actor, { delta: -cost, lines: [[-cost, `The dealer, ${order.line.name} ×${order.line.qty}`]] }, buyKey(id))], { render: false });
+      await gate('buy'); o = await mine(); const cost = o.took ? 0 : dealerPrice(o), actor = game.actors.get(order.fixerActorId);
+      if (actor.flags?.[MOD]?.paid?.[buyKey(id)] === undefined) await Actor.updateDocuments([walletUpdate(actor, { delta: 0 - cost, lines: cost ? [[-cost, `The dealer, ${order.line.name} ×${order.line.qty}`]] : [] }, buyKey(id))], { render: false });
       await mark('buy');
     }
     if (!done.stock) {
@@ -391,7 +391,7 @@ async function runTrack(order, plan, attempt, myResume) {
     if (!done.wallet) {
       let o = await mine();
       if (verdict(o) === 'off') return await end('off', 'client', o.meet.note);
-      if (verdict(o) === 'rob') { await gate('wallet'); await takeHeld(o); return await end('robbed', 'client', o.meet.note); }
+      if (['rob', 'gone'].includes(verdict(o))) { await gate('wallet'); await takeHeld(o); return await end(verdict(o) === 'rob' ? 'robbed' : 'gone', 'client', o.meet.note); }
       if (!handedOver(o) || o.pending) return await wait({ wait: 'handoff', problems: [o.npc ? 'The goods are with the Fixer.' : 'Ready when they are.'] });
       const w = whereIs(o);
       if (w.stuck) return await wait({ wait: 'goods', problems: [`Something is loaded or built into the ${order.line.name}. It has to come out before it changes hands.`] });
@@ -781,11 +781,12 @@ export async function gmDealer(orderId, on) {
   const { order: o } = fresh(orderId); if (!mayI(o, on ? 'dealer' : 'undealer')) throw new Stale('That moment has passed.');
   await append('dealer', o.id, { on: !!on }, o.dealers, `${game.user.name} ${on ? 'plays' : 'no longer plays'} the dealer.`); scheduleReconcile('dealer', 50);
 }
-/** GM, as the dealer or the client: 'say' something, 'hand' it over, 'rob' him, or call it 'off'. */
+/** GM, as the dealer or the client: 'say' something, start 'shit', and how it ends: 'hand', 'rob', 'off', 'take' or 'gone' (core/deal.js). */
 export async function gmMove(orderId, go, note = '') {
   const { order: o } = fresh(orderId), as = mayI(o, 'meet-dealer') ? 'dealer' : mayI(o, 'meet-client') ? 'client' : mayI(o, 'meet-say') && go === 'say' ? 'dealer' : null;
   note = String(note).trim().slice(0, 300); if (!as) throw new Stale('That moment has passed.'); if (go === 'say' && !note) throw new Error('Write what they say.');
   if (go === 'hand' && as === 'client') return gmStand(orderId, 'npc');
+  if (!mayMove(o, go, as)) throw new Stale(o.trouble && go === 'shit' ? 'It is going sideways already.' : 'That moment has passed.');
   await append('meet', o.id, { go, as, note: note || null }, o.meets, `${game.user.name} as the ${as}: ${go}. ${note}`.trim()); scheduleReconcile('a move', 50);
 }
 /** GM: take the whole deal back: money, goods and hours. In the executor's line and under the till, so nothing else is moving. */

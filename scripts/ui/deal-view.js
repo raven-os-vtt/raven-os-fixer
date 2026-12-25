@@ -2,7 +2,7 @@
  * ui/deal-view.js — a deal on the track (core/deal.js) in words and buttons, for whoever looks: the Fixer, the buyer or a GM.
  * No game calls: everything it needs is handed in, so the tests read exactly what people read.
  */
-import { asking, dealerPrice, dealerLine, atDealer, onHim, playing } from '../core/deal.js';
+import { asking, dealerPrice, dealerLine, atDealer, onHim, playing, inTrouble } from '../core/deal.js';
 import { inTransit } from '../core/orders.js';
 
 const B = (action, text, kind = '', more = {}) => ({ action, text, kind, ...more });
@@ -17,7 +17,9 @@ const TIP = {
   'keep/npc': 'You act as the client: when the Fixer gets there, the deal waits for you.', keep: 'When everyone has agreed, nothing is paid or handed over until you let it go on.', letgo: 'The deal goes on by itself again.',
   undo: 'Takes back money, goods and hours, as if the deal never happened. Shows what changes first.',
   'stand/npc': 'You pay as the client and take the goods.', 'stand/fixer': "For a player who isn't here: says the order is ready.", 'stand/customer': "For a player who isn't here: pays from their eurobucks.",
-  'move/hand': 'You take the money and hand over the goods.', 'move/rob': 'Takes it from the Fixer at once and ends the deal.', 'move/off': 'You end it. Nothing changes hands.', 'move/say': 'A line the Fixer sees.',
+  'move/hand': 'You take the money and hand over the goods.', 'move/off': 'You end it. Nothing changes hands.', 'move/say': 'A line the Fixer sees, said to their face.',
+  'move/shit': "Tells the Fixer it's going sideways. Nothing is taken or paid: play it out, then say here how it ended.",
+  'move/rob': 'They got what they came for and the Fixer is left with nothing. The deal is over.', 'move/take': 'The Fixer walks off with the goods and keeps the money too. The deal goes on from there.', 'move/gone': 'Nobody has the goods any more, and nobody paid. The deal is over.',
 };
 const tipped = (b, o) => { const more = b.go ?? b.side ?? (o.npc && ['give', 'keep'].includes(b.action) ? 'npc' : b.action === 'walk' ? (onHim(o) ? 'has' : 'dealer') : null); return { ...b, tip: TIP[`${b.action}/${more}`] ?? TIP[b.action] ?? '' }; };
 /** `x`: { me: 'fixer' | 'customer' | 'gm', fixer, buyer, eb, online, where (goods.js whereIs), wait (why it is parked, for this person), extra (would he take the extra unit) } */
@@ -25,8 +27,9 @@ export function dealView(o, can, x) {
   const { me, fixer, buyer, eb, online, where, wait } = x, his = me === 'fixer', hers = me === 'customer', gm = me === 'gm', item = o.line.name, due = eb(o.charge ?? o.authorizedTotal);
   const cost = hers ? null : eb(dealerPrice(o, x.extra ? 'extra' : 'off')), kind = o.paused?.kind, on = where?.at ?? 'none', later = online ? '' : ' It goes on when a GM is connected.';
   let label = 'Under way', note = '', cls = 'fixer';
-  const said = !hers && o.meet?.note && o.meet.go === 'say' ? `“${o.meet.note}” ` : '';
-  if (inTransit(o)) { label = 'Sourcing'; cls = 'transit';
+  const said = !hers && o.meet?.note && ['say', 'shit'].includes(o.meet.go) ? `“${o.meet.note}” ` : '', bad = inTrouble(o) && !hers, as = playing(o), them = as === 'client' ? buyer : 'the dealer';
+  if (bad) { label = "It's going sideways"; cls = 'attention'; note = gm ? `${said ? `You said: ${said}` : ''}You are ${them}, and it's going sideways. Nothing has been taken or paid. Play it out, then say how it ended.` : `${said}It's going sideways with ${them}. Nothing has been taken or paid yet. Play it out.`; }
+  else if (inTransit(o)) { label = 'Sourcing'; cls = 'transit';
     note = his ? (o.track.dealer ? 'Your hours are in. When it turns up, the dealer wants to see you.' : 'Your hours are in. It is on its way.') : hers ? `${fixer} is asking around. You pay nothing until you say so yourself.` : "Leave it, or meddle: the dealer's price, how long it takes, or play the dealer yourself."; }
   else if (kind === 'dealer') { label = 'With the dealer'; cls = 'waiting'; note = his ? `${said || 'You put the money down. They look at it, then at you. '}`.trim() : hers ? `${fixer} is getting it for you.` : `You are the dealer. ${fixer} puts ${eb(o.buy?.total ?? 0)} on the table.`; }
   else if (kind === 'funds-fixer' || kind === 'funds-customer') { label = kind === 'funds-fixer' ? 'Short of money' : 'Waiting for the money'; cls = 'waiting'; note = `${wait}${his && can.walk ? ' Get the money, or walk away.' : ''}`; }
@@ -43,7 +46,7 @@ export function dealView(o, can, x) {
           : `${buyer} has to pay ${due}. Only their own click does that.`;
     } else {
       label = his ? (on === 'place' ? 'In the stash' : 'You have it') : `${fixer} has it`;
-      note = hers ? `${fixer} tells you when it's ready.` : his ? { on: `It's on your sheet, marked “for ${buyer}”.${o.npc ? '' : ' Drop it in a stash if that is easier.'} ${o.npc ? `${buyer} pays ${due}.` : 'Then tell them it is ready.'}`, place: `It's ${where?.how ?? 'in'} ${where?.name}, marked “for ${buyer}”.`, buyer: `${buyer} has it already.`, none: o.npc ? "You don't have it on you any more." : "It isn't on you or in a stash any more. If you handed it over, say it's ready." }[at] : `${fixer} paid the dealer and carries it for ${buyer}.`;
+      note = hers ? `${fixer} tells you when it's ready.` : his ? { on: `It's on your sheet, marked “for ${buyer}”.${o.npc ? '' : ' Drop it in a stash if that is easier.'} ${o.npc ? `${buyer} pays ${due}.` : 'Then tell them it is ready.'}`, place: `It's ${where?.how ?? 'in'} ${where?.name}, marked “for ${buyer}”.`, buyer: `${buyer} has it already.`, none: o.npc ? "You don't have it on you any more." : "It isn't on you or in a stash any more. If you handed it over, say it's ready." }[at] : `${fixer} ${o.took ? 'took it from the dealer without paying' : 'paid the dealer'} and carries it for ${buyer}.`;
     }
   } else if (o.state === 'settling') note = online ? 'One moment.' : 'It goes on when a GM is connected.';
   const more = [];
@@ -66,9 +69,10 @@ export function dealView(o, can, x) {
   if (can['out-ask']) b.push(B('outAsk', his ? 'End this deal…' : 'I want out…', 'bad'));
   if (can['out-back']) b.push(B('outBack', 'Never mind, go on', 'cyan'));
   if (gm) {
-    if (can['meet-dealer']) b.push(B('move', 'Hand it over', 'go', { go: 'hand' }), B('move', 'Take the money and run…', 'bad', { go: 'rob' }), B('move', 'Call it off…', 'bad', { go: 'off' }), B('move', 'Say something…', 'cyan', { go: 'say' }));
-    if (can['meet-client']) b.push(B('stand', `Pay ${due} and take it`, 'go', { side: 'npc' }), B('move', 'Grab it and run…', 'bad', { go: 'rob' }), B('move', 'Walk away…', 'bad', { go: 'off' }), B('move', 'Say something…', 'cyan', { go: 'say' }));
-    if (can.arrive) b.push(B('arrive', o.track.dealer ? 'On to the dealer' : 'The goods are in', 'green'));
+    const say = B('move', 'Say something…', 'cyan', { go: 'say' }), shit = B('move', 'Start shit…', 'bad', { go: 'shit' }), money = eb(o.buy?.total ?? 0);
+    if (can['meet-dealer']) b.push(...(bad ? [B('move', 'They hand it over after all', 'go', { go: 'hand' }), B('move', `The dealer keeps the ${money}…`, 'bad', { go: 'rob' }), B('move', `${fixer} takes it without paying…`, 'amber', { go: 'take' }), B('move', 'No deal, nobody paid…', 'mini', { go: 'off' }), say] : [B('move', 'Hand it over', 'go', { go: 'hand' }), say, shit, B('move', 'Call it off…', 'bad', { go: 'off' })]));
+    if (can['meet-client']) b.push(...(bad ? [B('stand', `They pay ${due} after all`, 'go', { side: 'npc' }), B('move', 'They got away with it…', 'bad', { go: 'rob' }), B('move', `${fixer} keeps the goods, no deal…`, 'amber', { go: 'off' }), B('move', 'The goods are gone…', 'mini', { go: 'gone' }), say] : [B('stand', `Pay ${due} and take it`, 'go', { side: 'npc' }), say, shit, B('move', 'Walk away…', 'bad', { go: 'off' })]));
+    if (can.arrive) b.push(B('arrive', 'It arrives now', 'green'));
     if (can.asks) b.push(B('asks', `Dealer's price: ${eb(asking(o))}…`, 'amber'));
     if (can.dealer) b.push(B('dealer', "I'll play the dealer", 'yellow')); if (can.undealer) b.push(B('undealer', 'Let the dealer run by himself', 'purple'));
     if (can['meet-say']) b.push(B('move', 'Say something as the dealer…', 'cyan', { go: 'say' }));
@@ -86,6 +90,6 @@ export function endedText(o, { me, fixer, buyer, eb }) {
   if (e.how === 'agreed') return `${his ? `You and ${buyer}` : `${fixer} and ${buyer}`} called it off together.${kept || gone}`;
   if (e.how === 'walked') return `${who} walked away from the dealer.${gone}`;
   if (e.how === 'kept') return `${who} kept what ${buyer} ordered.`;
-  if (e.by === 'client') return e.how === 'robbed' ? `${buyer} grabbed the goods and ran. No money.${word}` : `${buyer} walked away without buying.${word}${kept}`;
-  return e.how === 'robbed' ? `The dealer took the money and ran.${word}${gone}` : `The dealer called it off.${word}${gone}`;
+  if (e.by === 'client') return e.how === 'gone' ? `The goods are gone. Nobody paid.${word}` : e.how === 'robbed' ? `${buyer} got away with the goods. No money.${word}` : `${buyer} walked away without buying.${word}${kept}`;
+  return e.how === 'robbed' ? `The dealer kept the money and the goods.${word}${gone}` : `The dealer called it off.${word}${gone}`;
 }
