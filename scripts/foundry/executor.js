@@ -374,7 +374,7 @@ async function step(order) {
     const attempt = order.attempt;
     // After Crew Tools refused a spend, try again later, not on every change: 5 minutes per earlier attempt.
     if (attempt > 0 && order.releasedKind === 'downtime' && now() - order.updated < Math.min(attempt, 12) * 300000 && !testing.noBackoff) return;
-    order = await setArrival(order); if (order.state !== STATE.READY) return;
+    if (look.plan.ok) order = await setArrival(order); if (order.state !== STATE.READY) return; // what cannot be settled at all is said now, not on the day
     if (!look.f.live && onTheWay(order.eta, world())) { const c = coming(order.eta); await setWait(order.id, { kind: c.wait, reason: `Arrives ${etaText({ at: order.eta.at }, order.eta.at).split(' (')[0]}.` }); return; }
     if (!look.f.live) { // a preview moves nothing, so it needs no till
       const won = await append('settling', order.id, { live: false, simulated: true, plan: null }, attempt, `Settling ${order.line.name} ×${order.line.qty} (preview)`);

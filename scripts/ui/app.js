@@ -171,7 +171,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #jobLine(account, hours) {
     if (!account?.t || !(hours > 0)) return null;
     const r = spendHours(account.t, hours), days = (n) => `${n} downtime day${n === 1 ? '' : 's'}`;
-    if (!r.ok) return `Not enough yet: the order waits until there is.`;
+    if (!r.ok) return 'You do not have that many hours yet.';
     return r.drawDays ? `${account.t.bank > 0 ? 'Uses the bank first, then draws' : 'Draws'} ${days(r.drawDays)}. Leaves ${days(r.days)} and ${r.bank}h banked.` : `Comes out of the bank. Leaves ${days(r.days)} and ${r.bank}h banked.`;
   }
 
@@ -225,7 +225,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** One Fixer character's contacts: whom he knows and what they have, whom he is still working on, and where he could look. */
   #contactsView({ actorId, rank }) {
     const M = this.market, actor = game.actors.get(actorId), live = liveAllowed([actorId]), mine = M.contacts.filter((c) => c.actorId === actorId), by = (id) => M.list.find((m) => m.id === id), hours = contactHours();
-    const account = this.#account(actor), waits = mine.flatMap((c) => c.wants.filter((w) => w.live === live && !knows(c, live)).map((w) => { const k = live ? 'live' : 'preview', e = c.eta[k]; return { id: c.id, live: w.live, name: by(c.merchantId)?.name, trade: TRADES[by(c.merchantId)?.trade]?.label, eta: e && e.time >= w.time ? e : null }; })).filter((p) => p.name);
+    const account = this.#account(actor), waits = mine.flatMap((c) => c.wants.filter((w) => w.live === live && !knows(c, live)).map((w) => { const k = live ? 'live' : 'preview', e = c.eta[k]; return { id: c.id, live: w.live, name: by(c.merchantId)?.name, trade: TRADES[by(c.merchantId)?.trade]?.label.toLowerCase(), eta: e && e.time >= w.time ? e : null }; })).filter((p) => p.name);
     return { actorId, name: actor.name, account, hours, preview: !live, job: this.#jobLine(account, hours),
       trades: Object.entries(TRADES).map(([id, t]) => { const n = strangers(actorId, id, live, M.contacts).length; return { id, label: t.label, none: !n, left: n ? `${n} to find` : 'You know them all', title: n ? `Find someone who deals in ${t.label.toLowerCase()} and win them over: ${hours} work hours.` : 'There is nobody new to find here.' }; }),
       meetIn: leadTable().contact ? spanText(leadTable().contact) : null,
@@ -439,7 +439,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #hoursFor(o, delivery = true) { try { return fixerSourcingHours(categoryOf(o.line.unitPrice), { delivery, qty: o.line.qty, source: this.#picked(o).source?.kind ?? 'open' }); } catch { return null; } }
 
   _onRender() {
-    const root = this.element;
+    const root = this.element; if (this._tabShown !== this.tab) { this._tabShown = this.tab; Hooks.callAll(`${MOD}.changed`); } // the console marks where you are
     if (this.jumpTo) { const el = root.querySelector('.rfx-order.jump'); this.jumpTo = null; el?.scrollIntoView({ block: 'center' }); }
     const input = root.querySelector('.rfx-search');
     if (input) {

@@ -12,7 +12,7 @@ export function newsFor({ orders = [], contacts = [] }, { userId, actorIds = [],
     const buyer = o.customerUserId === userId, fixer = o.fixerUserId === userId;
     if (!buyer && !fixer) continue;
     if (o.state === STATE.DELIVERED) {
-      if (buyer) out.push({ ...base, kind: 'arrived', actorId: o.customerActorId, tab: 'orders', text: o.result?.simulated ? `This was a preview: no money moved, and it is not on ${name(o.customerActorId)}'s sheet.` : `In ${name(o.customerActorId)}'s inventory. ${eb(o.result?.charge ?? o.charge ?? 0)} paid.` });
+      if (buyer) out.push({ ...base, kind: 'arrived', actorId: o.customerActorId, tab: 'orders', text: o.result?.simulated ? `A preview: for real it would be in ${name(o.customerActorId)}'s inventory now. No money moved.` : `In ${name(o.customerActorId)}'s inventory. ${eb(o.result?.charge ?? o.charge ?? 0)} paid.` });
       else out.push({ ...base, kind: 'sold', actorId: o.fixerActorId, tab: 'desk', text: `${o.npc ? o.npc.name : name(o.customerActorId)} has it${o.result?.simulated ? ' (preview, nothing moved)' : `. ${eb(o.result?.charge ?? 0)} paid`}.` });
     } else if ((o.state === STATE.DECLINED || o.state === STATE.CANCELLED) && o.eta && o.reason && !/^Revised offer/.test(o.reason)) out.push({ ...base, kind: 'lost', actorId: buyer ? o.customerActorId : o.fixerActorId, tab: buyer ? 'orders' : 'desk', text: o.reason });
   }

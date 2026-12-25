@@ -26,13 +26,16 @@ const world = () => Number(game.time?.worldTime) || 0;
 const list = (l) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 /** A Fixer looking for a contact, as a line: he knows only the trade, a GM knows who it will be. */
 const searching = (user) => pendingOf(contacts()).filter((p) => user.isGM || p.userId === user.id).map((p) => { const m = merchantById(p.merchantId), trade = TRADES[m?.trade]?.label.toLowerCase() ?? 'some trade', when = p.eta ? etaText(p.eta, world()) : null;
-  return { id: `search-${p.id}`, tab: user.isGM ? 'gm' : 'contacts', search: p, state: user.isGM ? 'deal' : 'waiting', title: user.isGM ? `${first(p.actorId, 'A Fixer')} is about to find ${m?.name ?? 'someone'}` : `A contact in ${trade}`, detail: when ? `${user.isGM ? 'They meet' : 'Someone wants to meet you'} ${when}.` : user.isGM ? 'Waiting for the work hours.' : 'Starts when a GM is connected.', action: 'Open', actorId: user.isGM ? null : p.actorId, hold: null, arrive: false }; });
+  return { id: `search-${p.id}`, tab: user.isGM ? 'gm' : 'contacts', search: p, state: user.isGM ? 'deal' : 'waiting', title: user.isGM ? `${first(p.actorId, 'A Fixer')} is about to find ${m?.name ?? 'someone'}` : `A contact in ${trade}`, detail: when ? `${user.isGM ? 'They meet' : 'Someone wants to meet you'} ${when}.` : user.isGM ? 'Waiting for the work hours.' : 'Starts when a GM is connected.', action: 'Open', icon: 'fa-solid fa-magnifying-glass', actorId: user.isGM ? null : p.actorId, hold: null, arrive: false }; });
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 
 export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null }) {
   if (!hub?.register) return;
+  /** Lines for the console: a click opens the right place, and a GM's quickest way to step in is a button of its own. */
+  const rows = (l) => l.map((t) => ({...t, open: () => open({ tab: t.tab, orderId: t.gigId ? `gig-${t.gigId}` : t.orderId }),
+      extra: t.search?.eta && game.user.isGM ? [{ label: 'They meet now', run: async () => { await gmMeet(t.search.id, t.search.live); return 'They meet now.'; } }] : t.arrive ? [{ label: 'It arrives now', run: async () => { await gmArrive(t.orderId); return 'It is here.'; } }] : t.hold ? [{ label: t.hold === 'keep' ? 'Hold' : 'Let it go on', run: async () => { await gmKeep(t.orderId, t.hold === 'keep'); return t.hold === 'keep' ? 'You are holding this deal. Nothing changes hands until you let it go on.' : 'The deal goes on.'; } }] : [] }));
   hub.register({
-    id: MOD, dock: 'raven-os-fixer', showing: ({ isGM }) => !isGM || !['merchants', 'gigs'].includes(showing()), label: game.user.isGM ? 'Deals' : 'Fixer', icon: 'fa-solid fa-handshake', order: 10,
+    id: MOD, dock: 'raven-os-fixer', showing: () => !['merchants', 'gigs'].includes(showing()), label: game.user.isGM ? 'Deals' : 'Fixer', icon: 'fa-solid fa-handshake', order: 10,
     open: ({ isGM, actor }) => open(isGM ? { tab: 'gm' } : { actorId: actor?.id, ...(['gigs', null].includes(showing()) ? { tab: 'shop' } : {}) }),
     news: ({ isGM }) => (isGM ? [] : news().map((n) => ({ id: n.id, icon: { contact: 'fa-solid fa-handshake-angle', arrived: 'fa-solid fa-box-open', sold: 'fa-solid fa-coins', lost: 'fa-solid fa-truck-fast' }[n.kind], title: n.kind === 'contact' ? `${n.title} is your contact now` : n.kind === 'arrived' ? `${n.title} arrived` : n.kind === 'sold' ? `${n.title} handed over` : `${n.title} fell through`, detail: n.kind === 'contact' ? `“${n.text}”` : n.text, open: () => { open({ tab: n.tab, ...(n.orderId ? { orderId: n.orderId } : {}) }); } }))),
     putAway,
@@ -40,8 +43,7 @@ export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null
     dates: ({ isGM, user }) => [...visibleOrders().filter((o) => inTransit(o) && o.eta?.at).map((o) => ({ id: `o-${o.id}`, at: o.eta.at, name: `${o.line.name} arrives`, open: () => { open({ tab: isGM ? 'gm' : o.customerUserId === user.id ? 'orders' : 'desk', orderId: o.id }); } })),
       ...pendingOf(contacts()).filter((p) => p.eta?.at && (isGM || p.userId === user.id)).map((p) => ({ id: `c-${p.id}`, at: p.eta.at, name: isGM ? `${first(p.actorId, 'A Fixer')} meets ${merchantById(p.merchantId)?.name ?? 'a contact'}` : 'Meet a new contact', open: () => { open({ tab: isGM ? 'gm' : 'contacts' }); } })),
       ...gigs().filter((g) => !gigDone(g) && (isGM || knowsGig(g, user.id))).flatMap((g) => [['acceptBy', 'answer by'], ['finishBy', 'finish by']].filter(([k]) => g[k]).map(([k, t]) => ({ id: `g-${g.id}-${k}`, at: g[k], name: `${g.title}: ${t}`, open: () => { open({ tab: 'gigs', orderId: `gig-${g.id}` }); } })))],
-    tasks: () => tasks().map((t) => ({ ...t, open: () => open({ tab: t.tab, orderId: t.gigId ? `gig-${t.gigId}` : t.orderId }),
-      extra: t.search?.eta && game.user.isGM ? [{ label: 'They meet now', run: async () => { await gmMeet(t.search.id, t.search.live); return 'They meet now.'; } }] : t.arrive ? [{ label: 'It arrives now', run: async () => { await gmArrive(t.orderId); return 'It is here.'; } }] : t.hold ? [{ label: t.hold === 'keep' ? 'Hold' : 'Let it go on', run: async () => { await gmKeep(t.orderId, t.hold === 'keep'); return t.hold === 'keep' ? 'You are holding this deal. Nothing changes hands until you let it go on.' : 'The deal goes on.'; } }] : [] })),
+    tasks: () => rows(tasks().filter((t) => !t.gigId)),
     tiles: ({ actor, isGM }) => {
       if (isGM) { const n = tasks().filter((t) => t.state === 'deal' || t.state === 'needs').length; return [{ id: 'deals', order: 20, label: 'Open deals', value: String(n), tone: n ? '' : 'dim', run: () => { open({ tab: 'gm' }); } }]; }
       const t = actor ? downtimeStatus(actor) : null, n = t?.kind === 'ok' ? potentialHours(t) : 0;
@@ -58,7 +60,7 @@ export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null
       return out;
     },
   });
-  hub.register({ id: `${MOD}-gigs`, dock: 'raven-os-fixer', showing: () => showing() === 'gigs', label: 'Gigs', icon: 'fa-solid fa-bolt', order: 12, open: () => open({ tab: 'gigs' }) });
+  hub.register({ id: `${MOD}-gigs`, dock: 'raven-os-fixer', showing: () => showing() === 'gigs', label: 'Gigs', icon: 'fa-solid fa-bolt', order: 12, tasks: () => rows(tasks().filter((t) => t.gigId)), open: () => open({ tab: 'gigs' }) });
   if (game.user.isGM) hub.register({ id: `${MOD}-merchants`, dock: 'raven-os-fixer', showing: () => showing() === 'merchants', label: 'Merchants', icon: 'fa-solid fa-store', order: 15, open: () => open({ tab: 'merchants' }) });
   Hooks.on(`${MOD}.changed`, () => { try { hub.refresh(); } catch (e) { warn('console', e); } });
 }
