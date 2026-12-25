@@ -128,6 +128,7 @@ test('gig: a GM adds people who never said yes, also when nobody did or it is do
   const add = (users, time, rev = 0) => ({ type: 'gigadd', role: 'executor', orderId: 'g1', time, rev, users }), o = { who: (x) => x, eb: (n) => `${n}eb` }, before = foldGig([gig()], T);
   assert.deepEqual(gigActions(before, { isGM: true }), ['add', 'edit', 'withdraw']); let g = foldGig([gig(), add(['a', 'c'], 2)], T); assert.deepEqual(g.in, ['a', 'c']); assert.ok(gigActions(g, { isGM: true }).includes('done'));
   assert.match(gigPing(gigShot(before), g, { userId: 'c', ...o }).text, /put you on Dry Cleaning/); assert.equal(gigPing(gigShot(g), g, { userId: 'c', ...o }), null);
+  assert.equal(gigPing(gigShot(before), g, { isGM: true, ...o }), null);
   g = foldGig([gig(), add(['a', 'c'], 2), say('c', 'out', 3), { type: 'gigstate', role: 'executor', orderId: 'g1', time: 4, to: 'done' }, add(['b'], 5, 1)], T); assert.deepEqual(g.in, ['a', 'b']); assert.ok(gigActions(g, { isGM: true }).includes('add'));
   assert.deepEqual(foldGig([gig(), { ...add(['b'], 2), role: 'fixer', author: 'b' }], T).in, []); assert.deepEqual(foldGig([gig(), { type: 'gigstate', role: 'executor', orderId: 'g1', time: 2, to: 'withdrawn' }, add(['a'], 3)], T).in, []);
 });

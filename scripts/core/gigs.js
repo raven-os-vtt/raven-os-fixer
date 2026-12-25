@@ -107,7 +107,7 @@ export function gigPing(was, g, { userId, isGM = false, who, eb }) {
   if (isGM) {
     if (!was) return null;
     if (now.haggle && !was.haggle) return ping('news', `${who(g.haggle.by)} haggled over ${g.title}: ${g.haggle.won ? `now ${eb(g.pay)} each` : 'no deal'}.`);
-    if (now.in > was.in) return ping('news', `${who(last('in'))} is in for ${g.title}.`); if (now.out > was.out) return ping('news', `${who(last('out'))} passes on ${g.title}.`);
+    if (now.in > was.in && now.added === (was.added ?? '')) return ping('news', `${who(last('in'))} is in for ${g.title}.`); if (now.out > was.out) return ping('news', `${who(last('out'))} passes on ${g.title}.`);
     return null;
   }
   if (!knowsGig(g, userId)) return null;

@@ -31,7 +31,7 @@ export async function npcOfferForm() {
     <div class="rfx-find"><label>What they want<input type="search" name="find" placeholder="Search gear…" autocomplete="off"></label>
     <div class="rfx-hits" role="listbox" aria-label="Matching gear"></div></div>
     <div class="rfx-two"><label>How many<input type="number" name="qty" min="1" max="99" step="1" value="1"></label>
-      <label><span>Payment for the goods (eb)<button type="button" class="ros-mini cyan" data-msrp hidden>Back to market price</button></span><input type="number" name="payment" min="0" step="1" placeholder="Pick an item first"></label></div>
+      <label><span>Payment for the goods (eb)<button type="button" class="ros-mini cyan" data-msrp hidden title="Go back to the market price">Market price</button></span><input type="number" name="payment" min="0" step="1" placeholder="Pick an item first"></label></div>
     <div class="rfx-two"><label>Handoff<select name="handoff"><option value="either">Either: the Fixer chooses</option><option value="collection">They collect</option><option value="delivery">The Fixer delivers</option></select></label>
       <label>How they bargain<select name="bargaining">${Object.entries(BARGAINERS).map(([k, b]) => `<option value="${k}" ${k === 'regular' ? 'selected' : ''}>${b.label} (${b.base})</option>`).join('')}<option value="actor">Use an actor's sheet…</option></select></label></div>
     <div class="rfx-isfixer" data-preset><label><input type="checkbox" name="isFixer"> Is a Fixer?</label><label hidden data-rank>Operator rank<select name="rank">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i === 3 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label></div>

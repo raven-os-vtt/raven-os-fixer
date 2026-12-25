@@ -172,7 +172,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #jobLine(account, hours) {
     if (!account?.t || !(hours > 0)) return null;
     const r = spendHours(account.t, hours), days = (n) => `${n} downtime day${n === 1 ? '' : 's'}`;
-    const have = `${days(account.t.days)}${account.t.bank ? ` and ${account.t.bank}h` : ''}`, left = `${days(r.days)}${r.bank ? ` and ${r.bank}h` : ''}`;
+    const sum = (d, h) => [d ? days(d) : '', h ? `${h}h` : ''].filter(Boolean).join(' and ') || 'nothing', have = sum(account.t.days, account.t.bank), left = sum(r.days, r.bank);
     if (!r.ok) return `This takes ${hours}h. You have ${have}, and a day is ${DAY_HOURS} work hours: not enough yet.`;
     return `This takes ${hours}h. You have ${have}, and will have ${left} left.`;
   }

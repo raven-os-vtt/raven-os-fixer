@@ -1,8 +1,11 @@
 # Changelog
 
+## 0.12.1 (2026-12-25)
+- No message to the GM about people the GM added to a gig. "Nothing left" instead of "0 downtime days left". A shorter button beside the payment.
+
 ## 0.12.0 (2026-12-25)
 From Kieran's third pass: less to work out for the GM, clearer for everyone.
-- **NPC requisition:** the payment fills in at the market price times the amount and follows both, until the GM types a price. "Back to market price" undoes that.
+- **NPC requisition:** the payment fills in at the market price times the amount and follows both, until the GM types a price. "Market price" undoes that.
 - **Haggling with a client** adds 10% (20% from Rank 9) to whatever the GM offered. It used to stop at 10% above the market price, so a good offer left nothing to win. Jobs already haggled over keep their price.
 - **The Haggle card shows the die:** 20 + 7 = 27, for both sides, criticals too.
 - **Gigs:** "Tell the Crew" goes to the whole crew unless you untick someone. A GM can add people who never pressed "I'm in". Applying the payout closes the gig by itself, and whoever was paid counts as having been on it.
