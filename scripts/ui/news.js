@@ -20,16 +20,16 @@ const all = (since) => newsFor({ orders: visibleOrders(), contacts: contacts() }
 /** This session's news, newest first, for the console. */
 export const news = () => session;
 export function putAway() { session = []; document.getElementById('rfx-fanfare')?.remove(); }
-/** "Go see them" and "Pay" are only true until it's done: take such a card away once the order has moved on. */
-function stale() { const el = document.getElementById('rfx-fanfare'); if (!el || !shown.some((n) => ['found', 'ready'].includes(n.kind))) return; const now = new Set(all(0).map((n) => n.id));
-  if (shown.every((n) => !now.has(n.id))) el.remove(); else for (const [i, n] of shown.entries()) if (['found', 'ready'].includes(n.kind) && !now.has(n.id)) el.querySelector(`[data-go="${i}"]`)?.closest('article')?.remove(); }
+/** "Go see them" and "Pay" are only true until it's done, and a deal can be taken back: take a card away once it is no longer true. */
+function stale() { const el = document.getElementById('rfx-fanfare'); if (!el) return; const now = new Set(all(0).map((n) => n.id));
+  if (shown.every((n) => !now.has(n.id))) el.remove(); else for (const [i, n] of shown.entries()) if (!now.has(n.id)) el.querySelector(`[data-go="${i}"]`)?.closest('article')?.remove(); }
 let shown = [];
 /** Anything new since this player last looked? The very first look only learns how things are. */
 export function watchNews(open, delay = 400) {
   if (game.user.isGM) return; clearTimeout(soon);
   soon = setTimeout(async () => {
     try {
-      stale(); const known = new Set(all(0).map((n) => n.id)); session = session.filter((n) => !['found', 'ready'].includes(n.kind) || known.has(n.id));
+      stale(); const known = new Set(all(0).map((n) => n.id)); session = session.filter((n) => known.has(n.id));
       const saved = game.user.flags?.[MOD]?.newsAt, since = Math.max(saved ?? 0, mark ?? 0), fresh = all(since), late = first; first = false;
       if (!fresh.length) { if (saved === undefined) { mark ??= 0; await game.user.update({ [`flags.${MOD}.newsAt`]: 1 }); } return; }
       mark = fresh.at(-1).at; await game.user.update({ [`flags.${MOD}.newsAt`]: mark });

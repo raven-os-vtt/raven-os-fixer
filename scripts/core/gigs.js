@@ -85,7 +85,7 @@ export function splitText(g, { me = false, who = '', eb }) {
   const pot = gigPot(g), name = me ? 'You' : who, s = me ? '' : 's', each = g.split?.how === 'some' ? Math.min(g.split.each, mostEach(g)) : 0;
   if (g.split?.how === 'share') return `${name} share${s} the extra ${eb(pot)}: everyone gets ${eb(g.pay + g.extra)}.`;
   if (!each) return `${name} keep${s} the extra ${eb(pot)}.`;
-  const left = pot - each * others(g).length; return `${name} give${s} the others ${eb(each)} each and keep${s} ${left ? eb(left) : 'nothing'} of the extra ${eb(pot)}.`;
+  const n = others(g).length, left = pot - each * n; return `${name} give${s} ${n === 1 ? `the other one ${eb(each)}` : `the others ${eb(each)} each`} and keep${s} ${left ? eb(left) : 'nothing'} of the extra ${eb(pot)}.`;
 }
 const TYPES = new Set(['gig', 'gigedit', 'gigadd', 'gigstate', 'gigsay', 'gigshare', 'gigtalk', 'gigsplit']);
 export function gigsFrom(events, now) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1 (2026-12-25)
+From playing 0.16.0 through on the V13 copy.
+- A "Just in" card goes away when its deal is taken back, a message about goods on their way is no longer titled "Gig", and undoing a finished NPC job no longer says the goods can't be found.
+- Clearer words for the delivery and for the extra pay when there is one other person, or when the Fixer hasn't said yet.
+
 ## 0.16.0 (2026-12-25)
 - **Your delivery rate.** Every Fixer sets a price for bringing goods to an NPC client on the desk: nothing, a fixed amount, or a percentage of what they pay. It comes on top when you deliver, never when they collect and never for your crew. A GM can change or refuse it on the deal ("Delivery: 60eb…") until the client pays.
 - **The gig Haggle is yours.** Only you and the GMs hear how it went; the crew keeps seeing what the client offered. When the job is done you say what happens to the extra: keep it, share it equally, or give the others some of it. Say nothing and you keep it. The GM's payout is filled in that way. Haggles from before this version stay everyone's.

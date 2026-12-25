@@ -55,7 +55,7 @@ export function dealView(o, can, x) {
   else if (o.refused && !hers) more.push(`${buyer} said no to ${eb(o.refused.total)}: it stays ${due}.`);
   if (o.state === 'settling' && (o.out.customer || o.out.fixer)) { const who = o.out.customer ? 'customer' : 'fixer', bought = o.steps.buy;
     more.push(me === who ? `You want out. Waiting for ${who === 'customer' ? fixer : buyer} to agree.` : gm ? `${who === 'customer' ? buyer : fixer} wants to end this deal.` : who === 'customer' ? `${buyer} wants out. You put in ${o.hours ?? 'your'}${o.hours ? 'h' : ' hours'}${bought ? ' and your own money. If you agree, the goods are yours to keep' : '. If you agree, those stay spent'}.` : `${fixer} wants to end the deal. You paid nothing.`); }
-  if (fee && o.state === 'settling') more.push(fee.total === fee.asked ? `${eb(fee.total)} of that is for the delivery${gm ? `, ${fixer}'s own rate` : ''}.` : `${gm ? fixer : 'You'} asked ${eb(fee.asked)} for the delivery. ${buyer} ${fee.total ? `pays ${eb(fee.total)}` : "won't pay for that"}.${fee.note ? ` “${fee.note}”` : ''}`);
+  if (fee && o.state === 'settling') more.push(fee.total === fee.asked ? `${buyer} pays ${due}, ${eb(fee.total)} of it for the delivery${gm ? ` (${fixer}'s own rate)` : ''}.` : `${gm ? fixer : 'You'} asked ${eb(fee.asked)} for the delivery. ${buyer} ${fee.total ? `pays ${eb(fee.total)}` : "won't pay for that"}.${fee.note ? ` “${fee.note}”` : ''}`);
   const asClient = !!o.npc && o.sides.includes('npc');
   if (gm && (o.kept || asClient) && !o.hands.fixer) more.push(o.npc ? `You will play ${buyer} when they meet.` : 'You are holding this deal: it waits for you at the end.');
   // What this person can do, the one thing that moves it on first.
