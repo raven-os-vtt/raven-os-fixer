@@ -24,6 +24,9 @@
  * units are counted from the orders themselves, two orders can never both get the same unit.
  * Work that belongs to no order is charged here as well: the hours for making a contact (chargeContacts).
  *
+ * Goods that have to come from somewhere (0.11.0) arrive on a campaign date, written once as `eta` (core/transit.js). A live order is
+ * claimed and its hours are spent, then it waits there until that date; a preview waits while it is Ready.
+ *
  * An NPC's order (0.5.5) runs the same sequence with one wallet, the Fixer's, and no item step: the NPC has no sheet.
  *
  * Everything that can run out is checked again at the last moment, while holding the till (store.js): funds,
@@ -34,20 +37,22 @@
  * Orders are taken oldest first, so two orders after the same eurobucks or the same hours settle in that order
  * and the later one waits.
  */
-import { MOD, setting, liveAllowed, log, warn } from './config.js';
-import { STATE, RECOVERY, termsOf, canWithdraw, handedOver, handsLeft, inHand, actionsFor, HAND_SIDES } from '../core/orders.js';
+import { MOD, setting, liveAllowed, leadTable, log, warn } from './config.js';
+import { HOUR, leadHours, onTheWay, etaText } from '../core/transit.js';
+import { categoryOf } from '../core/prices.js';
+import { STATE, RECOVERY, termsOf, canWithdraw, handedOver, handsLeft, inHand, inTransit, actionsFor, HAND_SIDES } from '../core/orders.js';
 import { assess, refundPlan, signature, withdrawal, compensated, STEP_NAME } from '../core/recovery.js';
 import { buildPlan, publicPlan, fundsShort } from '../core/settlement.js';
 import { resolveOverride } from '../core/overrides.js';
 import { DAY_HOURS, DEFAULT_ACTIVITIES, spendHours, contactHours } from '../core/hours.js';
-import { pendingOf, contactRev } from '../core/merchants.js';
+import { pendingOf, contactRev, contactId, knows } from '../core/merchants.js';
 import { SIDES, haggleKey } from '../core/haggle.js';
 import { eligibleFixers } from '../core/groups.js';
 import { append, setWait, allOrders, allEvents, provision, acquireTill, releaseTill, holdTill, learnClock, serverNow } from './store.js';
 import { resolveProduct, packOf, priceTiers } from './catalogue.js';
 import { groups, fixerCandidates, operatorRank, identity } from './crew.js';
 import { identityWait } from '../core/identity.js';
-import { contacts, marketFor, merchantById } from './merchants.js';
+import { contacts, marketFor, merchantById, dropSearch, clearDates } from './merchants.js';
 import { downtimeStatus, hoursOf, findSpend, spendDays } from './downtime.js';
 
 /** Test hooks (GM console only): stop dead after a step, as if the client had died; shorten the takeover delay. */
@@ -133,22 +138,54 @@ async function chargeHaggles(order) {
 /** Contacts this client could finish now: the Fixer still plays the character, the merchant exists, the hours can be spent. */
 const contactsDue = () => pendingOf(contacts()).filter((p) => merchantById(p.merchantId) && identity(p.userId, p.actorId).ok && (!p.live || liveAllowed([p.actorId])));
 const canSpend = (actor, hours) => { const t = downtimeStatus(actor); return t.kind === 'off' || (t.kind === 'ok' && spendHours({ days: t.days, bank: t.bank }, hours).ok); };
-/** Charge the hours once and write down that they know each other. Too few hours: it simply waits, and the Fixer can call it off. */
+/** When a contact will sit down with him, as things stand: { at } or null when that has not been written down yet. */
+const meeting = (p) => { const e = p.eta; return e && e.time >= p.time ? e : null; };
+async function setMeeting(p, at, note = null, byGM = false) {
+  if (!p.eta) await clearDates(p); // left over from a search he called off
+  const n = p.eta ? p.eta.n + 1 : 0, name = merchantById(p.merchantId)?.name ?? 'someone';
+  return append('eta', p.id, { fixerActorId: p.actorId, merchantId: p.merchantId, live: p.live, at, from: world(), n, note, byGM }, 2 * n + contactRev(p.live), at ? `${name} will meet him ${etaText({ at }, world())}.` : `${name} meets him now.`);
+}
+/**
+ * Charge the hours once, then wait for the campaign date on which they meet, then write down that they know each other.
+ * Too few hours: it simply waits, and the Fixer can call it off.
+ */
 async function chargeContacts() {
   for (const p of contactsDue()) {
-    const actor = game.actors.get(p.actorId), hours = contactHours(), name = merchantById(p.merchantId).name;
-    const done = () => append('met', p.id, { fixerActorId: p.actorId, merchantId: p.merchantId, live: p.live, hours: p.live && downtimeStatus(actor).kind !== 'off' ? hours : 0 }, contactRev(p.live), `${actor.name} got to know ${name}.`);
-    if (!p.live) { await done(); continue; } // a preview spends nothing
+    const actor = game.actors.get(p.actorId), hours = contactHours(), name = merchantById(p.merchantId).name, met = meeting(p);
+    if (met && onTheWay(met, world())) continue;
+    const wait = Math.round(leadTable().contact * HOUR);
+    /** The hours are in: either they meet now, or the date is set. */
+    const next = async () => { if (!met && wait > 0) { await setMeeting(p, world() + wait); return; }
+      await append('met', p.id, { fixerActorId: p.actorId, merchantId: p.merchantId, live: p.live, hours: p.live && downtimeStatus(actor).kind !== 'off' ? hours : 0 }, contactRev(p.live), `${actor.name} got to know ${name}.`); };
+    if (!p.live) { await next(); continue; } // a preview spends nothing
     if (hoursOf(actor).tx[p.id] === undefined && !canSpend(actor, hours)) continue;
     await withTill({ id: p.id }, async () => {
       if (!pendingOf(contacts()).some((x) => x.id === p.id && x.live)) return; // called off, granted or finished while we waited for the till
       const paid = hoursOf(actor).tx[p.id] !== undefined;
       if ((!paid && !canSpend(actor, hours)) || !(await holdTill())) return;
       if (!paid && downtimeStatus(actor).kind !== 'off') { try { await chargeHours(actor, p.id, hours, `Contact: ${name}`); } catch (e) { warn(`contact ${p.id}`, e); return; } }
-      await done();
+      await next();
     });
   }
 }
+/* ---- a GM's hand in a search for a contact ---- */
+const search = (id, live) => { if (!game.user.isGM) throw new Error('Only a GM can do that.'); const p = pendingOf(contacts()).find((x) => x.id === id && x.live === live); if (!p) throw new Stale('That search is over.'); return p; };
+/** GM: they meet now, or (with `at`) on another date. */
+export async function gmMeet(id, live, at = null, note = '') {
+  const p = search(id, live); if (!p.eta) throw new Error('He is still putting in the hours. Try again in a moment.');
+  if (at !== null && !(Number.isFinite(at) && at > world())) throw new Error('Choose a time that is still to come.');
+  await setMeeting(p, at === null ? 0 : Math.round(at), String(note).trim().slice(0, 200) || null, true); scheduleReconcile('meeting', 50);
+}
+/** GM: he finds someone else than the dice said. His hours count for the one he meets. */
+export async function gmMeetOther(id, live, merchantId) {
+  const p = search(id, live), m = merchantById(merchantId); if (!m) throw new Error('That merchant no longer exists.');
+  if (!p.eta) throw new Error('He is still putting in the hours. Try again in a moment.');
+  const other = contactId(p.actorId, m.id); if (knows(contacts().find((c) => c.id === other), live)) throw new Error('They know each other already.');
+  await append('met', other, { fixerActorId: p.actorId, merchantId: m.id, live, hours: 0, instead: p.id }, contactRev(live), `${actorName(p.actorId)} got to know ${m.name} (chosen by ${game.user.name}).`);
+  await dropSearch(p);
+}
+/** GM: nobody wants to talk. The search ends; hours already put in stay with this merchant, so a second try with them costs none. */
+export async function gmNoMeet(id, live) { await dropSearch(search(id, live)); }
 
 function walletUpdate(actor, w, orderId) {
   let value = Number(actor.system?.wealth?.value) || 0;
@@ -257,6 +294,7 @@ async function runLive(order, plan, attempt, myResume) {
     }
     if (!done.wallet) {
       await stillMine(order.id, myResume);
+      const eta = current(order.id).eta; if (onTheWay(eta, world())) return await notNow(coming(eta));
       if (plan.handoff) { // the goods are in the Fixer's hands. Nothing is paid before everyone has accepted.
         if (!handedOver(current(order.id))) return await notNow({ wait: 'handoff', problems: ['Ready for the Hand Off.'] });
         if (inCombat(plan.deliver.to) || inCombat(plan.extra?.to)) return await notNow({ ...combat, problems: ['One of them is in combat. It changes hands when that ends.'] });
@@ -303,11 +341,25 @@ async function previewFinish(order) {
     0, plan.ok ? `Settlement preview OK: ${order.line.name} ×${order.line.qty}, ${eb(plan.charge)}. Nothing was moved.` : `Settlement refused: ${plan.problems.join(' ')}`);
 }
 
+const world = () => Number(game.time?.worldTime) || 0;
+const coming = (eta) => ({ wait: 'transit', problems: [`Arrives ${etaText(eta, world())}.`] });
+/** Write down when the goods will be there. Once: from then on only a GM moves it. Returns the order as it is now. */
+async function setArrival(order) {
+  if (order.eta) return order;
+  let hours = 0; try { hours = leadHours(categoryOf(order.line.unitPrice, await priceTiers()), order.source?.kind, leadTable()); } catch { /* no usable price: the plan says so */ }
+  if (!(hours > 0)) return order;
+  const from = world(), at = from + Math.round(hours * HOUR);
+  await append('eta', order.id, { from, at }, order.etas, `${order.line.name} arrives ${etaText({ at }, from)}.`);
+  return current(order.id) ?? order;
+}
+/** A GM can ask to see player orders above an amount first (setting `askGM`). An NPC's job is the GM's own. */
+const wantsLook = (order) => { const from = setting('askGM'); return !!from && from !== 'off' && !order.npc && order.authorizedTotal > Number(from); };
 async function step(order) {
   const owes = !(await chargeHaggles(order)); // before the order itself: it was spent first
   if ((order.state === STATE.REQUESTED || order.state === STATE.READY) && !order.approved) {
     const status = resolveOverride({ uuid: order.line.uuid, pack: packOf(order.line.uuid) }, setting('overrides')).status;
     if (status === 'restricted') { await append('hold', order.id, { reason: 'Restricted item: needs GM approval.' }, 0, `Held for GM approval: ${order.line.name}`); return; }
+    if (wantsLook(order)) { await append('hold', order.id, { reason: 'The GM wants a look at this one first.' }, 0, `Held for the GM: ${order.line.name}`); return; }
   }
   if (order.state === STATE.READY && owes && order.live && liveAllowed([order.customerActorId, order.fixerActorId])) { // no new work on top of hours that are still owed
     if (haggleDue(order).length) await setWait(order.id, { kind: 'downtime', reason: 'Waiting for the Fixer to have the downtime.', private: { actorId: order.fixerActorId, text: `You need ${DEFAULT_ACTIVITIES.haggle} work hours for the Haggle first.`, gm: `still needs ${DEFAULT_ACTIVITIES.haggle} work hours for a Haggle.` } });
@@ -322,6 +374,8 @@ async function step(order) {
     const attempt = order.attempt;
     // After Crew Tools refused a spend, try again later, not on every change: 5 minutes per earlier attempt.
     if (attempt > 0 && order.releasedKind === 'downtime' && now() - order.updated < Math.min(attempt, 12) * 300000 && !testing.noBackoff) return;
+    order = await setArrival(order); if (order.state !== STATE.READY) return;
+    if (!look.f.live && onTheWay(order.eta, world())) { const c = coming(order.eta); await setWait(order.id, { kind: c.wait, reason: `Arrives ${etaText({ at: order.eta.at }, order.eta.at).split(' (')[0]}.` }); return; }
     if (!look.f.live) { // a preview moves nothing, so it needs no till
       const won = await append('settling', order.id, { live: false, simulated: true, plan: null }, attempt, `Settling ${order.line.name} ×${order.line.qty} (preview)`);
       if (!won) return; // another GM client has it
@@ -385,6 +439,7 @@ async function check(order) {
 function pauseCleared(order) {
   const plan = order.claim.plan;
   if (order.paused.kind === 'handoff') return handedOver(order);
+  if (order.paused.kind === 'transit') return !onTheWay(order.eta, world());
   if (order.paused.kind === 'combat') return !inCombat(plan.deliver.to) && !inCombat(plan.extra?.to);
   if (order.paused.kind === 'identity') return !!order.steps.wallet || !unconfirmed(order);
   if (order.paused.kind.startsWith('funds')) return !order.steps.wallet ? !shortNow(order, plan) : true;
@@ -435,7 +490,9 @@ export function scheduleReconcile(reason, delay = 250) {
   clearTimeout(timer); timer = setTimeout(() => reconcile(reason), delay);
 }
 /** Anything still open that a later pass could move along? (Avoids work when the world is idle.) */
-export const hasOpenWork = () => allOrders().some((o) => o.state === STATE.READY || (o.state === STATE.SETTLING && (o.paused?.kind !== 'handoff' || handedOver(o))) || o.state === STATE.REFUNDING || haggleDue(o).length > 0) || contactsDue().length > 0;
+/** Is something due by the campaign clock that nobody has moved along yet? */
+export const arrivals = () => allOrders().some((o) => inTransit(o) && !onTheWay(o.eta, world())) || pendingOf(contacts()).some((p) => p.eta && !onTheWay(p.eta, world()));
+export const hasOpenWork = () => allOrders().some((o) => o.state === STATE.READY || (o.state === STATE.SETTLING && !(o.paused?.kind === 'handoff' && !handedOver(o)) && !(o.paused?.kind === 'transit' && onTheWay(o.eta, world()))) || o.state === STATE.REFUNDING || haggleDue(o).length > 0) || contactsDue().length > 0;
 
 /* ---------------- recovery: what really happened, and the GM's three ways out ---------------- */
 
@@ -565,6 +622,20 @@ export async function gmKeep(orderId, on) {
   if (!mayI(o, on ? 'keep' : 'letgo')) throw new Stale('That Hand Off has changed. Nothing was sent.');
   await append('keep', o.id, { on: !!on }, o.keeps, `${game.user.name} ${on ? 'holds this Hand Off' : 'lets this Hand Off go on'}.`);
   scheduleReconcile('hold', 50);
+}
+/** GM: goods that are on their way. `at` null: they are here now; else the campaign time they will be. The note is for the players. */
+export async function gmArrive(orderId, at = null, note = '') {
+  const { order: o } = fresh(orderId);
+  if (!mayI(o, 'arrive')) throw new Stale('That order is no longer on its way.');
+  if (at !== null && !(Number.isFinite(at) && at > world())) throw new Error('Choose a time that is still to come.');
+  await append('eta', o.id, { at: at === null ? 0 : Math.round(at), from: o.eta?.from ?? world(), note: String(note).trim().slice(0, 200) || null, byGM: true }, o.etas, at === null ? `${game.user.name} brings it in now.` : `${game.user.name}: arrives ${etaText({ at }, world())}. ${note}`.trim());
+  scheduleReconcile('arrival', 50);
+}
+/** GM: nothing comes of an order that was still on its way and has cost nothing yet. The reason is shown to the players. */
+export async function gmStop(orderId, reason = '') {
+  const { order: o } = fresh(orderId);
+  if (!mayI(o, 'stop')) throw new Stale('That order is no longer on its way.');
+  await append('reject', o.id, { reason: String(reason).trim().slice(0, 200) || 'It never arrived.' }, 0, `Stopped by ${game.user.name}. ${reason}`.trim());
 }
 /**
  * GM: call a deal off while the goods are still in the Fixer's hands. Nothing has been paid, so this only decides about the

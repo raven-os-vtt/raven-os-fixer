@@ -53,7 +53,19 @@ export async function lookFor(actorId, trade, live) {
 /** Stop looking, while the hours have not been spent. */
 export async function callOff(id, live) {
   if (!pendingOf(contacts()).some((p) => p.id === id && p.live === live && p.userId === game.user.id)) throw new Error('That is settled already. Nothing was changed.');
+  const p = pendingOf(contacts()).find((x) => x.id === id && x.live === live); if (live && p?.eta) throw new Error('You have put in the hours already. They want to meet: wait for it, or ask your GM.');
   await outboxOf(game.user.id)?.pages.get(eventId(id, 'contact', contactRev(live)))?.delete();
+}
+/** GM: forget the dates of a search, also those left behind by one the Fixer called off himself. */
+export async function clearDates(p) {
+  gm();
+  for (let n = 0, page; (page = ledger()?.pages.get(eventId(p.id, 'eta', 2 * n + contactRev(p.live)))); n++) await page.delete();
+}
+/** GM: end a search. The Fixer's record and the dates that went with it are taken away, so that merchant can be found again. */
+export async function dropSearch(p) {
+  gm();
+  await clearDates(p);
+  await outboxOf(p.userId)?.pages.get(eventId(p.id, 'contact', contactRev(p.live)))?.delete();
 }
 
 /* ---- the GM's side ---- */

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0 (2026-12-24)
+From Kieran's second pass through the console. Needs Interface Core 0.13.0.
+- **Things take time.** Goods above 100eb arrive on a campaign date: a day for an Expensive item, longer for dearer ones, half of that when a contact asks around, at once from a contact's shelf. A new contact gets back to you after a day. A GM sets the times ("How long things take…").
+- **The GM can step in.** Everything on its way is listed for the GM, retail and a Fixer's own orders included: it arrives now, it is delayed with a word about why, it never arrives. The same for a search for a contact: now, later, someone else, nobody. An optional setting asks a GM first about orders above an amount.
+- **It feels like something.** A card shows goods that arrived and where they went, and a new contact with a line of their own; also for what happened while you were away.
+- **Gigs.** A GM sends a gig to one player, a crew or everyone, with an answer-by and a finish-by date. Whoever knows about it can tell others. A Fixer of rank 5 or more can haggle over the pay once, at any time until it is paid. Paying opens Crew Tools' payout with the gig filled in.
+- "NPC job" is now "NPC requisition". "Hide cleared" sits beside Finished. Shelves say how many are stocked and when they restock. The chosen way to buy is readable with every Visual Tools theme.
+
 ## 0.10.0 (2026-12-24)
 From Kieran's first pass through the console.
 - **Finished orders** have their own list with **Clear finished orders**, for the GM, the desk and My orders. It clears your own view only: the records stay, and "Show them" brings them back.

@@ -1,0 +1,25 @@
+/**
+ * core/news.js (pure). What happened to this player since they last looked: goods that arrived, a contact who said yes, an order
+ * that came to nothing. Worked out from the records, so it is right after a night offline as well. Times are the server's.
+ */
+import { STATE } from './orders.js';
+
+/** Oldest first: [{ id, kind: 'arrived' | 'sold' | 'lost' | 'contact', at, title, text, img?, uuid?, orderId?, merchantId?, actorId, preview }]. `since`: only what is newer. */
+export function newsFor({ orders = [], contacts = [] }, { userId, actorIds = [], since = 0, name, merchant, eb }) {
+  const out = [], mine = new Set(actorIds);
+  for (const o of orders) {
+    const item = `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}`, base = { id: `order-${o.id}`, at: o.updated, title: item, img: o.line.img, uuid: o.line.uuid, orderId: o.id, preview: !!o.result?.simulated };
+    const buyer = o.customerUserId === userId, fixer = o.fixerUserId === userId;
+    if (!buyer && !fixer) continue;
+    if (o.state === STATE.DELIVERED) {
+      if (buyer) out.push({ ...base, kind: 'arrived', actorId: o.customerActorId, tab: 'orders', text: o.result?.simulated ? `This was a preview: no money moved, and it is not on ${name(o.customerActorId)}'s sheet.` : `In ${name(o.customerActorId)}'s inventory. ${eb(o.result?.charge ?? o.charge ?? 0)} paid.` });
+      else out.push({ ...base, kind: 'sold', actorId: o.fixerActorId, tab: 'desk', text: `${o.npc ? o.npc.name : name(o.customerActorId)} has it${o.result?.simulated ? ' (preview, nothing moved)' : `. ${eb(o.result?.charge ?? 0)} paid`}.` });
+    } else if ((o.state === STATE.DECLINED || o.state === STATE.CANCELLED) && o.eta && o.reason && !/^Revised offer/.test(o.reason)) out.push({ ...base, kind: 'lost', actorId: buyer ? o.customerActorId : o.fixerActorId, tab: buyer ? 'orders' : 'desk', text: o.reason });
+  }
+  for (const c of contacts) {
+    if (!mine.has(c.actorId)) continue;
+    const at = Math.max(c.metAt.live ?? 0, c.metAt.preview ?? 0, c.grantedAt ?? 0), m = at ? merchant(c.merchantId) : null; if (!m) continue;
+    out.push({ id: `contact-${c.id}`, kind: 'contact', at, title: m.name, text: m.hello, who: m.who, trade: m.trade, merchantId: c.merchantId, actorId: c.actorId, tab: 'contacts', preview: !c.granted && !c.met.live });
+  }
+  return out.filter((n) => n.at > since).sort((a, b) => a.at - b.at);
+}

@@ -54,6 +54,18 @@ export const STARTERS = Object.freeze([
   ['rfxColdBoot', 'Cold Boot', 'net', 'specialist', 'specialist'], ['rfxLoosePacket', 'Loose Packet', 'net', 'street', 'vendor'],
 ].map(([id, name, trade, size, level]) => Object.freeze({ id, name, trade, size, level, fixerRank: 0, retired: false })));
 
+/** What they say when you first sit down together. The ten starters have words of their own; anyone else speaks like their kind. */
+const HELLO = Object.freeze({
+  rfxSwitchback: "Cash first, questions never. You'll do fine.", rfxBrassTacks: 'I know every serial number in this room. Now I know your face too.',
+  rfxThreadCount: 'If it stops a nine and hangs right, I sell it.', rfxLastOffer: "I say a number once. Tonight it's a friendly one.",
+  rfxCornerStatic: 'Um. Hi. Most of this works. I tested, like, half of it.', rfxHardReset: 'Broken in a week? Bring it back. Broken by you? Bring eddies.',
+  rfxSecondPulse: 'Sterile, sealed, certified. You were never here.', rfxSplice: "Chrome's chrome, choom. Don't ask whose it was.",
+  rfxColdBoot: "I don't do names. I do hardware that doesn't phone home.", rfxLoosePacket: 'Fell off a data truck. Funny how often that happens.',
+});
+const HELLO_LEVEL = Object.freeze({ novice: "First week. Be nice and I'll be cheap.", clerk: 'Ask for me by name. Saves us both time.', vendor: "See something? Say something. Preferably a number.", merchant: "I've been at this a while. We'll get along.",
+  dealer: 'Back door, two knocks. Now you know.', corporate: "Let's keep this professional, and off the books.", specialist: 'Tell me exactly what you need. Exactly.' });
+export const helloOf = (m) => HELLO[m.id] ?? HELLO_LEVEL[m.level];
+
 /** A merchant as stored, made safe to use. null when it cannot be one. */
 export function readMerchant(m) {
   const name = String(m?.name ?? '').trim().slice(0, 60);
@@ -164,15 +176,17 @@ export const contactRev = (live) => (live ? 1 : 0);
  */
 export function contactsFrom(events) {
   const by = new Map();
-  const at = (e) => { const id = contactId(e.fixerActorId, e.merchantId); if (e.orderId !== id) return null; if (!by.has(id)) by.set(id, { id, actorId: e.fixerActorId, merchantId: e.merchantId, granted: false, met: { live: false, preview: false }, wants: [] }); return by.get(id); };
+  const at = (e) => { const id = contactId(e.fixerActorId, e.merchantId); if (e.orderId !== id) return null; if (!by.has(id)) by.set(id, { id, actorId: e.fixerActorId, merchantId: e.merchantId, granted: false, met: { live: false, preview: false }, metAt: { live: null, preview: null }, eta: { live: null, preview: null }, grantedAt: null, wants: [] }); return by.get(id); };
   for (const e of events) {
-    if (!['contact', 'met', 'grant'].includes(e.type) || e.edited || !e.fixerActorId || !e.merchantId || (e.type === 'contact' ? e.role !== 'fixer' : e.role !== 'executor')) continue;
+    if (!['contact', 'met', 'grant', 'eta'].includes(e.type) || e.edited || !e.fixerActorId || !e.merchantId || (e.type === 'contact' ? e.role !== 'fixer' : e.role !== 'executor')) continue;
     const c = at(e); if (!c) continue;
-    if (e.type === 'grant') c.granted = true; else if (e.type === 'met') c.met[e.live ? 'live' : 'preview'] = true; else c.wants.push({ live: e.live === true, userId: e.author, time: e.time });
+    const kind = e.live ? 'live' : 'preview';
+    if (e.type === 'grant') { c.granted = true; c.grantedAt = e.time; } else if (e.type === 'met') { c.met[kind] = true; c.metAt[kind] = e.time; }
+    else if (e.type === 'eta') { if (Number.isFinite(e.at) && (e.n ?? 0) >= (c.eta[kind]?.n ?? 0)) c.eta[kind] = { at: e.at, from: e.from ?? e.at, n: e.n ?? 0, note: e.note ?? null, time: e.time }; } else c.wants.push({ live: e.live === true, userId: e.author, time: e.time });
   }
   return [...by.values()];
 }
 /** Is it a contact for this order? A preview may use a contact that was made for real, never the other way round. */
 export const knows = (c, live) => !!c && (c.granted || c.met.live || (!live && c.met.preview));
 /** Went looking, and the hours are still to be spent. A grant in the meantime saves them. */
-export const pendingOf = (contacts) => contacts.flatMap((c) => c.wants.filter((w) => !knows(c, w.live)).map((w) => ({ ...w, id: c.id, actorId: c.actorId, merchantId: c.merchantId }))).sort((a, b) => a.time - b.time);
+export const pendingOf = (contacts) => contacts.flatMap((c) => c.wants.filter((w) => !knows(c, w.live)).map((w) => { const e = c.eta[w.live ? 'live' : 'preview']; return { ...w, eta: e && e.time >= w.time ? e : null, id: c.id, actorId: c.actorId, merchantId: c.merchantId }; })).sort((a, b) => a.time - b.time);

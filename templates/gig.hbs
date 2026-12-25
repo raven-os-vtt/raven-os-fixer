@@ -1,0 +1,23 @@
+<div class="ros-row rfx-order rfx-gig {{cls}} {{#if jump}}jump{{/if}}">
+  <div class="top"><span class="nm">{{title}}</span><span class="rfx-chip {{#if hot}}attention{{/if}}">{{danger}}</span><span class="rfx-chip state {{cls}}">{{label}}</span><span class="rfx-price">{{pay}} each</span></div>
+  <small>{{client}} is hiring{{#if reach}} · {{reach}}{{/if}}</small>
+  {{#if pitch}}<p class="rfx-pitch">{{pitch}}</p>{{/if}}
+  {{#if answer}}<div class="over note">Answer by <b>{{answer}}</b></div>{{/if}}{{#if finish}}<div class="over note {{#if late}}late{{/if}}">Finish by <b>{{finish}}</b></div>{{/if}}
+  {{#if note}}<div class="over note">“{{note}}”</div>{{/if}}
+  {{#if haggle}}<div class="rfx-haggled {{#if haggle.won}}won{{/if}}">{{haggle.text}}</div>{{/if}}
+  <div class="rfx-crew">{{#each in}}<span class="rfx-chip ok">{{this}}: in</span>{{else}}<span class="ros-note">Nobody has said yes yet.</span>{{/each}}{{#each out}}<span class="rfx-chip">{{this}}: out</span>{{/each}}{{#each quiet}}<span class="rfx-chip quiet">{{this}}: no answer</span>{{/each}}</div>
+  {{#if priv.length}}<details class="rfx-priv"><summary>Private GM note</summary>{{#each priv}}<p>{{this}}</p>{{/each}}</details>{{/if}}
+  <div class="rfx-acts">
+    {{#if can.in}}<button type="button" class="ros-btn small rfx-go" data-action="gigIn" data-id="{{id}}">I'm in</button>{{/if}}
+    {{#if can.pay}}<button type="button" class="ros-btn small rfx-go" data-action="gigPay" data-id="{{id}}">Pay the crew…</button>{{/if}}
+    {{#if can.paid}}<button type="button" class="ros-btn small set" data-action="gigSet" data-to="paid" data-id="{{id}}">Paid, close it</button>{{/if}}
+    {{#if can.done}}<button type="button" class="ros-btn small rfx-go" data-action="gigSet" data-to="done" data-id="{{id}}">It's done</button>{{/if}}
+    {{#if tryIt}}<button type="button" class="ros-btn small set" data-action="gigHaggle" data-id="{{id}}" title="{{tryIt.title}}">{{tryIt.text}}</button>{{/if}}
+    {{#if can.share}}<button type="button" class="ros-mini cyan" data-action="gigShare" data-id="{{id}}">Tell someone…</button>{{/if}}
+    {{#if can.edit}}<button type="button" class="ros-mini cyan" data-action="gigEdit" data-id="{{id}}">Pay and dates…</button>{{/if}}
+    {{#if can.reopen}}<button type="button" class="ros-mini" data-action="gigSet" data-to="open" data-id="{{id}}">Put it back on</button>{{/if}}
+    {{#if can.failed}}<button type="button" class="ros-mini bad" data-action="gigSet" data-to="failed" data-id="{{id}}">It failed…</button>{{/if}}
+    {{#if can.withdraw}}<button type="button" class="ros-mini bad" data-action="gigSet" data-to="withdrawn" data-id="{{id}}">Call it off…</button>{{/if}}
+    {{#if can.out}}<button type="button" class="ros-mini bad" data-action="gigOut" data-id="{{id}}">{{#if can.in}}Pass{{else}}Drop out{{/if}}</button>{{/if}}
+  </div>
+</div>

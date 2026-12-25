@@ -41,7 +41,7 @@ export async function npcOfferForm() {
       <label title="Paid once, if the Fixer says at the handover that the special condition was met.">Bonus (eb)<input type="number" name="bonus" min="0" step="1" value="0"></label></div>
     <label class="rfx-play" title="Off: the job finishes by itself once the Fixer has the goods."><input type="checkbox" name="play"> I'll handle this Hand Off <i>(it waits for you once the Fixer has the goods)</i></label>
     <div class="rfx-sum" role="status"></div></div>`;
-  return DialogV2.prompt({ window: { title: 'New NPC offer', icon: 'fas fa-handshake' }, classes: ['ros', 'rfx'], position: { width: 560 }, rejectClose: false, content,
+  return DialogV2.prompt({ window: { title: 'NPC requisition', icon: 'fas fa-handshake' }, classes: ['ros', 'rfx'], position: { width: 560 }, rejectClose: false, content,
     render: (_ev, dialog) => {
       const root = dialog.element ?? dialog, form = root.querySelector('form') ?? root.closest('form'), f = form.elements;
       const [hits, rhits] = root.querySelectorAll('.rfx-hits'), rbox = root.querySelector('[data-rival]'), sum = root.querySelector('.rfx-sum'), ok = root.querySelector('button[data-action="ok"]');
@@ -89,6 +89,6 @@ export async function npcOfferForm() {
         if (picked && !f.payment.value) f.payment.focus(); show(); });
       show();
     },
-    ok: { label: 'Post offer', class: 'rfx-go', icon: 'fas fa-paper-plane', callback: (_ev, button) => read(button.form) } })
+    ok: { label: 'Send it', class: 'rfx-go', icon: 'fas fa-paper-plane', callback: (_ev, button) => read(button.form) } })
     .then((v) => (v ? postOffer(v) : null));
 }

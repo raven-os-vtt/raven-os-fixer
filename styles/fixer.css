@@ -192,3 +192,33 @@
 /* Inside the RAVEN//OS console a GM's two tabs are in the console's own menu. */
 .ros.rfx.rcn-docked .rfx-root.gm .ros-top { display: none !important; }
 .rfx .rfx-mline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; margin-top: 6px; } .rfx .rfx-mline > div { margin: 0 !important; }
+
+/* ---- on its way, news, gigs (0.11.0) ---- */
+.rfx .rfx-chip.transit { border-color: var(--cyan-dim, #145a63); color: var(--cyan, #5ef6ff); }
+.rfx .rfx-bar { position: relative; height: 4px; margin: 5px 0 2px; background: #1f0d12; overflow: hidden; } .rfx .rfx-order > .rfx-bar { margin-left: 24px; }
+.rfx .rfx-bar i { display: block; height: 100%; min-width: 4px; background: var(--cyan, #5ef6ff); box-shadow: 0 0 10px rgba(94, 246, 255, .8); }
+.rfx .rfx-arrives { margin: 5px 0 0 24px; font-size: 12.5px; color: var(--soft, #e8c9cd); } .rfx .rfx-arrives b { color: var(--cyan, #5ef6ff); font-weight: 600; } .rfx .rfx-arrives span { color: var(--yellow, #fcee0a); }
+.rfx .rfx-hello { margin: 3px 0 2px 24px; color: var(--soft, #e8c9cd); font-size: 12.5px; }
+.rfx .rfx-fbtn { display: inline-flex; gap: 6px; } .rfx .ros-mini.purple { color: var(--purple, #c79bff) !important; border-color: #4a3470 !important; background: #150d20 !important; } .rfx .ros-mini.purple:hover { border-color: var(--purple, #c79bff) !important; }
+.rfx .rfx-times label { display: grid; grid-template-columns: minmax(0, 1fr) 96px; align-items: center; gap: 10px; margin: 5px 0; } .rfx .rfx-times label input { margin: 0; }
+.rfx .rfx-pitch { margin: 6px 0 4px 24px; padding: 6px 10px; border-left: 2px solid var(--red-dim, #7a2531); color: var(--text, #f5e9ea); font-size: 13px; white-space: pre-line; }
+.rfx .rfx-gig .over.note b { color: var(--soft, #e8c9cd); } .rfx .rfx-gig .over.note.late, .rfx .rfx-gig .over.note.late b { color: var(--yellow, #fcee0a); }
+.rfx .rfx-gig .nm { font: 700 17px/1.2 var(--head, Rajdhani, sans-serif); letter-spacing: .03em; }
+.rfx .rfx-crew { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 0 24px; } .rfx .rfx-crew .ros-note { margin: 0; } .rfx .rfx-chip.quiet { opacity: .7; }
+.rfx .rfx-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.rfx .rfx-gigform textarea { display: block; width: 100%; margin-top: 3px; padding: 6px 8px; min-height: 44px; border: 1px solid var(--red-dim, #7a2531); border-radius: 0; background: #120709; color: var(--text, #f5e9ea); font: 13px/1.4 var(--ros-body, system-ui); resize: vertical; }
+.rfx .rfx-date { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 12px; color: var(--soft, #e8c9cd); } .rfx .rfx-date span { flex: none; } .rfx .rfx-date .ros-btn { flex: 1; width: auto; } .rfx .rfx-date .ros-mini { width: auto; }
+.rfx .rfx-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 10px; max-height: 190px; overflow-y: auto; } .rfx .rfx-form .rfx-people label { display: flex; align-items: center; gap: 6px; margin: 2px 0; } .rfx .rfx-form .rfx-people input { width: 16px; height: 16px; margin: 0; flex: none; } .rfx .rfx-people i { font-style: normal; color: var(--muted, #c98d96); }
+/* Visual Tools' themes paint every pressed button in every window with their own accent: keep the chosen way to buy readable. */
+.ros.rfx .rfx-ways .rfx-way.on, .ros.rfx .rfx-ways .rfx-way.on:hover { background: #0d1a1e !important; border-color: var(--cyan, #5ef6ff) !important; color: var(--text, #f5e9ea) !important; box-shadow: inset 3px 0 0 var(--cyan, #5ef6ff) !important; }
+
+#rfx-fanfare { position: fixed; z-index: 96; top: 84px; left: 50%; transform: translateX(-50%); width: min(480px, calc(100vw - 24px)); max-height: calc(100vh - 140px); overflow-y: auto; box-sizing: border-box; border: 1px solid #3fffa8; background: #0b0608 repeating-linear-gradient(0deg, rgba(63, 255, 168, .04) 0 1px, transparent 1px 4px); color: #f5e9ea; font: 13px/1.4 Inter, system-ui, sans-serif; box-shadow: 0 12px 50px rgba(0, 0, 0, .8), 0 0 40px rgba(63, 255, 168, .3); clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px)); }
+#rfx-fanfare.contact { border-color: #5ef6ff; background-image: linear-gradient(160deg, rgba(94, 246, 255, .16), transparent 55%), repeating-linear-gradient(0deg, rgba(94, 246, 255, .05) 0 1px, transparent 1px 4px); } #rfx-fanfare.lost { border-color: #ff4655; background-image: none; }
+#rfx-fanfare header { display: flex; align-items: center; justify-content: space-between; padding: 8px 26px 8px 16px; border-bottom: 1px solid #2a0f15; background: #060304; } #rfx-fanfare header b { font: 700 14px Rajdhani, 'Arial Narrow', sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #ff4655; }
+#rfx-fanfare article { display: flex; gap: 14px; padding: 14px 18px; } #rfx-fanfare article + article { border-top: 1px solid #2a0f15; } #rfx-fanfare article > div { flex: 1; min-width: 0; } #rfx-fanfare img { flex: none; width: 56px; height: 56px; object-fit: contain; border: 1px solid #1c6b4a; background: #0e0608; }
+#rfx-fanfare .who > i { flex: none; width: 72px; height: 84px; display: grid; place-items: center; font-size: 30px; color: #5ef6ff; border: 1px solid #145a63; background: #081215; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%); }
+#rfx-fanfare small { font: 700 12px Rajdhani, 'Arial Narrow', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #3fffa8; } #rfx-fanfare .who small { color: #5ef6ff; } #rfx-fanfare .lost small { color: #ff8a95; }
+#rfx-fanfare h2, #rfx-fanfare h3 { margin: 0; border: 0; font-family: Rajdhani, 'Arial Narrow', sans-serif; font-weight: 700; color: #f5e9ea; } #rfx-fanfare h2 { font-size: 32px; line-height: 1.1; text-shadow: 0 0 18px rgba(94, 246, 255, .6); } #rfx-fanfare h3 { font-size: 19px; line-height: 1.2; }
+#rfx-fanfare p { margin: 2px 0 6px; color: #e8c9cd; } #rfx-fanfare blockquote { margin: 4px 0 10px; padding: 0 0 0 10px; border-left: 2px solid #5ef6ff; color: #f5e9ea; font-size: 14.5px; }
+#rfx-fanfare button { width: auto; height: 28px; min-height: 0; margin: 0; padding: 0 12px; border: 1px solid #145a63; border-radius: 0; background: #061a1f; color: #5ef6ff; font: 700 12px/1 Rajdhani, 'Arial Narrow', sans-serif; letter-spacing: .08em; text-transform: uppercase; box-shadow: none; cursor: pointer; } #rfx-fanfare button:hover { border-color: #5ef6ff; } #rfx-fanfare [data-shut] { height: 24px; border: 0; background: none; color: #c98d96; font-size: 18px; }
+@keyframes rfx-in { from { opacity: 0; transform: translate(-50%, -18px); } } @media (prefers-reduced-motion: no-preference) { #rfx-fanfare { animation: rfx-in .35s ease-out; } }

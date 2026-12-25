@@ -1,6 +1,7 @@
 /** RAVEN//OS — Fixer · settings and constants. */
 import { BARGAINERS, bargainer } from '../core/haggle.js';
 import { bargains, levelLabel } from '../core/merchants.js';
+import { readLead } from '../core/transit.js';
 export const MOD = 'raven-os-fixer';
 /**
  * Live settlement really changes wallets, inventories and downtime. It is off unless a GM switches it on, and for
@@ -17,6 +18,8 @@ export function registerSettings(onChange) {
   hidden('overrides', []);    // [{ scope, key, status, routes? }]
   hidden('catalogPacks', {});
   game.settings.register(MOD, 'handOff', { name: 'Crew orders end with a Hand Off', hint: 'The Fixer sources the goods first. Money and goods change hands once both players accept, or a GM accepts for them. Off: goods and money move as soon as the Fixer has sourced them.', scope: 'world', config: true, type: Boolean, default: true, onChange });
+  hidden('lead', {});         // hours until goods arrive, by price category, and until a contact is found; empty: core/transit.js
+  game.settings.register(MOD, 'askGM', { name: 'Ask the GM about player orders', hint: 'Orders above this amount wait for a GM to approve them before anything happens. Off: they go ahead by themselves, and a GM can still step in while the goods are on their way.', scope: 'world', config: true, type: String, choices: { off: 'Off', 0: 'Every order', 100: 'Above 100eb', 500: 'Above 500eb', 1000: 'Above 1,000eb' }, default: 'off', onChange });
   hidden('merchants', {});    // { v, list } once a GM changed something; empty: the ten merchants the module comes with (core/merchants.js)
   hidden('liveActors', []);   // actor ids allowed to settle for real while TEST_LIST_REQUIRED
   game.settings.register(MOD, 'liveMode', { name: 'Live settlement (test characters only)', hint: 'Off: every settlement is a preview and nothing moves. On: orders for characters on the test list really move eurobucks, items and downtime. Everyone else still gets previews.', scope: 'world', config: true, type: Boolean, default: false, onChange });
@@ -28,6 +31,7 @@ export function registerSettings(onChange) {
   game.settings.register(MOD, 'showSheetButton', { name: 'Show "Fixer" in the character sheet menu', scope: 'world', config: true, type: Boolean, default: true });
 }
 export const setting = (key) => game.settings.get(MOD, key);
+export const leadTable = () => readLead(setting('lead'));
 /** Who a Fixer haggles with when he buys: the merchant he buys from, or for an ordinary search a supplier nobody knows by name. */
 export const supplier = (merchant = null) => { if (merchant) return { label: merchant.name, base: bargains(merchant), merchantId: merchant.id, who: levelLabel(merchant) }; const b = bargainer(setting('supplierHaggle'), 'professional'); return { label: 'Supplier', base: b.base }; };
 /** May these characters settle for real right now? */

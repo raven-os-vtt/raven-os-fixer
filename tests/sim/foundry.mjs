@@ -199,7 +199,7 @@ export class Client {
       JournalEntry: { create: (data) => self.send({ op: 'createJournal', data }) }, Folder: { create: (data) => self.send({ op: 'createFolder', data }) },
       JournalEntryPage: { create: async (data, { parent }) => { await self.send({ op: 'createPage', parent: parent.id, data }); return journal(parent.id).pages.get(data._id); } },
       // Timers of the module are switched off: a test decides when a client reconciles, so every race is on purpose.
-      setTimeout: () => 0, clearTimeout: () => {}, Date: { now: () => S.clock.now() },
+      setTimeout: () => 0, clearTimeout: () => {}, Date: class extends Date { static now() { return S.clock.now(); } },
       fromUuid: async (uuid) => { const p = S.products.find((x) => x.uuid === uuid); return p ? productDoc(p) : null; },
       console: { ...console, info: (...a) => self.notices.push(a.join(' ')), warn: (...a) => self.notices.push(a.map((x) => x?.message ?? x).join(' ')) } };
     // The real files, copied once per client with this client's globals put in front, so each client has its own module state.

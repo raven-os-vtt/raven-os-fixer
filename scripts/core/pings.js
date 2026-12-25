@@ -3,21 +3,22 @@
  * Pure. Nobody is told about his own click: each line goes to the side that was waiting for it.
  * A ping is { kind, tab, orderId, text }: enough for any window (or a later hub) to open exactly that order.
  */
-import { STATE, WAIT, handsLeft, inHand, actionsFor } from './orders.js';
+import { STATE, WAIT, handsLeft, atHand, inTransit, actionsFor } from './orders.js';
 
-const waits = (o) => inHand(o) && !!o.paused;
+const waits = atHand;
 /** Only what a GM has to do something about, and did not cause himself. */
 const forGM = (o) => (o.state === STATE.APPROVAL ? 'approval' : o.state === STATE.ATTENTION || o.state === STATE.RECONCILE ? 'trouble'
   : waits(o) && handsLeft(o).includes('npc') ? 'npc' : (o.state === STATE.READY && WAIT[o.waiting?.kind]?.gm) || (o.state === STATE.SETTLING && WAIT[o.paused?.kind]?.gm) ? 'trouble' : null);
 
 /** The part of an order that pings look at. Kept from one look to the next. */
-export const snapshot = (o) => ({ state: o.state, waits: waits(o), left: waits(o) ? handsLeft(o) : [], returns: o.returns ?? 0, rev: o.pending?.rev ?? null, gm: forGM(o) });
+export const snapshot = (o) => ({ state: o.state, waits: waits(o), left: waits(o) ? handsLeft(o) : [], returns: o.returns ?? 0, rev: o.pending?.rev ?? null, gm: forGM(o), way: inTransit(o), etas: o.etas ?? 0 });
 
 /** `was` is the earlier snapshot, or null for an order never seen before. `who` has the names { fixer, buyer }, `eb` writes an amount. */
 export function pingFor(was, o, { userId, isGM = false, who, eb }) {
   const now = snapshot(o), item = `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}`, to = (s) => now.state === s && was?.state !== s;
   const ping = (kind, tab, text) => ({ kind, tab, orderId: o.id, text });
   if (isGM) {
+    if (!now.gm && now.way && !was?.way) return ping('news', 'gm', `${o.fixerActorId && o.fixerActorId !== o.customerActorId ? `${who.fixer} has ${item} coming for ${who.buyer}` : `${who.buyer} has ${item} coming`}. Step in if you like.`);
     if (!now.gm || now.gm === was?.gm) return null;
     return now.gm === 'npc' ? ping('handoff', 'gm', `${who.fixer} is ready to hand over ${item}. ${who.buyer}'s side is yours.`) : now.gm === 'approval' ? ping('approval', 'gm', `${who.buyer} asks for ${item}. It needs your approval.`) : ping('trouble', 'gm', `${item} for ${who.buyer} needs you.`);
   }
@@ -38,6 +39,7 @@ export function pingFor(was, o, { userId, isGM = false, who, eb }) {
     if (to(STATE.CANCELLED) && o.reason) return ping('cancelled', 'orders', `${item}: ${o.reason}`);
     if (to(STATE.DELIVERED)) return ping('delivered', 'orders', o.result?.simulated ? `${item}: delivered as a preview.` : `${item} is yours.`);
   }
+  if (was && (fixer || mine) && now.way && was.way && now.etas > was.etas && o.eta?.byGM && o.eta.at > 0) return ping('delay', fixer ? 'desk' : 'orders', `${item} will take longer.${o.eta.note ? ` “${o.eta.note}”` : ''}`);
   if (was && (fixer || mine)) {
     const side = fixer ? 'fixer' : 'customer', other = fixer ? who.buyer : who.fixer, tab = fixer ? 'desk' : 'orders';
     if (now.left.includes(side)) {

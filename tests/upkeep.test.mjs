@@ -32,7 +32,7 @@ test('the GM puts an item on a shelf in the window; a Fixer who knows the mercha
   const w = await world({ buyer: 9000, fixer: 9000, days: 5, products: goods }); await w.gm.merchants.grantContact('IVARS', TACKS.id); await w.settle(); const has = (await w.gm.merchants.shelf(TACKS)).map((l) => l.uuid), g = goods.find((x) => x.price === 500 && x.type === 'weapon' && !has.includes(x.uuid));
   let m = await open(w.gm, 'merchants'); await m.act('stock', { id: TACKS.id }); m = await open(w.gm, 'merchants'); assert.ok(m.ctx.choices.some((c) => c.uuid === g.uuid)); assert.ok(!m.ctx.choices.some((c) => has.includes(c.uuid)));
   const box = (item, qty) => ({ closest: () => ({ querySelector: (q) => ({ value: q.includes('item') ? item : String(qty) }) }) });
-  assert.match(await m.act('stockAdd', { id: TACKS.id }, box('No such thing', 1)), /Nothing called/); assert.match(await m.act('stockAdd', { id: TACKS.id }, box(g.name, 1)), /now has weapon \d+, 1 each week/); await w.settle();
+  assert.match(await m.act('stockAdd', { id: TACKS.id }, box('No such thing', 1)), /Nothing called/); assert.match(await m.act('stockAdd', { id: TACKS.id }, box(g.name, 1)), /now has 1 × weapon \d+\. They restock/); await w.settle();
   const line = async () => (await open(w.gm, 'merchants')).ctx.merchants.find((x) => x.id === TACKS.id).lines.find((l) => l.uuid === g.uuid); assert.deepEqual([(await line()).left, (await line()).byGM], ['1 left', true]);
   await w.request('o1', g); let d = await open(w.steven, 'desk'); assert.equal(d.ctx.desk.todo[0].sources.options[0].text, 'Brass Tacks has it'); await d.act('fulfil', { id: 'o1' }); await w.settle(); await run(w); await run(w);
   assert.equal(w.order('o1').state, 'delivered'); assert.equal((await line()).left, 'sold out');

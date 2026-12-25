@@ -1,12 +1,12 @@
 /**
- * RAVEN//OS — Fixer 0.10.0 — entry point.
+ * RAVEN//OS — Fixer 0.11.0 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
 import { products, clearCatalogue, priceTiers } from './foundry/catalogue.js';
 import { groups, fixersFor, fixerCandidates, identity } from './foundry/crew.js';
 import { isOurs, allOrders, visibleOrders, provision } from './foundry/store.js';
-import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, gmStand, gmKeep, gmCallOff } from './foundry/executor.js';
+import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, gmStand, gmKeep, gmCallOff, arrivals } from './foundry/executor.js';
 import { registry } from './foundry/registry.js';
 import { DEFAULT_ACTIVITIES, DAY_HOURS, spendHours, fixerSourcingHours, potentialHours } from './core/hours.js';
 import { downtimeStatus } from './foundry/downtime.js';
@@ -17,9 +17,12 @@ import { STATUSES } from './core/overrides.js';
 import { openFixer, refreshFixer, postFromForm, fixerTab } from './ui/app.js';
 import { joinConsole, tasks } from './foundry/console.js';
 import { look, watchPings, catchUp } from './ui/pings.js';
+import { watchNews } from './ui/news.js';
+import { gigForm } from './ui/gig-form.js';
+import { visibleGigs, postGig } from './foundry/gigs.js';
 
 Hooks.once('init', () => {
-  foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs`, rfxShelf: `modules/${MOD}/templates/shelf.hbs` });
+  foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs`, rfxShelf: `modules/${MOD}/templates/shelf.hbs`, rfxGig: `modules/${MOD}/templates/gig.hbs` });
   registerSettings(() => { clearCatalogue(); refreshFixer(); scheduleReconcile('settings'); });
 });
 
@@ -35,6 +38,8 @@ Hooks.once('ready', async () => {
     tasks: () => tasks(),
     /** GM: post an NPC's offer without the form. { fixerActorId, name, uuid, qty, payment, handoff, bonus, notes, bargaining, opponentRank, opponentActorId } */
     npc: Object.freeze({ offer: gmOnly(postOffer), form: gmOnly(postFromForm) }),
+    /** Gigs this user knows about. GM: send one without the form: { title, client, pitch, danger, pay, acceptBy, finishBy, to: 'all' | [userId], gmNote } */
+    gigs: Object.freeze({ list: visibleGigs, send: gmOnly(postGig), form: gmOnly(gigForm) }),
     /** Merchants and contacts. Read: anyone. grant(actorId, merchantId, on = true) and save({ id?, name, trade, size, level, fixerRank, retired }): GM. */
     merchants: Object.freeze({ list: merchants, week: campaignWeek, contacts, contactHours, shelf: async (id, week = campaignWeek()) => { const m = merchantById(id); return m ? shelf(m, week) : []; }, grant: gmOnly(grantContact), save: gmOnly(saveMerchant) }),
     catalogue: Object.freeze({ products, refresh: () => { clearCatalogue(); refreshFixer(); }, setPack: gmOnly((id, on) => game.settings.set(MOD, 'catalogPacks', { ...setting('catalogPacks'), [id]: !!on })) }),
@@ -51,8 +56,9 @@ Hooks.once('ready', async () => {
   if (game.user.isGM) await reconcile('ready');
   look(); // how things are now: only what changes from here on is worth a message
   catchUp(openFixer); // and one line about what was already waiting
+  watchNews(openFixer, 3000); // what happened while this player was away
   addHudButton();
-  try { const hub = game.modules.get('raven-os-interface-core'); if (hub?.active) joinConsole(hub.api?.console, { open: openFixer, offerForm: gmOnly(postFromForm), showing: fixerTab }); } catch (e) { warn('console', e); }
+  try { const hub = game.modules.get('raven-os-interface-core'); if (hub?.active) joinConsole(hub.api?.console, { open: openFixer, offerForm: gmOnly(postFromForm), gigNew: gmOnly(async () => { const g = await gigForm(); return g ? `${g.title} is out.` : null; }), showing: fixerTab }); } catch (e) { warn('console', e); }
   Hooks.callAll(`${MOD}.ready`, game.modules.get(MOD).api);
   // Waits clear by themselves (downtime awarded, combat over, GM came back): look again once a minute while anything is open.
   if (game.user.isGM) setInterval(() => { if (hasOpenWork()) scheduleReconcile('timer'); }, 60000);
@@ -60,12 +66,17 @@ Hooks.once('ready', async () => {
 });
 
 // Records changed anywhere: redraw open windows; a GM client reconciles. No sockets needed: documents sync by themselves.
-const onPage = (page) => { if (isOurs(page?.parent)) { refreshFixer(); scheduleReconcile('record'); if (game.ready) watchPings(openFixer); } };
+const onPage = (page) => { if (isOurs(page?.parent)) { refreshFixer(); scheduleReconcile('record'); if (game.ready) { watchPings(openFixer); watchNews(openFixer); } } };
 for (const h of ['createJournalEntryPage', 'updateJournalEntryPage', 'deleteJournalEntryPage']) Hooks.on(h, onPage);
 Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });
 // The campaign date moves on: only a new week changes anything here. Combat rounds move it by seconds, so the week is compared.
-let week = null;
-Hooks.on('updateWorldTime', () => { const now = campaignWeek(); if (now !== week) { week = now; refreshFixer(); } });
+// Goods and contacts arrive on a campaign date (0.11.0): look once a campaign minute, and only when something is open.
+let week = null, minute = null;
+Hooks.on('updateWorldTime', () => {
+  const now = campaignWeek(), at = Math.floor((Number(game.time.worldTime) || 0) / 60); if (now !== week) { week = now; refreshFixer(); }
+  if (at === minute) return; minute = at;
+  if (game.user.isGM && arrivals()) scheduleReconcile('campaign time', 300); refreshFixer();
+});
 Hooks.on('userConnected', () => { refreshFixer(); scheduleReconcile('user'); });
 Hooks.on('createUser', () => scheduleReconcile('new user'));
 // Who may trade as whom can change without a crew changing: an assigned character, or ownership lent or taken back.

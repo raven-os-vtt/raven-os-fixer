@@ -5,9 +5,10 @@
   {{#if pend}}<div class="rfx-rev"><span>Revised offer: <s>{{pend.was}}</s> → <b>{{pend.now}}</b> ({{pend.delta}})</span>{{#if pend.reason}}<span class="why">“{{pend.reason}}”</span>{{/if}}</div>{{/if}}
   {{#if hand}}<div class="rfx-hand" role="group" aria-label="Hand Off">{{#if (eq side "fixer")}}<b>{{hand.title}}</b>{{/if}}
     <span class="who">{{#each hand.sides}}<i class="{{#if ready}}on{{/if}}">{{who}}: {{#if ready}}ready{{#if byGM}} (GM){{/if}}{{else}}not yet{{/if}}</i>{{/each}}</span></div>{{/if}}
+  {{#if way}}<div class="rfx-arrives"><b>{{way.text}}</b>{{#if way.word}} <span>“{{way.word}}”</span>{{/if}}<div class="rfx-bar"><i style="width:{{way.pct}}%"></i></div></div>{{/if}}
   {{#if note}}<div class="over note">{{note}}</div>{{/if}}
   {{#if from}}<div class="over note">{{from}}</div>{{/if}}
-  {{#if sources}}<div class="rfx-deal rfx-from" role="radiogroup" aria-label="Where to get it"><b>Get it from</b>{{#each sources.options}}<label title="{{title}}"><input type="radio" name="from-{{../sources.id}}" value="{{key}}" data-from="{{../sources.id}}" {{#if on}}checked{{/if}}> <span>{{text}} <i>{{hours}}</i>{{#if says}}<em>“{{says}}”</em>{{/if}}</span></label>{{/each}}</div>{{/if}}
+  {{#if sources}}<div class="rfx-deal rfx-from" role="radiogroup" aria-label="Where to get it"><b>Get it from</b>{{#each sources.options}}<label title="{{title}}"><input type="radio" name="from-{{../sources.id}}" value="{{key}}" data-from="{{../sources.id}}" {{#if on}}checked{{/if}}> <span>{{text}} <i>{{hours}}, {{lead}}</i>{{#if says}}<em>“{{says}}”</em>{{/if}}</span></label>{{/each}}</div>{{/if}}
   {{#if job}}<div class="over note">{{job}}</div>{{/if}}
   {{#if (eq side "gm")}}{{#if priv}}<details class="rfx-priv"><summary>Private GM note</summary>{{#each priv}}<p>{{text}} <i>({{by}})</i></p>{{/each}}</details>{{/if}}{{/if}}
   {{#if gmDetail}}<div class="over note">Log: {{gmDetail}}</div>{{/if}}
@@ -39,15 +40,17 @@
     {{#if can.reject}}<button type="button" class="ros-mini bad" data-action="reject" data-id="{{id}}">Don't approve</button>{{/if}}
     {{#if (eq side "gm")}}{{#unless panel}}
     {{#each hand.stand}}<button type="button" class="ros-btn small {{#if main}}rfx-go{{else}}set{{/if}}" data-action="stand" data-side="{{side}}" data-id="{{../id}}">{{text}}</button>{{/each}}
+    {{#if can.arrive}}<button type="button" class="ros-btn small set" data-action="arrive" data-id="{{id}}">It arrives now</button>{{/if}}{{#if can.delay}}<button type="button" class="ros-mini cyan" data-action="delay" data-id="{{id}}">Delay…</button>{{/if}}
     {{#if can.letgo}}<button type="button" class="ros-btn small set" data-action="letgo" data-id="{{id}}">Let it go on</button>{{/if}}
     {{#if can.keep}}<button type="button" class="ros-mini cyan" data-action="keep" data-id="{{id}}" title="Nothing changes hands until you let it go on.">Hold this deal</button>{{/if}}
+    {{#if can.stop}}<button type="button" class="ros-mini bad" data-action="stop" data-id="{{id}}">It never arrives…</button>{{/if}}
     {{#if can.calloff}}<button type="button" class="ros-mini bad" data-action="calloff" data-id="{{id}}">Call it off…</button>{{/if}}
     {{#if can.resolve}}<button type="button" class="ros-btn small rfx-go" data-action="resolve" data-id="{{id}}">Resolve…</button>{{/if}}
     {{#if can.withdraw}}{{#unless can.resolve}}<button type="button" class="ros-mini cyan" data-action="withdraw" data-id="{{id}}">Withdraw refund request…</button>{{/unless}}{{/if}}
     {{#if can.review}}<button type="button" class="ros-mini cyan" data-action="review" data-id="{{id}}">Pause for review…</button>{{/if}}
     {{#if can.ack}}<button type="button" class="ros-mini cyan" data-action="ack" data-id="{{id}}">Mark as reviewed</button>{{/if}}
     {{/unless}}{{/if}}
-    {{#if can.close}}<button type="button" class="ros-mini bad" data-action="closeOrder" data-id="{{id}}">{{#if npc}}Withdraw offer{{else}}Close order{{/if}}</button>{{/if}}
+    {{#if can.close}}<button type="button" class="ros-mini bad" data-action="closeOrder" data-id="{{id}}">{{#if npc}}Withdraw it{{else}}Close order{{/if}}</button>{{/if}}
   </div>
   {{#if panel}}
   <div class="rfx-panel" role="group" aria-label="{{panel.title}}">

@@ -1,0 +1,65 @@
+/** ui/gig-form.js — the GM writes a gig, or changes its terms; a player tells others about one. */
+import { DANGER } from '../core/gigs.js';
+import { BARGAINERS } from '../core/haggle.js';
+import { dateText } from '../core/transit.js';
+import { postGig, editGig, shareGig, playerName } from '../foundry/gigs.js';
+import { groups } from '../foundry/crew.js';
+import { pickDate, canPickDate } from './dates.js';
+
+const { DialogV2 } = foundry.applications.api;
+const esc = (t) => foundry.utils.escapeHTML(String(t ?? ''));
+const world = () => Number(game.time?.worldTime) || 0;
+const players = () => game.users.filter((u) => !u.isGM).map((u) => ({ id: u.id, name: u.name, who: playerName(u.id), on: u.active })).sort((a, b) => a.who.localeCompare(b.who));
+
+/** Two date fields that open the campaign calendar. They keep their value in `dates`. */
+const dateRow = (dates) => (canPickDate() ? `<div class="rfx-two">${[['acceptBy', 'Answer by'], ['finishBy', 'Finish by']].map(([k, l]) => `<div class="rfx-date"><span>${l}</span><button type="button" class="ros-btn small set" data-date="${k}">${dates[k] ? esc(dateText(dates[k])) : 'No date'}</button><button type="button" class="ros-mini" data-undate="${k}" aria-label="No date for ${l}" ${dates[k] ? '' : 'hidden'}>×</button></div>`).join('')}</div>` : '');
+function wireDates(root, dates) {
+  const show = (k) => { root.querySelector(`[data-date="${k}"]`).textContent = dates[k] ? dateText(dates[k]) : 'No date'; root.querySelector(`[data-undate="${k}"]`).hidden = !dates[k]; };
+  for (const b of root.querySelectorAll('[data-date]')) b.addEventListener('click', async () => { const k = b.dataset.date, at = await pickDate({ title: k === 'acceptBy' ? 'Answer by' : 'Finish by', at: dates[k] ?? world() + 86400, min: world() }); if (at) { dates[k] = at; show(k); } });
+  for (const b of root.querySelectorAll('[data-undate]')) b.addEventListener('click', () => { dates[b.dataset.undate] = null; show(b.dataset.undate); });
+}
+const chooser = (list, name) => `<div class="rfx-people" role="group">${list.map((p) => `<label><input type="checkbox" name="${name}" value="${p.id}"> ${esc(p.who)}${p.who === p.name ? '' : ` <i>(${esc(p.name)})</i>`}</label>`).join('')}</div>`;
+
+/** GM: write a gig and send it. Resolves to the gig, or null when it was closed. */
+export async function gigForm() {
+  const all = players(); if (!all.length) throw new Error('There are no players in this world.');
+  const crews = groups().list.map((g) => ({ id: g.id, name: g.name, users: [...new Set(g.members.map((m) => m.userId))] })), dates = { acceptBy: null, finishBy: null };
+  const data = await DialogV2.prompt({ window: { title: 'Send a gig', icon: 'fas fa-bolt' }, classes: ['ros', 'rfx'], position: { width: 600 }, rejectClose: false,
+    content: `<div class="ros-root ros-pad rfx-form rfx-gigform">
+      <div class="rfx-two"><label>What it's called<input type="text" name="title" maxlength="80" placeholder="e.g. Dry Cleaning" autocomplete="off" autofocus></label><label>Who is hiring<input type="text" name="client" maxlength="80" placeholder="e.g. Rourke" autocomplete="off"></label></div>
+      <label>The pitch (everyone who hears about it reads this)<textarea name="pitch" rows="4" maxlength="1200" placeholder="In, grab the ledger, out. No bodies. My people meet you at the pier."></textarea></label>
+      <div class="rfx-three"><label>How dangerous<select name="danger">${Object.entries(DANGER).map(([k, d]) => `<option value="${k}" ${k === 'typical' ? 'selected' : ''}>${d.label} (${d.pay.toLocaleString('en-US')}eb)</option>`).join('')}</select></label><label>Pay for each of them (eb)<input type="number" name="pay" min="0" step="1" value="${DANGER.typical.pay}"></label>
+        <label title="What a Fixer rolls against to get everyone more.">How they bargain<select name="bargaining">${Object.entries(BARGAINERS).map(([k, b]) => `<option value="${k}" ${k === 'regular' ? 'selected' : ''}>${esc(b.label)} (${b.base})</option>`).join('')}</select></label></div>
+      ${dateRow(dates)}
+      <label>Who hears about it<select name="to"><option value="all">Everyone</option>${crews.map((c) => `<option value="crew:${esc(c.id)}">${esc(c.name)}</option>`).join('')}<option value="some">Only these players…</option></select></label>
+      <div data-some hidden>${chooser(all, 'user')}</div>
+      <label>Private GM note<textarea name="gmNote" rows="2" maxlength="2000" placeholder="e.g. The ledger is bait."></textarea></label>
+      <p class="ros-note" role="status" data-need></p></div>`,
+    render: (_ev, dialog) => {
+      const root = dialog.element ?? dialog, form = root.querySelector('form') ?? root.closest('form'), f = form.elements, ok = root.querySelector('button[data-action="ok"]'); let typed = false;
+      const show = () => { root.querySelector('[data-some]').hidden = f.to.value !== 'some'; const miss = []; if (!f.title.value.trim()) miss.push('a title'); if (!f.client.value.trim()) miss.push('who is hiring'); if (!/^\d+$/.test(f.pay.value.trim())) miss.push('the pay'); if (f.to.value === 'some' && !root.querySelector('input[name="user"]:checked')) miss.push('who hears about it');
+        root.querySelector('[data-need]').textContent = miss.length ? `Still needed: ${miss.join(', ')}.` : 'They can tell others about it, and say yes or no by themselves.'; if (ok) ok.disabled = !!miss.length; };
+      f.pay.addEventListener('input', () => { typed = true; }); f.danger.addEventListener('change', () => { if (!typed) f.pay.value = DANGER[f.danger.value].pay; });
+      form.addEventListener('input', show); form.addEventListener('change', show); wireDates(root, dates); show();
+    },
+    ok: { label: 'Send it', class: 'rfx-go', icon: 'fas fa-paper-plane', callback: (_ev, b) => { const f = b.form.elements, to = f.to.value; return { title: f.title.value, client: f.client.value, pitch: f.pitch.value, danger: f.danger.value, pay: Number(f.pay.value), ...dates, gmNote: f.gmNote.value,
+      to: to === 'all' ? 'all' : to === 'some' ? [...b.form.querySelectorAll('input[name="user"]:checked')].map((x) => x.value) : crews.find((c) => `crew:${c.id}` === to)?.users ?? [], opponent: { label: f.client.value, base: BARGAINERS[f.bargaining.value].base } }; } } });
+  return data ? postGig(data) : null;
+}
+/** GM: other pay or other dates. */
+export async function gigEditForm(g) {
+  const dates = { acceptBy: g.acceptBy, finishBy: g.finishBy };
+  const data = await DialogV2.prompt({ window: { title: `Change ${g.title}`, icon: 'fas fa-bolt' }, classes: ['ros', 'rfx'], position: { width: 460 }, rejectClose: false,
+    content: `<div class="ros-root ros-pad rfx-form"><label>Pay for each of them (eb)<input type="number" name="pay" min="0" step="1" value="${g.basePay}" autofocus></label>${g.haggle?.won ? '<p class="ros-note">What the Fixer haggled for comes on top of this.</p>' : ''}${dateRow(dates)}</div>`,
+    render: (_ev, dialog) => wireDates(dialog.element ?? dialog, dates), ok: { label: 'Change it', class: 'rfx-go', callback: (_ev, b) => ({ pay: Number(b.form.elements.pay.value), ...dates }) } });
+  return data ? editGig(g.id, data) : null;
+}
+/** A player tells others about a gig, or everyone. */
+export async function shareForm(g) {
+  const left = players().filter((p) => p.id !== game.user.id && !g.all && !g.knows.has(p.id)); if (!left.length) throw new Error('Everyone knows about it already.');
+  const to = await DialogV2.prompt({ window: { title: `Tell someone about ${g.title}`, icon: 'fas fa-bullhorn' }, classes: ['ros', 'rfx'], position: { width: 440 }, rejectClose: false,
+    content: `<div class="ros-root ros-pad rfx-form"><p class="ros-note">They see the whole pitch and can say yes or no by themselves.</p>${chooser(left, 'user')}<label class="rfx-play"><input type="checkbox" name="all"> Everyone</label></div>`,
+    ok: { label: 'Tell them', class: 'rfx-go', callback: (_ev, b) => (b.form.elements.all.checked ? 'all' : [...b.form.querySelectorAll('input[name="user"]:checked')].map((x) => x.value)) } });
+  if (!to) return null; if (to !== 'all' && !to.length) throw new Error('Tick who to tell.');
+  await shareGig(g.id, to); return to;
+}
