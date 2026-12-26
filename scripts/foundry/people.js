@@ -38,7 +38,7 @@ async function sync() {
   const introduce = async (m, t, actorId, how) => {
     if (!api.knows(actorId, t.p)) {
       if (cast.get(t.p)?.retired) await api.save({ id: t.p, retired: false }); // a Fixer earned them: they are around
-      await api.introduce({ personId: t.p, to: [actorId], how, line: how === 'invite' ? helloOf(m) : '' });
+      await api.introduce({ personId: t.p, to: [actorId], how, line: how === 'quiet' ? '' : helloOf(m) });
     }
     t.told.push(actorId);
   };

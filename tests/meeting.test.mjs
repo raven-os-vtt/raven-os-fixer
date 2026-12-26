@@ -25,14 +25,16 @@ const desk = async (w) => { const { ctx } = await open(w.steven, 'desk'); return
 const texts = (v) => [...v.deal.first, ...v.deal.rest].map((b) => b.text);
 
 test('the GM sees what is asked, in parts, and four ways to answer', async () => {
-  const w = await there(), g = (await open(w.gm, 'gm')).ctx.queue[0]; assert.equal(w.eb('IVARS'), 4500); assert.match(g.note, /Ivars is standing there with your Assault Rifle and asks 600eb for the goods and 75eb for the delivery/);
+  const w = await there(), r = tasksFor([w.order('n1')], { isGM: true, who: () => who, eb })[0];
+  assert.deepEqual(r.meet, { pay: 675, noFee: 600 }); assert.equal(tasksFor([mine(w)], { userId: 'steven', who: () => who, eb })[0].meet, undefined, 'never on a player\'s row');
+  const g = (await open(w.gm, 'gm')).ctx.queue[0]; assert.equal(w.eb('IVARS'), 4500); assert.match(g.note, /Ivars is standing there with your Assault Rifle and asks 600eb for the goods and 75eb for the delivery/);
   assert.deepEqual(texts(g).slice(0, 6), ['Pay 675eb and take it', 'Not for the delivery: 600eb', 'Pay less…', 'Say something…', 'Start shit…', 'Walk away…']); w.close();
 });
 test('not for the delivery: he is asked, takes it, and is paid exactly that, once', async () => {
   const w = await there(), was = snapshot(mine(w)); assert.match(await (await open(w.gm, 'gm')).act('bid', { id: 'n1', what: 'fee' }), /Rourke offers 600eb\. Ivars takes it or keeps the goods/); await w.settle(); await run(w); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS')], ['settling', 4500], 'nothing moves before he says yes');
   const p = pingFor(was, mine(w), { userId: 'steven', who, eb }); assert.deepEqual([p.kind, p.from, p.face], ['bid', 'Rourke', true]); assert.match(p.text, /^600eb, not 675eb\. “.+”$/);
   let f = await desk(w); assert.ok((await open(w.steven, 'desk')).ctx.desk.todo.some((o) => o.id === 'n1'), 'under Needs you'); assert.match(f.offer.rows[0].result, /You make 100eb/); assert.equal(f.label, 'Take it or leave it'); assert.match(f.note, /“.+” Rourke pays 600eb, not 675eb\. Take it, or keep the goods\./); assert.deepEqual(texts(f), ['Take 600eb', 'Keep the goods…']);
-  assert.equal(orders.gmQueue([w.order('n1')]).length, 0, 'the GM waits for him now'); const t = tasksFor([mine(w)], { userId: 'steven', who: () => who, eb })[0]; assert.deepEqual([t.state, t.action], ['needs', 'Answer']); assert.equal(tasksFor([w.order('n1')], { isGM: true, who: () => who, eb })[0].waitsOn, 'Waiting for Ivars to answer');
+  assert.equal(orders.gmQueue([w.order('n1')]).length, 0, 'the GM waits for him now'); assert.equal(tasksFor([w.order('n1')], { isGM: true, who: () => who, eb })[0].meet, undefined, 'no second offer from Home while one is on the table'); const t = tasksFor([mine(w)], { userId: 'steven', who: () => who, eb })[0]; assert.deepEqual([t.state, t.action], ['needs', 'Answer']); assert.equal(tasksFor([w.order('n1')], { isGM: true, who: () => who, eb })[0].waitsOn, 'Waiting for Ivars to answer');
   assert.match(await (await open(w.steven, 'desk')).act('fine', { id: 'n1' }), /You take 600eb from Rourke/); await w.settle(); await run(w); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS'), has(w)], ['delivered', 5100, 0]); assert.deepEqual(lines(w), ['The dealer, Assault Rifle', 'Rourke, for Assault Rifle']);
   f = (await open(w.steven, 'desk')).ctx.desk.view.done[0]; assert.match(f.note, /Rourke paid 600eb for 1 × Assault Rifle\. You asked 675eb\./); assert.match(f.offer.rows[0].result, /You made 100eb/); await w.gm.executor.gmUndo('n1'); await run(w); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS'), has(w)], ['refunded', 5000, 0]); w.close();
 });

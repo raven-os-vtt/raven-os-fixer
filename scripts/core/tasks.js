@@ -48,7 +48,10 @@ function drawn(o, x) {
 /** `who(order)` gives { fixer, buyer } as this person knows them; `eb` writes an amount; `now` is the server's time. */
 export function tasksFor(orders, { userId, isGM = false, who, eb, now = Date.now(), world = 0, online = true }) {
   const by = new Map(orders.map((o) => [o.id, o])), rows = isGM ? forGM(orders, { who, eb, now, world }) : orders.map((o) => forPerson(o, { userId, who: who(o), eb, world })).filter(Boolean);
-  return rows.map((r) => { const o = by.get(r.orderId), d = drawn(o, { who: who(o), me: isGM ? 'gm' : r.tab === 'desk' ? 'fixer' : 'customer', online }); if (r.state === 'needs') delete d.waitsOn; return { ...r, ...d }; });
+  return rows.map((r) => { const o = by.get(r.orderId), d = drawn(o, { who: who(o), me: isGM ? 'gm' : r.tab === 'desk' ? 'fixer' : 'customer', online }); if (r.state === 'needs') delete d.waitsOn;
+    /** A client's answer a GM can give without opening the deal: pay what is asked, or not for the delivery. */
+    const fee = isGM && r.state === 'needs' && o.npc && playing(o) === 'client' && !o.bid && !inTrouble(o) ? payParts(o).fee : null;
+    return { ...r, ...d, ...(fee === null ? {} : { meet: { pay: o.charge, ...(fee > 0 ? { noFee: o.charge - fee } : {}) } }) }; });
 }
 
 function forPerson(o, { userId, who, eb, world }) {

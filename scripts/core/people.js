@@ -35,6 +35,6 @@ export function withBook(list, ties, { fixers = [], has, calls = () => false, id
 }
 /**
  * What still has to be handed on: [{ actorId, how }]. A tie made just now moves over what was there without a word; after that, someone
- * a Fixer found by himself calls him up (`invite`), and someone a GM gave him is simply there (`quiet`).
+ * a Fixer found by himself calls him up (`call`: his phone rings; an Interface Core before 0.20 shows a card instead), and someone a GM gave him is simply there (`quiet`).
  */
-export const toTell = (contacts, merchantId, tie, isNew) => contacts.filter((c) => c.merchantId === merchantId && earned(c) && !tie.told.includes(c.actorId)).map((c) => ({ actorId: c.actorId, how: isNew || c.granted ? 'quiet' : 'invite' }));
+export const toTell = (contacts, merchantId, tie, isNew) => contacts.filter((c) => c.merchantId === merchantId && earned(c) && !tie.told.includes(c.actorId)).map((c) => ({ actorId: c.actorId, how: isNew || c.granted ? 'quiet' : 'call' }));

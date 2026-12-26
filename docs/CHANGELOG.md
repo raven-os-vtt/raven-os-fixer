@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.1 (2026-12-26)
+With Interface Core 0.20.
+- **A merchant you were looking for calls you.** Your phone rings; pick up to see who it is and add the contact. A missed call waits under Needs you. With an older Interface Core it is the card as before.
+- **A GM answers for a client from Home:** "Pay 150eb" and, when a delivery is in it, "Not for the delivery: 100eb" are on the row itself. Paying less, saying something and starting shit stay in the deal.
+
 ## 0.17.0 (2026-12-26)
 - **Meeting the client takes both of you.** The Fixer goes there with the goods and says what he asks; a GM answers for the client, always: pay it all, leave out the delivery, pay less, start shit or walk away. Less than asked takes the Fixer's yes, or he keeps the goods. The "Delivery: 50eb…" button and the "I'll play the client" tick are gone.
 - **Merchants are contacts.** With Interface Core 0.17 every merchant is a person in Contacts: who knows them, their name and how they talk are the same on both sides. Someone a Fixer found himself calls him as an unknown number; adding the contact opens their shelf. A Fixer's card for them has "See the shelf". Whoever was known stays known. Without Interface Core 0.17 everything works as before.

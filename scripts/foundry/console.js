@@ -5,7 +5,7 @@
 import { MOD, warn } from './config.js';
 import { visibleOrders, serverNow } from './store.js';
 import { tasksFor } from '../core/tasks.js';
-import { gmKeep, gmArrive, gmMeet, gmDealer, executorOnline } from './executor.js';
+import { gmKeep, gmArrive, gmMeet, gmDealer, gmStand, gmBid, executorOnline } from './executor.js';
 import { contacts, merchantById } from './merchants.js';
 import { gigs, playerName, setGig } from './gigs.js';
 import { gigTasks, gigDone, knowsGig } from '../core/gigs.js';
@@ -36,6 +36,8 @@ export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null
       extra: game.user.isGM ? extras(t) : [] }));
   /** Coloured as in the Deals window (ui/deal-view.js). */
   const extras = (t) => [
+    ...(t.meet ? [{ label: `Pay ${eb(t.meet.pay)}`, tone: 'green', run: async () => { await gmStand(t.orderId, 'npc'); return 'Paid. It changes hands.'; } },
+      ...(t.meet.noFee === undefined ? [] : [{ label: `Not for the delivery: ${eb(t.meet.noFee)}`, tone: 'amber', run: async () => { await gmBid(t.orderId, t.meet.noFee, ''); return `Offered ${eb(t.meet.noFee)}. They take it, or keep the goods.`; } }])] : []),
     ...(t.search?.eta ? [{ label: 'They meet now', tone: 'green', run: async () => { await gmMeet(t.search.id, t.search.live); return 'They meet now.'; } }] : []),
     ...(t.arrive ? [{ label: 'It arrives now', tone: 'green', run: async () => { await gmArrive(t.orderId); return 'It is here.'; } }] : []),
     ...(t.dealer ? [{ label: "I'll play the dealer", tone: 'yellow', run: async () => { await gmDealer(t.orderId, true); return 'You play the dealer. Once the money is down, it waits for you.'; } }] : []),
