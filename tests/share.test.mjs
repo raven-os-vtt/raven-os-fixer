@@ -25,6 +25,7 @@ const post = async (w, npc = {}, total = 600) => { await w.gm.store.append('npco
 const rate = async (w, kind, n) => { answer(w.steven, { kind, n }); const s = await (await open(w.steven, 'desk')).act('rate', { id: 'IVARS' }); await w.settle(); return s; };
 const say = async (w, type, data = {}) => { await w.steven.store.appendNext(type, 'n1', { attempt: w.order('n1').attempt, ...data }); await w.settle(); await run(w); };
 const toClient = async (w) => { await run(w); await say(w, 'buy', { total: dealerPrice(w.order('n1')), deal: 'off' }); };
+const paid = async (w) => { await w.gm.executor.gmStand('n1', 'npc'); await w.settle(); await run(w); };
 const lines = (w) => w.A('IVARS').system.wealth.transactions.map((t) => t[1] ?? t[0]);
 const row = async (w) => { const { ctx } = await open(w.steven, 'desk'); return ctx.desk.todo.find((o) => o.id === 'n1'); };
 
@@ -35,36 +36,28 @@ test('the Fixer sets his rate; it shows on the desk and on the job, only for a d
 });
 test('delivered on the track: the client pays it, a line of its own, exact to the eurobuck', async () => {
   const w = await setup(); await rate(w, 'flat', 75); await post(w); await (await open(w.steven, 'desk')).act('handover', { id: 'n1', handoff: 'delivery', total: '675' }); await w.settle(); assert.equal(w.order('n1').charge, 675);
-  await toClient(w); const g = (await open(w.gm, 'gm')).ctx.hands.find((o) => o.id === 'n1'); assert.match(g.note, /Rourke pays 675eb, 75eb of it for the delivery \(Ivars's own rate\)/); assert.ok(g.deal.rest.some((b) => b.text === 'Delivery: 75eb…' && b.tip));
-  await say(w, 'give'); await run(w); assert.equal(w.order('n1').state, 'delivered'); assert.equal(w.eb('IVARS'), 5000 - 500 + 675); assert.deepEqual(lines(w).map((l) => l.replace(/ ×1/, '')), ['The dealer, Assault Rifle', 'Rourke, for Assault Rifle', 'Rourke, for the delivery']);
+  await toClient(w); const g = (await open(w.gm, 'gm')).ctx.hands.find((o) => o.id === 'n1'); assert.match(g.note, /You answer for Rourke when they meet/); assert.equal((await row(w)).note.match(/75eb/g).length, 1, 'said once');
+  await say(w, 'give'); await run(w); assert.equal(w.order('n1').state, 'settling'); await paid(w); assert.equal(w.order('n1').state, 'delivered'); assert.equal(w.eb('IVARS'), 5000 - 500 + 675); assert.deepEqual(lines(w).map((l) => l.replace(/ ×1/, '')), ['The dealer, Assault Rifle', 'Rourke, for Assault Rifle', 'Rourke, for the delivery']);
   assert.equal(w.order('n1').result.npc.fee, 75); assert.match((await open(w.steven, 'desk')).ctx.desk.view.done[0].note, /Rourke paid 675eb for 1 × Assault Rifle, 75eb of it for the delivery/); w.close();
 });
 test('collected: his rate is not in it; a changed rate stops the old button', async () => {
   const w = await setup(); await rate(w, 'flat', 75); await post(w); assert.match(await (await open(w.steven, 'desk')).act('handover', { id: 'n1', handoff: 'delivery', total: '600' }), /price changed/); assert.equal(w.order('n1').state, 'accepted');
-  await (await open(w.steven, 'desk')).act('handover', { id: 'n1', handoff: 'collection', total: '600' }); await w.settle(); assert.deepEqual([w.order('n1').charge, w.order('n1').fee], [600, null]); await toClient(w); assert.ok(!orders.actionsFor(w.order('n1'), { userId: 'gm', isGM: true }).includes('fee')); w.close();
+  await (await open(w.steven, 'desk')).act('handover', { id: 'n1', handoff: 'collection', total: '600' }); await w.settle(); assert.deepEqual([w.order('n1').charge, w.order('n1').fee], [600, null]); await toClient(w); assert.ok(!orders.actionsFor(w.order('n1'), { userId: 'gm', isGM: true }).includes('fee')); await say(w, 'give'); const g = (await open(w.gm, 'gm')).ctx.queue[0]; assert.ok(!g.deal.rest.concat(g.deal.first).some((b) => /delivery/.test(b.text))); w.close();
 });
 test('a total that does not fit the rate does not count', async () => {
   const w = await setup(); await post(w); for (const [n, d] of [[0, { total: 700, rate: { kind: 'flat', n: 50 } }], [0, { total: 650, rate: { kind: 'flat', n: 50 }, handoff: 'collection' }]]) { const o = orders.foldOrder([...w.gm.store.allEvents().filter((e) => e.orderId === 'n1'), { type: 'fulfil', role: 'fixer', author: 'steven', orderId: 'n1', time: 9e15, rev: n, handoff: 'delivery', met: false, ...d }]); assert.equal(o.state, 'accepted'); } w.close();
 });
-test('the GM changes it, refuses it, and cannot any more once it is paid; the Fixer hears about it', async () => {
-  const w = await setup(); await rate(w, 'flat', 75); await post(w, { bonus: 0 }); await (await open(w.steven, 'desk')).act('handover', { id: 'n1', handoff: 'delivery', total: '675' }); await toClient(w);
-  const mine = () => w.steven.store.visibleOrders().find((o) => o.id === 'n1'), hear = (was) => pingFor(was, mine(), { userId: 'steven', who: { fixer: 'Ivars', buyer: 'Rourke' }, eb })?.text; let was = snapshot(mine());
-  answer(w.gm, { total: 20, note: 'Gas money.' }); assert.match(await (await open(w.gm, 'gm')).act('fee', { id: 'n1' }), /Rourke pays 20eb/); await w.settle(); assert.equal(w.order('n1').charge, 620); assert.equal(hear(was), 'Rourke pays 20eb for the delivery, not 75eb.'); was = snapshot(mine());
-  assert.match((await row(w)).note, /You asked 75eb for the delivery\. Rourke pays 20eb\. “Gas money\.”/);
-  await w.gm.executor.gmFee('n1', 0, 'No.'); await w.settle(); assert.equal(w.order('n1').charge, 600); assert.equal(hear(was), "Rourke won't pay for the delivery."); assert.match((await row(w)).note, /won't pay for that/); await assert.rejects(w.gm.executor.gmFee('n1', 0), /already/); await assert.rejects(w.gm.executor.gmFee('n1', -1), /whole/);
-  await say(w, 'give'); await run(w); assert.equal(w.eb('IVARS'), 5100); assert.equal(lines(w).length, 2); await assert.rejects(w.gm.executor.gmFee('n1', 50), /paid already/); w.close();
-});
 test('with a won Haggle and a bonus: a percentage of the goods only, and the undo takes it all back', async () => {
   const w = await setup(); await rate(w, 'pct', 10); await w.gm.store.append('npcoffer', 'n1', { fixerActorId: 'IVARS', fixerUserId: 'steven', routeId: 'fixer:IVARS', line: { uuid: RIFLE.uuid, name: RIFLE.name, img: '', type: RIFLE.type, unitPrice: 500, qty: 1, unitSize: 1 }, total: 1000, live: true, npc: { name: 'Rourke', handoff: 'delivery', bonus: 50, condition: true, notes: 'x', opponent: { label: 'R', base: 10 } } }); await w.settle();
   await w.steven.store.append('haggle', 'n1', { side: 'sale', mine: 30, theirs: 10, rank: 6, opponent: 'R', onOffer: true, hours: 0.5 }, 0); await w.steven.store.append('take', 'n1', {}); await w.settle(); const s = await open(w.steven, 'desk'); s.app.met.add('n1'); assert.match(await s.act('handover', { id: 'n1', handoff: 'delivery', total: '1260' }), /1,260eb/); await w.settle();
-  assert.equal(w.order('n1').charge, 1100 + 110 + 50); const h = w.bank('IVARS') + 8 * w.daysOf('IVARS'); await toClient(w); await say(w, 'give'); await run(w); assert.equal(w.eb('IVARS'), 5000 - 500 + 1260); assert.equal(lines(w).length, 4);
+  assert.equal(w.order('n1').charge, 1100 + 110 + 50); const h = w.bank('IVARS') + 8 * w.daysOf('IVARS'); await toClient(w); await say(w, 'give'); await paid(w); assert.equal(w.eb('IVARS'), 5000 - 500 + 1260); assert.equal(lines(w).length, 4);
   await w.gm.executor.gmUndo('n1'); await run(w); await run(w); assert.equal(w.order('n1').state, 'refunded'); assert.equal(w.eb('IVARS'), 5000); assert.ok(w.bank('IVARS') + 8 * w.daysOf('IVARS') >= h - 0.5); w.close();
 });
 for (const at of ['buy', 'wallet', 'item']) test(`the GM's browser dies after "${at}" on a delivery: another one finishes it once`, async () => {
   const w = await setup(); const gm2 = await w.join('gm2'); await rate(w, 'flat', 75); await post(w); await (await open(w.steven, 'desk')).act('handover', { id: 'n1', handoff: 'delivery', total: '675' }); await run(w);
   if (at === 'buy') w.gm.executor.testing.failAfter = at; await w.steven.store.appendNext('buy', 'n1', { attempt: 0, total: 500, deal: 'off' }); await w.settle(); await w.gm.executor.reconcile(); await w.settle();
-  if (at !== 'buy') { w.gm.executor.testing.failAfter = at; await w.steven.store.appendNext('give', 'n1', { attempt: 0 }); await w.settle(); await w.gm.executor.reconcile(); }
-  w.gm.close(); await w.wait(90); await w.takeOver(gm2); if (at === 'buy') { await w.steven.store.appendNext('give', 'n1', { attempt: 0 }); await w.settle(); await run(w, gm2); await run(w, gm2); }
+  if (at !== 'buy') { await w.steven.store.appendNext('give', 'n1', { attempt: 0 }); await w.settle(); await run(w); w.gm.executor.testing.failAfter = at; await w.gm.executor.gmStand('n1', 'npc'); await w.settle(); await w.gm.executor.reconcile(); }
+  w.gm.close(); await w.wait(90); await w.takeOver(gm2); if (at === 'buy') { await w.steven.store.appendNext('give', 'n1', { attempt: 0 }); await w.settle(); await run(w, gm2); await gm2.executor.gmStand('n1', 'npc'); await w.settle(); await run(w, gm2); }
   assert.equal(w.order('n1', gm2).state, 'delivered'); assert.equal(w.eb('IVARS'), 5175); w.close();
 });
 test('before the track: the delivery is settled in one go, with its own line', async () => {

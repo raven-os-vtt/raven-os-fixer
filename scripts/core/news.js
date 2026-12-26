@@ -24,7 +24,7 @@ export function newsFor({ orders = [], contacts = [] }, { userId, actorIds = [],
     } else if ((o.state === STATE.DECLINED || o.state === STATE.CANCELLED) && o.eta && o.reason && !/^Revised offer/.test(o.reason)) out.push({ ...base, kind: 'lost', actorId: buyer ? o.customerActorId : o.fixerActorId, tab: buyer ? 'orders' : 'desk', text: o.reason });
   }
   for (const c of contacts) {
-    if (!mine.has(c.actorId)) continue;
+    if (!mine.has(c.actorId) || (c.book !== undefined && !(c.met.preview && !c.met.live && !c.granted))) continue; // someone in Contacts calls by themselves
     const at = Math.max(c.metAt.live ?? 0, c.metAt.preview ?? 0, c.grantedAt ?? 0), m = at ? merchant(c.merchantId) : null; if (!m) continue;
     out.push({ id: `contact-${c.id}`, kind: 'contact', at, title: m.name, text: m.hello, who: m.who, trade: m.trade, merchantId: c.merchantId, actorId: c.actorId, tab: 'contacts', preview: !c.granted && !c.met.live });
   }

@@ -3,8 +3,9 @@ import { DANGER, mostEach, splitText, gigPot } from '../core/gigs.js';
 import { BARGAINERS } from '../core/haggle.js';
 import { dateText } from '../core/transit.js';
 import { postGig, editGig, shareGig, playerName } from '../foundry/gigs.js';
-import { groups } from '../foundry/crew.js';
-import { pickDate, canPickDate } from './dates.js';
+import { pickDate, canPickDate, dayEnd } from './dates.js';
+import { people as everyone, senderField, senderBox, actorOf, ownStats, showSender } from './sender.js';
+import { whoHtml, whoWire, whoPicked, crewsOf } from './who.js';
 
 const { DialogV2 } = foundry.applications.api;
 const esc = (t) => foundry.utils.escapeHTML(String(t ?? ''));
@@ -15,35 +16,37 @@ const players = () => game.users.filter((u) => !u.isGM).map((u) => ({ id: u.id, 
 const dateRow = (dates) => (canPickDate() ? `<div class="rfx-two">${[['acceptBy', 'Answer by'], ['finishBy', 'Finish by']].map(([k, l]) => `<div class="rfx-date"><span>${l}</span><button type="button" class="ros-btn small set" data-date="${k}">${dates[k] ? esc(dateText(dates[k])) : 'No date'}</button><button type="button" class="ros-mini" data-undate="${k}" aria-label="No date for ${l}" ${dates[k] ? '' : 'hidden'}>×</button></div>`).join('')}</div>` : '');
 function wireDates(root, dates) {
   const show = (k) => { root.querySelector(`[data-date="${k}"]`).textContent = dates[k] ? dateText(dates[k]) : 'No date'; root.querySelector(`[data-undate="${k}"]`).hidden = !dates[k]; };
-  for (const b of root.querySelectorAll('[data-date]')) b.addEventListener('click', async () => { const k = b.dataset.date, at = await pickDate({ title: k === 'acceptBy' ? 'Answer by' : 'Finish by', at: dates[k] ?? world() + 86400, min: world() }); if (at) { dates[k] = at; show(k); } });
+  for (const b of root.querySelectorAll('[data-date]')) b.addEventListener('click', async () => { const k = b.dataset.date, at = await pickDate({ title: k === 'acceptBy' ? 'Answer by' : 'Finish by', at: dates[k] ?? dayEnd(world() + 86400), min: world() }); if (at) { dates[k] = at; show(k); } });
   for (const b of root.querySelectorAll('[data-undate]')) b.addEventListener('click', () => { dates[b.dataset.undate] = null; show(b.dataset.undate); });
 }
-const chooser = (list, name) => `<div class="rfx-people" role="group">${list.map((p) => `<label><input type="checkbox" name="${name}" value="${p.id}"> ${esc(p.who)}${p.who === p.name ? '' : ` <i>(${esc(p.name)})</i>`}</label>`).join('')}</div>`;
 
 /** GM: write a gig and send it. Resolves to the gig, or null when it was closed. */
 export async function gigForm() {
   const all = players(); if (!all.length) throw new Error('There are no players in this world.');
-  const crews = groups().list.map((g) => ({ id: g.id, name: g.name, users: [...new Set(g.members.map((m) => m.userId))] })), dates = { acceptBy: null, finishBy: null };
+  const dates = { acceptBy: null, finishBy: null }, cast = everyone();
+  /** What a Fixer rolls against: their own sheet, or one of the presets with a Fixer's rank on top. */
+  const versus = (form) => { const f = form.elements, own = ownStats(form, actorOf(cast, f.client.value)); return own ? own.base : BARGAINERS[f.bargaining.value].base + (f.isFixer.checked ? Number(f.rank.value) : 0); };
   const data = await DialogV2.prompt({ window: { title: 'Send a gig', icon: 'fas fa-bolt' }, classes: ['ros', 'rfx'], position: { width: 600 }, rejectClose: false,
     content: `<div class="ros-root ros-pad rfx-form rfx-gigform">
-      <div class="rfx-two"><label>What it's called<input type="text" name="title" maxlength="80" placeholder="e.g. Dry Cleaning" autocomplete="off" autofocus></label><label>Who is hiring<input type="text" name="client" maxlength="80" placeholder="e.g. Rourke" autocomplete="off"></label></div>
+      <div class="rfx-two"><label>What it's called<input type="text" name="title" maxlength="80" placeholder="e.g. Dry Cleaning" autocomplete="off" autofocus></label>${senderField({ label: 'Who is hiring', name: 'client', placeholder: 'e.g. Rourke, or pick an actor', list: cast })}</div>
+      ${senderBox}
       <label>The pitch (everyone who hears about it reads this)<textarea name="pitch" rows="4" maxlength="1200" placeholder="In, grab the ledger, out. No bodies. My people meet you at the pier."></textarea></label>
       <div class="rfx-three"><label>How dangerous<select name="danger">${Object.entries(DANGER).map(([k, d]) => `<option value="${k}" ${k === 'typical' ? 'selected' : ''}>${d.label} (${d.pay.toLocaleString('en-US')}eb)</option>`).join('')}</select></label><label>Pay for each of them (eb)<input type="number" name="pay" min="0" step="1" value="${DANGER.typical.pay}"></label>
         <label title="What a Fixer rolls against to get everyone more.">How they bargain<select name="bargaining">${Object.entries(BARGAINERS).map(([k, b]) => `<option value="${k}" ${k === 'regular' ? 'selected' : ''}>${esc(b.label)} (${b.base})</option>`).join('')}</select></label></div>
+      <div class="rfx-isfixer" data-preset><label><input type="checkbox" name="isFixer"> Is a Fixer?</label><label hidden data-rank>Operator rank<select name="rank">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i === 3 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label></div>
       ${dateRow(dates)}
-      <label>Who hears about it<select name="to"><option value="all">Everyone</option>${crews.map((c) => `<option value="crew:${esc(c.id)}">${esc(c.name)}</option>`).join('')}<option value="some">Only these players…</option></select></label>
-      <div data-some hidden>${chooser(all, 'user')}</div>
+      ${whoHtml({ label: 'Who hears about it', list: all, on: () => true })}
       <label>Private GM note<textarea name="gmNote" rows="2" maxlength="2000" placeholder="e.g. The ledger is bait."></textarea></label>
       <p class="ros-note" role="status" data-need></p></div>`,
     render: (_ev, dialog) => {
       const root = dialog.element ?? dialog, form = root.querySelector('form') ?? root.closest('form'), f = form.elements, ok = root.querySelector('button[data-action="ok"]'); let typed = false;
-      const show = () => { root.querySelector('[data-some]').hidden = f.to.value !== 'some'; const miss = []; if (!f.title.value.trim()) miss.push('a title'); if (!f.client.value.trim()) miss.push('who is hiring'); if (!/^\d+$/.test(f.pay.value.trim())) miss.push('the pay'); if (f.to.value === 'some' && !root.querySelector('input[name="user"]:checked')) miss.push('who hears about it');
+      const show = () => { const actor = actorOf(cast, f.client.value); showSender(root, actor, 'the players'); const own = !!ownStats(root, actor); f.bargaining.disabled = own; root.querySelector('[data-preset]').hidden = own; root.querySelector('[data-rank]').hidden = !f.isFixer.checked; const miss = []; if (!f.title.value.trim()) miss.push('a title'); if (!f.client.value.trim()) miss.push('who is hiring'); if (!/^\d+$/.test(f.pay.value.trim())) miss.push('the pay'); if (!whoPicked(root).length) miss.push('who hears about it');
         root.querySelector('[data-need]').textContent = miss.length ? `Still needed: ${miss.join(', ')}.` : 'They can tell others about it, and say yes or no by themselves.'; if (ok) ok.disabled = !!miss.length; };
       f.pay.addEventListener('input', () => { typed = true; }); f.danger.addEventListener('change', () => { if (!typed) f.pay.value = DANGER[f.danger.value].pay; });
-      form.addEventListener('input', show); form.addEventListener('change', show); wireDates(root, dates); show();
+      form.addEventListener('input', show); form.addEventListener('change', show); wireDates(root, dates); whoWire(root); show();
     },
-    ok: { label: 'Send it', class: 'rfx-go', icon: 'fas fa-paper-plane', callback: (_ev, b) => { const f = b.form.elements, to = f.to.value; return { title: f.title.value, client: f.client.value, pitch: f.pitch.value, danger: f.danger.value, pay: Number(f.pay.value), ...dates, gmNote: f.gmNote.value,
-      to: to === 'all' ? 'all' : to === 'some' ? [...b.form.querySelectorAll('input[name="user"]:checked')].map((x) => x.value) : crews.find((c) => `crew:${c.id}` === to)?.users ?? [], opponent: { label: f.client.value, base: BARGAINERS[f.bargaining.value].base } }; } } });
+    ok: { label: 'Send it', class: 'rfx-go', icon: 'fas fa-paper-plane', callback: (_ev, b) => { const f = b.form.elements, to = whoPicked(b.form); return { title: f.title.value, client: f.client.value, img: actorOf(cast, f.client.value)?.img ?? null, pitch: f.pitch.value, danger: f.danger.value, pay: Number(f.pay.value), ...dates, gmNote: f.gmNote.value,
+      to: to.length === all.length ? 'all' : to, opponent: { label: f.client.value, base: versus(b.form) } }; } } });
   return data ? postGig(data) : null;
 }
 /** GM: other pay or other dates. */
@@ -54,25 +57,24 @@ export async function gigEditForm(g) {
     render: (_ev, dialog) => wireDates(dialog.element ?? dialog, dates), ok: { label: 'Change it', class: 'rfx-go', callback: (_ev, b) => ({ pay: Number(b.form.elements.pay.value), ...dates }) } });
   return data ? editGig(g.id, data) : null;
 }
-const crewOf = (userId) => { const c = groups().list.filter((g) => g.members.some((m) => m.userId === userId)); return { name: c.length === 1 ? c[0].name : 'Your crew', users: new Set(c.flatMap((g) => g.members.map((m) => m.userId))) }; };
-/** Tick boxes for a crew, and everyone else folded away below it. */
-const crewChooser = (list, crew, ticked) => { const ours = list.filter((p) => crew.users.has(p.id)), rest = list.filter((p) => !crew.users.has(p.id)), box = chooser(ours, 'user');
-  return `${ours.length ? `<b class="rfx-crewname">${esc(crew.name)}</b>${ticked ? box.replaceAll('type="checkbox"', 'type="checkbox" checked') : box}` : ''}${rest.length ? `<details class="rfx-others" ${ours.length ? '' : 'open'}><summary>Someone outside the crew</summary>${chooser(rest, 'user')}</details>` : ''}`; };
-const askWho = ({ title, icon, note, list, crew, ticked, ok }) => DialogV2.prompt({ window: { title, icon }, classes: ['ros', 'rfx'], position: { width: 440 }, rejectClose: false,
-  content: `<div class="ros-root ros-pad rfx-form"><p class="ros-note">${note}</p>${crewChooser(list, crew, ticked)}</div>`,
-  render: (_ev, dialog) => { const root = dialog.element ?? dialog, go = root.querySelector('button[data-action="ok"]'), show = () => { if (go) go.disabled = !root.querySelector('input[name="user"]:checked'); }; root.addEventListener('change', show); show(); },
-  ok: { label: ok, class: 'rfx-go', callback: (_ev, b) => [...b.form.querySelectorAll('input[name="user"]:checked')].map((x) => x.value) } });
-/** A player tells the crew about a gig: all of them unless some are unticked, and others if they like. */
+/** The players in this user's crews, without themselves. */
+export const crewmates = (userId = game.user.id) => new Set(crewsOf().filter((c) => c.users.includes(userId)).flatMap((c) => c.users).filter((u) => u !== userId));
+/** Who has not heard about it: { crew: [player], rest: [player] }. */
+export function unaware(g) { const mates = crewmates(), list = players().filter((p) => p.id !== game.user.id && !g.all && !g.knows.has(p.id)); return { crew: list.filter((p) => mates.has(p.id)), rest: list.filter((p) => !mates.has(p.id)) }; }
+const askWho = ({ title, icon, note, label, list, on, ok }) => DialogV2.prompt({ window: { title, icon }, classes: ['ros', 'rfx'], position: { width: 440 }, rejectClose: false,
+  content: `<div class="ros-root ros-pad rfx-form"><p class="ros-note">${note}</p>${whoHtml({ label, list, on })}</div>`,
+  render: (_ev, dialog) => { const root = dialog.element ?? dialog, go = root.querySelector('button[data-action="ok"]'), show = () => { if (go) go.disabled = !whoPicked(root).length; }; whoWire(root); root.addEventListener('change', show); show(); },
+  ok: { label: ok, class: 'rfx-go', callback: (_ev, b) => whoPicked(b.form) } });
+/** A player tells others about a gig: the crew is ticked to begin with, everyone else is there to tick. */
 export async function shareForm(g) {
-  const list = players().filter((p) => p.id !== game.user.id && !g.all && !g.knows.has(p.id)); if (!list.length) throw new Error('Everyone knows about it already.');
-  const to = await askWho({ title: `Tell the Crew · ${g.title}`, icon: 'fas fa-bullhorn', note: 'They see the whole pitch and can say yes or no by themselves.', list, crew: crewOf(game.user.id), ticked: true, ok: 'Tell them' });
+  const { crew, rest } = unaware(g), list = [...crew, ...rest]; if (!list.length) throw new Error('Everyone knows about it already.');
+  const to = await askWho({ title: `${crew.length ? 'Tell the Crew' : 'Tell someone else'} · ${g.title}`, icon: 'fas fa-bullhorn', note: 'They see the whole pitch and can say yes or no by themselves.', label: 'Who you tell', list, on: (p) => crew.includes(p), ok: 'Tell them' });
   if (!to?.length) return null; await shareGig(g.id, to); return to;
 }
 /** GM: who was there but never pressed "I'm in". Resolves to user ids, or null. */
 export async function addForm(g) {
   const list = players().filter((p) => !g.in.includes(p.id)); if (!list.length) throw new Error('Everyone is on it already.');
-  const crews = groups().list, near = crews.filter((c) => c.members.some((m) => g.in.includes(m.userId))), of = near.length ? near : crews, crew = { name: of.length === 1 ? of[0].name : 'The crews', users: new Set(of.flatMap((c) => c.members.map((m) => m.userId))) };
-  const users = await askWho({ title: `Who else was on ${g.title}?`, icon: 'fas fa-user-plus', note: 'They count as in, and get paid with the rest.', list, crew, ticked: false, ok: 'Add them' });
+  const users = await askWho({ title: `Who else was on ${g.title}?`, icon: 'fas fa-user-plus', note: 'They count as in, and get paid with the rest.', label: 'Who was there', list, on: () => false, ok: 'Add them' });
   return users?.length ? users : null;
 }
 /** The Fixer gives the others some of what he haggled out. Resolves to the amount for each of them, or null. */

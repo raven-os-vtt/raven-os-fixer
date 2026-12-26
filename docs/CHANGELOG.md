@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.17.0 (2026-12-26)
+- **Meeting the client takes both of you.** The Fixer goes there with the goods and says what he asks; a GM answers for the client, always: pay it all, leave out the delivery, pay less, start shit or walk away. Less than asked takes the Fixer's yes, or he keeps the goods. The "Delivery: 50eb…" button and the "I'll play the client" tick are gone.
+- **Merchants are contacts.** With Interface Core 0.17 every merchant is a person in Contacts: who knows them, their name and how they talk are the same on both sides. Someone a Fixer found himself calls him as an unknown number; adding the contact opens their shelf. A Fixer's card for them has "See the shelf". Whoever was known stays known. Without Interface Core 0.17 everything works as before.
+- **Who is hiring** can be an actor too, with their picture and, if you like, their own COOL and Trading for the Haggle. The same tick is on requisitions.
+- **Who hears about it** is one list of all players with a box for everyone or a crew (Interface Core's picker).
+- "Tell the Crew" only while someone in the crew doesn't know. Finished gigs are folded away. "Reopen gig" and "Close gig" say what they do, and every chip explains itself when you point at it.
+- "Answer by" can be today: a picked day ends at 23:59.
+- Messages carry the client's picture. Requisitions are amber, gigs yellow.
+- In the console a row says who it waits for, how far it is and how long goods still take, with buttons in the colours of the Deals window. "Close gig" is there as well.
+
 ## 0.16.1 (2026-12-25)
 From playing 0.16.0 through on the V13 copy.
 - A "Just in" card goes away when its deal is taken back, a message about goods on their way is no longer titled "Gig", and undoing a finished NPC job no longer says the goods can't be found.

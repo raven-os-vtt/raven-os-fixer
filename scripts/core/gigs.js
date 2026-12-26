@@ -30,7 +30,7 @@ export const winText = (danger, rank) => (rank >= 10 && danger === 'dangerous' ?
 export function readGig(e) {
   const title = text(e?.title, 80), client = text(e?.client, 80), to = e?.to === 'all' ? 'all' : [...new Set((Array.isArray(e?.to) ? e.to : []).filter((u) => typeof u === 'string' && u))];
   if (!title || !client || !whole(e.pay) || (to !== 'all' && !to.length)) return null;
-  return { title, client, pitch: text(e.pitch, 1200), pay: e.pay, danger: DANGER[e.danger] ? e.danger : 'typical', acceptBy: day(e.acceptBy), finishBy: day(e.finishBy), to,
+  return { title, client, img: typeof e.img === 'string' && e.img ? e.img.slice(0, 300) : null, pitch: text(e.pitch, 1200), pay: e.pay, danger: DANGER[e.danger] ? e.danger : 'typical', acceptBy: day(e.acceptBy), finishBy: day(e.finishBy), to,
     opponent: e.opponent && Number.isFinite(e.opponent.base) ? { label: text(e.opponent.label, 80) || client, base: e.opponent.base } : { label: client, base: 10 } };
 }
 
@@ -108,7 +108,7 @@ export function gigActions(g, { userId, isGM = false, rank = 0 } = {}) {
 }
 /** Every open gig as a line for the console, in the shape core/tasks.js uses. `who(userId)` names a player's character. */
 export function gigTasks(gigs, { userId, isGM = false, who, eb, when, names }) {
-  const out = [], row = (g, state, title, detail, action = 'Open') => out.push({ id: `gig-${g.id}`, gigId: g.id, tab: 'gigs', state, title, detail, action, actorId: null, hold: null, arrive: false });
+  const out = [], row = (g, state, title, detail, action = 'Open', waitsOn = '') => out.push({ id: `gig-${g.id}`, gigId: g.id, tab: 'gigs', state, title, detail, action, actorId: null, hold: null, arrive: false, ...(state === 'needs' ? {} : { waitsOn }), close: isGM && g.state === 'open' && g.in.length > 0 });
   for (const g of gigs) {
     if (gigDone(g)) continue;
     const by = g.finishBy ? ` Finish by ${when(g.finishBy)}.` : '';
@@ -116,23 +116,23 @@ export function gigTasks(gigs, { userId, isGM = false, who, eb, when, names }) {
       const ins = g.in.map(who);
       if (g.state === 'done') row(g, 'needs', `Pay the crew for ${g.title}`, `${eb(g.pay)} each for ${names(ins)}.${g.extra ? ` ${splitText(g, { who: who(g.haggle.by), eb })}` : ''}`, 'Pay');
       else if (g.late) row(g, 'needs', `${g.title} is past its date`, `It was due ${when(g.finishBy)}. ${names(ins)} took it.`, 'Decide');
-      else row(g, 'deal', g.title, `${g.client}, ${eb(g.pay)} each. ${ins.length ? `In: ${names(ins)}.` : `Nobody has said yes.${g.acceptBy ? ` Open until ${when(g.acceptBy)}.` : ''}`}${ins.length ? by : ''}`);
+      else row(g, 'deal', g.title, `${g.client}, ${eb(g.pay)} each. ${ins.length ? `In: ${names(ins)}.` : `Nobody has said yes.${g.acceptBy ? ` Open until ${when(g.acceptBy)}.` : ''}`}${ins.length ? by : ''}`, 'Open', ins.length ? 'On the job' : 'Waiting for an answer');
       continue;
     }
     if (!knowsGig(g, userId)) continue;
     const said = g.said.get(userId)?.answer ?? null;
     const his = !!g.extra && g.haggle.by === userId, mine = his ? gigPays(g).get(userId) ?? 0 : g.pay;
     if (g.state === 'done' && his && !g.split && gigPot(g)) row(g, 'needs', `${g.title}: ${eb(gigPot(g))} extra`, 'Keep it, or share it with the others. If you say nothing, you keep it.', 'Decide');
-    else if (g.state === 'done') { if (said === 'in' || (his && mine)) row(g, 'waiting', g.title, `Done. ${eb(mine)} is on its way from your GM.`); }
+    else if (g.state === 'done') { if (said === 'in' || (his && mine)) row(g, 'waiting', g.title, `Done. ${eb(mine)} is on its way from your GM.`, 'Open', 'Waiting for the GM to pay'); }
     else if (!said && !g.shut) row(g, 'needs', `${g.client} has a gig: ${g.title}`, `${eb(g.pay)} each.${g.acceptBy ? ` Answer by ${when(g.acceptBy)}.` : ''}`, 'See the gig');
-    else if (said === 'in') row(g, 'waiting', g.title, `You're in for ${eb(g.pay)}.${by}${g.late ? ' It is past that date.' : ''}`);
+    else if (said === 'in') row(g, 'waiting', g.title, `You're in for ${eb(g.pay)}.${by}${g.late ? ' It is past that date.' : ''}`, 'Open', 'On the job');
   }
   return out;
 }
 /** What is worth a message, from how a gig was to how it is. `was` null: never seen before. */
 export const gigShot = (g) => ({ states: g.states, state: g.state, edits: g.edits, in: g.in.length, out: g.out.length, haggle: !!g.haggle, splits: g.splits, added: [...g.added].join(), known: g.all ? 'all' : [...g.knows].join() });
 export function gigPing(was, g, { userId, isGM = false, who, eb }) {
-  const ping = (kind, text) => ({ kind, tab: 'gigs', gigId: g.id, orderId: `gig-${g.id}`, text }), now = gigShot(g), last = (l) => [...g.said].filter(([, s]) => s.answer === l).sort((a, b) => b[1].at - a[1].at)[0]?.[0];
+  const ping = (kind, text) => ({ kind, tab: 'gigs', gigId: g.id, orderId: `gig-${g.id}`, text, ...(g.img && kind === 'gig' ? { img: g.img } : {}) }), now = gigShot(g), last = (l) => [...g.said].filter(([, s]) => s.answer === l).sort((a, b) => b[1].at - a[1].at)[0]?.[0];
   if (isGM) {
     if (!was) return null;
     if (now.haggle && !was.haggle) return ping('news', `${who(g.haggle.by)} haggled over ${g.title}: ${!g.haggle.won ? 'no deal' : g.haggle.own ? `${eb(g.extra)} extra a head. The crew doesn't know` : `now ${eb(g.pay)} each`}.`);

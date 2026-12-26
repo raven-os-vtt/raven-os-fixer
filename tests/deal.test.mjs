@@ -77,15 +77,15 @@ test('the GM plays the dealer: it waits for him. He hands it over, robs him, or 
     await assert.rejects(w.gm.executor.gmMove('o1', 'rob'), /passed/, 'not before he puts the money down'); await buy(w, 'o1'); await run(w); assert.equal(w.order('o1').paused.kind, 'dealer'); assert.equal(w.eb('IVARS'), 5000); assert.equal(orders.gmQueue([w.order('o1')]).length, 1);
     await w.gm.executor.gmMove('o1', go, 'So long.'); await w.settle(); await run(w); await run(w); assert.deepEqual([w.order('o1').state, w.eb('IVARS'), held(w, 'o1').length], want, go); w.close(); }
 });
-test('an NPC client: small goods, one meeting, his money. By itself unless the GM plays him', async () => {
+test('an NPC client: small goods, one meeting, his money, and only with the GM\'s yes', async () => {
   const COKE = { uuid: 'Compendium.sim.gear.Item.coke', name: 'Synthcoke', type: 'drug', price: 20 };
   let w = await setup({ products: [COKE] }); await post(w, 'n1', { product: COKE, qty: 5, total: 120 }); await run(w); assert.deepEqual([w.eb('IVARS'), held(w, 'n1').length, held(w, 'n1')[0].name], [4900, 5, 'Synthcoke (for Rourke)']); assert.deepEqual(acts(w, 'n1', 'steven'), ['walk', 'give']);
-  await ready(w, 'n1'); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS'), held(w, 'n1').length], ['delivered', 5020, 0]); w.close();
+  await ready(w, 'n1'); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS'), held(w, 'n1').length], ['settling', 4900, 5]); await w.gm.executor.gmStand('n1', 'npc'); await w.settle(); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS'), held(w, 'n1').length], ['delivered', 5020, 0]); w.close();
   for (const [go, want] of [['hand', ['delivered', 5020, 0, 0]], ['rob', ['ended', 4900, 0, 0]], ['off', ['ended', 4900, 0, 5]]]) { w = await setup({ products: [COKE] }); await post(w, 'n1', { product: COKE, qty: 5, total: 120, npc: { play: true } }); await run(w); assert.equal(orders.gmQueue([w.order('n1')]).length, 0, 'not before he is there'); await ready(w, 'n1'); await run(w); assert.ok(acts(w, 'n1', 'gm').includes('meet-client'));
     await w.gm.executor.gmMove('n1', go, 'Hm.'); await w.settle(); await run(w); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS'), held(w, 'n1').length, w.A('IVARS').items.filter((i) => i.name === 'Synthcoke').length], want, go); w.close(); }
 });
-test('an NPC\'s dear order meets a dealer too; the GM can decide on the way to play the client; the Fixer may keep the goods', async () => {
-  let w = await setup(); await post(w, 'n1'); await run(w); assert.equal(w.order('n1').paused.kind, 'found'); await buy(w, 'n1'); await run(w); await w.gm.executor.gmKeep('n1', true); await w.settle(); await ready(w, 'n1'); await run(w); assert.equal(w.order('n1').state, 'settling'); await w.gm.executor.gmStand('n1', 'npc'); await w.settle(); await run(w); assert.deepEqual(books(w, 'n1').slice(0, 3), ['delivered', 5000, 5100]); w.close();
+test('an NPC\'s dear order meets a dealer too; holding it is not needed any more; the Fixer may keep the goods', async () => {
+  let w = await setup(); await post(w, 'n1'); await run(w); assert.equal(w.order('n1').paused.kind, 'found'); await buy(w, 'n1'); await run(w); await assert.rejects(w.gm.executor.gmKeep('n1', true)); await ready(w, 'n1'); await run(w); assert.equal(w.order('n1').state, 'settling'); await w.gm.executor.gmStand('n1', 'npc'); await w.settle(); await run(w); assert.deepEqual(books(w, 'n1').slice(0, 3), ['delivered', 5000, 5100]); w.close();
   w = await setup(); await post(w, 'n1'); await run(w); await buy(w, 'n1'); await run(w); await say(w.steven, w, 'walk', 'n1'); await run(w); assert.deepEqual(books(w, 'n1'), ['ended', 5000, 4500, 35.5, ['IVARS:Assault Rifle']]); w.close();
 });
 test('the emergency button takes everything back, whenever it is pressed, once', async () => {

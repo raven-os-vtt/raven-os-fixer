@@ -1,5 +1,5 @@
 /**
- * RAVEN//OS — Fixer 0.16.1 — entry point.
+ * RAVEN//OS — Fixer 0.17.0 — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
@@ -13,6 +13,7 @@ import { downtimeStatus } from './foundry/downtime.js';
 import { postOffer } from './foundry/offers.js';
 import { merchants, merchantById, campaignWeek, shelf, contacts, grantContact, saveMerchant } from './foundry/merchants.js';
 import { contactHours } from './core/hours.js';
+import { joinContacts, syncSoon } from './foundry/people.js';
 import { STATUSES } from './core/overrides.js';
 import { openFixer, refreshFixer, postFromForm, fixerTab } from './ui/app.js';
 import { joinConsole, tasks } from './foundry/console.js';
@@ -23,7 +24,7 @@ import { visibleGigs, postGig, payoutApplied } from './foundry/gigs.js';
 
 Hooks.once('init', () => {
   foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs`, rfxShelf: `modules/${MOD}/templates/shelf.hbs`, rfxGig: `modules/${MOD}/templates/gig.hbs`, rfxDealBtn: `modules/${MOD}/templates/deal-btn.hbs` });
-  registerSettings(() => { clearCatalogue(); refreshFixer(); scheduleReconcile('settings'); });
+  registerSettings(() => { clearCatalogue(); refreshFixer(); scheduleReconcile('settings'); if (game.ready) syncSoon(); });
 });
 
 Hooks.once('ready', async () => {
@@ -59,6 +60,7 @@ Hooks.once('ready', async () => {
   watchNews(openFixer, 3000); // what happened while this player was away
   addHudButton();
   try { const hub = game.modules.get('raven-os-interface-core'); if (hub?.active) joinConsole(hub.api?.console, { open: openFixer, offerForm: gmOnly(postFromForm), gigNew: gmOnly(async () => { const g = await gigForm(); return g ? `${g.title} is out.` : null; }), showing: fixerTab }); } catch (e) { warn('console', e); }
+  try { joinContacts(openFixer); } catch (e) { warn('Contacts', e); }
   Hooks.callAll(`${MOD}.ready`, game.modules.get(MOD).api);
   // Waits clear by themselves (downtime awarded, combat over, GM came back): look again once a minute while anything is open.
   if (game.user.isGM) setInterval(() => { if (hasOpenWork()) scheduleReconcile('timer'); }, 60000);
@@ -66,10 +68,11 @@ Hooks.once('ready', async () => {
 });
 
 // Records changed anywhere: redraw open windows; a GM client reconciles. No sockets needed: documents sync by themselves.
-const onPage = (page) => { if (isOurs(page?.parent)) { refreshFixer(); scheduleReconcile('record'); if (game.ready) { watchPings(openFixer); watchNews(openFixer); } } };
+const onPage = (page) => { if (isOurs(page?.parent)) { refreshFixer(); scheduleReconcile('record'); if (['met', 'grant'].includes(page.flags?.[MOD]?.evt?.type)) syncSoon(); if (game.ready) { watchPings(openFixer); watchNews(openFixer); } } };
 for (const h of ['createJournalEntryPage', 'updateJournalEntryPage', 'deleteJournalEntryPage']) Hooks.on(h, onPage);
 // The goods of a deal were dropped in a stash, or taken out of one: the button says where they are.
 for (const h of ['createItem', 'updateItem', 'deleteItem']) Hooks.on(h, (i) => { if (i?.flags?.[MOD]?.hold && i.parent) { refreshFixer(); scheduleReconcile('goods', 1500); } });
+Hooks.on(`${MOD}.people`, () => refreshFixer()); // somebody added a contact, or a GM changed who knows whom
 Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });
 // The campaign date moves on: only a new week changes anything here. Combat rounds move it by seconds, so the week is compared.
 // Goods and contacts arrive on a campaign date (0.11.0): look once a campaign minute, and only when something is open.

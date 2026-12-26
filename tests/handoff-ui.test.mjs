@@ -60,7 +60,7 @@ test('messages: the first look says nothing about what was already there; a play
 test('NPC: ticked, the GM is asked once and answers as them; the Fixer only knows he waits for Rourke', async () => {
   const w = await setup(), G = eye(w, 'gm'); await w.gm.store.append('npcoffer', 'n1', { fixerActorId: 'IVARS', fixerUserId: 'steven', routeId: 'fixer:IVARS', line: { uuid: RIFLE.uuid, name: RIFLE.name, img: '', type: RIFLE.type, unitPrice: 500, qty: 1, unitSize: 1 }, total: 600, live: true, npc: { name: 'Rourke', handoff: 'collection', bonus: 0, notes: '', play: true } }); await w.settle();
   await w.steven.store.append('take', 'n1', {}); await w.settle(); const f = await open(w.steven, 'desk'); await f.act('handover', { id: 'n1', handoff: 'collection' }); await w.settle(); await run(w);
-  assert.deepEqual(G(), ["handoff: Ivars is ready to hand over Assault Rifle. Rourke's side is yours."]); const h = (await open(w.steven, 'desk')).ctx.desk.holding[0]; assert.deepEqual([h.label, h.can.give], ['Waiting for Rourke', undefined]); assert.doesNotMatch(JSON.stringify(h), /\bGM\b/);
+  assert.deepEqual(G(), ["handoff: Ivars is at Rourke's door with Assault Rifle. Rourke's side is yours."]); const h = (await open(w.steven, 'desk')).ctx.desk.holding[0]; assert.deepEqual([h.label, h.can.give], ['Waiting for Rourke', undefined]); assert.doesNotMatch(JSON.stringify(h), /\bGM\b/);
   const g = await open(w.gm, 'gm'); assert.deepEqual(g.ctx.queue[0].hand.stand, [{ side: 'npc', text: 'Hand Off as Rourke · pay 600eb', main: true }]); await g.act('stand', { id: 'n1', side: 'npc' }); await w.settle(); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS')], ['delivered', 5100]); w.close();
 });
 

@@ -33,14 +33,14 @@ export function watchPings(open) {
 function announce(p, open) {
   const go = () => open({ tab: p.tab, orderId: p.orderId });
   Hooks.callAll(`${MOD}.ping`, { ...p, open: go });
-  if (p.face) { const o = visibleOrders().find((x) => x.id === p.orderId); if (o) showFace(o, { name: p.from, img: o.meet?.as === 'client' ? o.npc?.img : null, place: `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}` }, go); return; } // part of the scene, whatever the setting for messages says
+  if (p.face) { const o = visibleOrders().find((x) => x.id === p.orderId); if (o) showFace(o, { name: p.from, img: p.kind === 'bid' || o.meet?.as === 'client' ? o.npc?.img : null, place: `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}` }, go); return; } // part of the scene, whatever the setting for messages says
   // Goods for you come with a card of their own (ui/news.js).
   if (setting('pings') !== false && !(p.kind === 'delivered' && p.tab === 'orders') && !['ready', 'found'].includes(p.kind) && !p.card) toast(p, go);
 }
 /** An order moved on: what was said about it before is no longer true ("Waiting for you"). */
 function drop(id) { for (const old of [...(document.getElementById('rfx-pings')?.querySelectorAll('.rfx-ping') ?? [])]) if (old.dataset.order === id) old.remove(); }
 /** Title and icon per kind of message. */
-const LOOK = { order: ['New order', 'fa-box'], approval: ['Your OK is needed', 'fa-stamp'], trouble: ['Something is stuck', 'fa-triangle-exclamation'], handoff: ['Your turn', 'fa-handshake'], revised: ['New price', 'fa-tag'], accepted: ['Agreed', 'fa-check'], declined: ['No', 'fa-xmark'], out: ['Second thoughts', 'fa-person-walking-arrow-right'], off: ['Deal off', 'fa-ban'], cancelled: ['Cancelled', 'fa-ban'], returned: ['Back to you', 'fa-rotate-left'], delay: ['Running late', 'fa-clock'], delivered: ['Done', 'fa-circle-check'], ready: ["Order's ready", 'fa-hand-holding-dollar'], found: ['Found it', 'fa-user-secret'], gig: ['Gig', 'fa-bolt'], news: ['Gig', 'fa-bolt'], waiting: ['Waiting for you', 'fa-bell'], contact: ['New contact', 'fa-address-card'] };
+const LOOK = { order: ['New requisition', 'fa-box'], bid: ['Their offer', 'fa-hand-holding-dollar'], approval: ['Your OK is needed', 'fa-stamp'], trouble: ['Something is stuck', 'fa-triangle-exclamation'], handoff: ['Your turn', 'fa-handshake'], revised: ['New price', 'fa-tag'], accepted: ['Agreed', 'fa-check'], declined: ['No', 'fa-xmark'], out: ['Second thoughts', 'fa-person-walking-arrow-right'], off: ['Deal off', 'fa-ban'], cancelled: ['Cancelled', 'fa-ban'], returned: ['Back to you', 'fa-rotate-left'], delay: ['Running late', 'fa-clock'], delivered: ['Done', 'fa-circle-check'], ready: ["Order's ready", 'fa-hand-holding-dollar'], found: ['Found it', 'fa-user-secret'], gig: ['Gig', 'fa-bolt'], news: ['Gig', 'fa-bolt'], waiting: ['Waiting for you', 'fa-bell'], contact: ['New contact', 'fa-address-card'] };
 /** Drag it sideways to be rid of it, like on a phone. */
 function swipe(el, away) {
   let from = null;
@@ -61,7 +61,7 @@ function toast(p, go) {
     new ResizeObserver(() => document.documentElement.style.setProperty('--rfx-pings', `${box.offsetHeight ? box.offsetHeight + 8 : 0}px`)).observe(box); } // the "Just in" card makes room (styles/fixer.css)
   const el = document.createElement('div'), main = document.createElement('button'), shut = document.createElement('button'), [title, icon] = (p.kind === 'news' && p.tab !== 'gigs' ? ['On its way', 'fa-truck-fast'] : LOOK[p.kind]) ?? (p.tab === 'gigs' ? LOOK.gig : ['Fixer', 'fa-handshake']);
   el.className = `rfx-ping ${p.kind}`; main.type = shut.type = 'button'; main.className = 'go'; shut.className = 'shut'; shut.textContent = '×'; shut.setAttribute('aria-label', 'Dismiss');
-  main.innerHTML = `<i class="app fa-solid ${icon}" aria-hidden="true"></i><span class="txt"><span class="top"><b></b><small>${p.tab === 'gm' ? 'Fixer · GM' : p.tab === 'gigs' ? 'Gigs' : 'Fixer'} · now</small></span><span class="msg"></span></span>`; main.querySelector('b').textContent = p.from ?? title; main.querySelector('.msg').textContent = p.text; el.append(main, shut);
+  main.innerHTML = `${p.img ? '<img class="app" alt="">' : ''}<i class="app fa-solid ${icon}" aria-hidden="true"></i><span class="txt"><span class="top"><b></b><small>${p.tab === 'gm' ? 'Fixer · GM' : p.tab === 'gigs' ? 'Gigs' : 'Fixer'} · now</small></span><span class="msg"></span></span>`; main.querySelector('b').textContent = p.from ?? title; main.querySelector('.msg').textContent = p.text; const pic = main.querySelector('img'), sign = main.querySelector('i'); if (pic) { pic.src = p.img; sign.remove(); pic.addEventListener('error', () => pic.replaceWith(sign)); } el.append(main, shut);
   let timer; const wait = () => { timer = setTimeout(() => el.remove(), STAY); }, stop = () => clearTimeout(timer);
   swipe(el, () => { stop(); el.remove(); }); main.addEventListener('click', () => { if (el.dataset.swiped) return; stop(); el.remove(); go(); }); shut.addEventListener('click', () => { stop(); el.remove(); });
   el.addEventListener('pointerenter', stop); el.addEventListener('pointerleave', wait);

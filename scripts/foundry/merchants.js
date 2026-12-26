@@ -8,6 +8,7 @@ import { products } from './catalogue.js';
 import { append, allEvents, allOrders, ledger, outboxOf } from './store.js';
 import { fixerCandidates, identity } from './crew.js';
 import { eventId } from '../core/ids.js';
+import { onPhones, tellGrant } from './people.js';
 import { STARTERS, readMerchant, readStock, stockable, STOCK_MAX, shelfOf, weekOf, contactsFrom, contactId, contactRev, knows, pendingOf } from '../core/merchants.js';
 
 /** The merchants of this world: the GM's list, or the ten the module comes with. */
@@ -27,7 +28,10 @@ export async function shelf(merchant, week = campaignWeek()) {
   if (!shelves.by.has(key)) shelves.by.set(key, shelfOf(merchant, week, list, { overrides }));
   return shelves.by.get(key);
 }
-export const contacts = () => contactsFrom(allEvents());
+/** Who knows whom by the records of this module alone. */
+export const recorded = () => contactsFrom(allEvents());
+/** Who knows whom. Where merchants are in the shared Contacts, those have the last word (people.js). */
+export const contacts = () => onPhones(recorded());
 /** What settlement needs to know about the source of one order. undefined for an ordinary search. */
 export async function marketFor(order) {
   const s = order.source; if (!s || s.kind === 'open') return undefined;
@@ -76,10 +80,13 @@ export async function grantContact(actorId, merchantId, on = true) {
   gm();
   const m = merchantById(merchantId), who = game.actors.get(actorId), id = contactId(actorId, merchantId);
   if (!m) throw new Error('That merchant no longer exists.');
-  if (!on) { await ledger()?.pages.get(eventId(id, 'grant', 0))?.delete(); return; }
+  if (!on) { await ungrant(actorId, merchantId); await tellGrant(actorId, merchantId, false); return; }
   if (!fixerCandidates().some((f) => f.actorId === actorId)) throw new Error('Only a Fixer can have contacts.');
   await append('grant', id, { fixerActorId: actorId, merchantId, by: game.user.id }, 0, `${who.name} knows ${m.name} (granted by ${game.user.name}).`);
+  await tellGrant(actorId, merchantId, true);
 }
+/** Take only the record of a grant away. */
+export async function ungrant(actorId, merchantId) { gm(); await ledger()?.pages.get(eventId(contactId(actorId, merchantId), 'grant', 0))?.delete(); }
 const store = (list) => game.settings.set(MOD, 'merchants', { v: 1, list });
 /** GM: add a merchant (no id) or change one. Merchants are retired, never deleted, so a contact someone worked for keeps working. */
 export async function saveMerchant(data) {

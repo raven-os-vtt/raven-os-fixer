@@ -3,32 +3,32 @@
  * Pure. Nobody is told about his own click: each line goes to the side that was waiting for it.
  * A ping is { kind, tab, orderId, text }: enough for any window (or a later hub) to open exactly that order.
  */
-import { STATE, WAIT, handsLeft, atHand, inTransit, actionsFor } from './orders.js';
-import { stage, playing, dealerPrice } from './deal.js';
+import { STATE, WAIT, handsLeft, atHand, inTransit, actionsFor, payParts } from './orders.js';
+import { stage, playing, dealerPrice, bidLine } from './deal.js';
 
 const waits = atHand;
 /** Only what a GM has to do something about, and did not cause himself. */
-const forGM = (o) => (o.track && o.state === STATE.SETTLING ? (stage(o) === 'dealer' ? 'dealer' : playing(o) === 'client' ? 'npc' : null) : o.state === STATE.APPROVAL ? 'approval' : o.state === STATE.ATTENTION || o.state === STATE.RECONCILE ? 'trouble'
+const forGM = (o) => (o.track && o.state === STATE.SETTLING ? (stage(o) === 'dealer' ? 'dealer' : playing(o) === 'client' && !o.bid ? 'npc' : null) : o.state === STATE.APPROVAL ? 'approval' : o.state === STATE.ATTENTION || o.state === STATE.RECONCILE ? 'trouble'
   : waits(o) && handsLeft(o).includes('npc') ? 'npc' : (o.state === STATE.READY && WAIT[o.waiting?.kind]?.gm) || (o.state === STATE.SETTLING && WAIT[o.paused?.kind]?.gm) ? 'trouble' : null);
 
 /** The part of an order that pings look at. Kept from one look to the next. */
 export const snapshot = (o) => ({ state: o.state, waits: waits(o), left: waits(o) ? handsLeft(o) : [], returns: o.returns ?? 0, rev: o.pending?.rev ?? null, gm: forGM(o), way: inTransit(o), etas: o.etas ?? 0,
-  ...(o.track ? { t: stage(o), ask: o.ask?.total ?? null, meets: o.meets, out: `${o.out.customer}/${o.out.fixer}`, charge: o.charge, no: o.refused?.at ?? null, fee: o.fee?.total ?? null } : {}) });
+  ...(o.track ? { t: stage(o), ask: o.ask?.total ?? null, meets: o.meets, out: `${o.out.customer}/${o.out.fixer}`, charge: o.charge, no: o.refused?.at ?? null, fee: o.fee?.total ?? null, bids: o.bids } : {}) });
 
 /** `was` is the earlier snapshot, or null for an order never seen before. `who` has the names { fixer, buyer }, `eb` writes an amount. */
 export function pingFor(was, o, { userId, isGM = false, who, eb }) {
   const now = snapshot(o), item = `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}`, to = (s) => now.state === s && was?.state !== s;
-  const ping = (kind, tab, text, card = false) => ({ kind, tab, orderId: o.id, text, ...(card ? { card } : {}) }); // card: told by a card of its own (ui/news.js), so no message as well
+  const ping = (kind, tab, text, card = false) => ({ kind, tab, orderId: o.id, text, ...(o.npc?.img && o.fixerUserId === userId && !['found', 'shit', 'said'].includes(kind) ? { img: o.npc.img } : {}), ...(card ? { card } : {}) }); // card: told by a card of its own (ui/news.js), so no message as well
   if (isGM) {
     if (!now.gm && now.way && !was?.way) return ping('news', 'gm', `${o.fixerActorId && o.fixerActorId !== o.customerActorId ? `${who.fixer} has ${item} coming for ${who.buyer}` : `${who.buyer} has ${item} coming`}. Step in if you like.`);
     if (!now.gm || now.gm === was?.gm) return null;
     if (now.gm === 'dealer') return ping('handoff', 'gm', `You are the dealer: ${who.fixer} is here for ${item}.`);
-    return now.gm === 'npc' ? ping('handoff', 'gm', `${who.fixer} is ready to hand over ${item}. ${who.buyer}'s side is yours.`) : now.gm === 'approval' ? ping('approval', 'gm', `${who.buyer} asks for ${item}. It needs your approval.`) : ping('trouble', 'gm', `${item} for ${who.buyer} needs you.`);
+    return now.gm === 'npc' ? ping('handoff', 'gm', `${who.fixer} is at ${who.buyer}'s door with ${item}${o.track ? ` and asks ${eb(o.charge)}` : ''}. ${who.buyer}'s side is yours.`) : now.gm === 'approval' ? ping('approval', 'gm', `${who.buyer} asks for ${item}. It needs your approval.`) : ping('trouble', 'gm', `${item} for ${who.buyer} needs you.`);
   }
   const fixer = o.fixerUserId === userId, mine = o.customerUserId === userId;
   if (was && o.track && (fixer || mine)) { const p = onTrack(was, now, o, { fixer, who, eb, item, ping }); if (p) return p; if (now.t || was.t) { if (!(now.way && was.way) && now.t) return null; } }
   if (fixer) {
-    if (!was && now.state === STATE.REQUESTED) return ping('order', 'desk', o.npc ? `${who.buyer} has a job for you: ${item}, ${eb(o.authorizedTotal)}.` : `${who.buyer} asks you for ${item}, up to ${eb(o.authorizedTotal)}.`);
+    if (!was && now.state === STATE.REQUESTED) return ping('order', 'desk', o.npc ? `${who.buyer} has a new requisition for you: ${item}, ${eb(o.authorizedTotal)}.` : `${who.buyer} asks you for ${item}, up to ${eb(o.authorizedTotal)}.`);
     if (!was) return null;
     if (now.returns > was.returns) return ping('returned', 'desk', `${item} for ${who.buyer} came back to you. ${o.returned?.reason ?? ''}`.trim());
     if (was.state === STATE.REVISED && now.state === STATE.REQUESTED) return ping('accepted', 'desk', `${who.buyer} accepts ${eb(o.authorizedTotal)} for ${item}. Yours to source.`);
@@ -66,9 +66,9 @@ function onTrack(was, now, o, { fixer, who, eb, item, ping }) {
   if (fixer) {
     if (now.t === 'found' && was.t !== 'found') return ping('found', tab, `The dealer has ${item}: ${eb(dealerPrice(o))}.`);
     if (o.meets > (was.meets ?? 0) && ['say', 'shit'].includes(o.meet?.go) && (o.meet.note || o.meet.go === 'shit')) return { ...ping(o.meet.go === 'shit' ? 'shit' : 'said', tab, o.meet.note ? `“${o.meet.note}”` : `It's going sideways over ${item}.`), from: o.meet.as === 'client' ? who.buyer : 'The dealer', face: true }; // said to his face, not over the phone
+    if (o.bid && o.bids > (was.bids ?? 0)) return { ...ping('bid', tab, `${eb(o.bid.total)}, not ${eb(o.charge)}. “${bidLine(o, o.bid.total === o.charge - payParts(o).fee)}”`), from: who.buyer, face: true };
     if (now.t === 'has' && was.t === 'dealer') return o.took ? ping('accepted', tab, `You have ${item}, and you kept your money.${o.took.note ? ` “${o.took.note}”` : ''}`) : ping('accepted', tab, `The dealer hands you ${item}.`);
     if (now.t === 'found' && now.ask !== was.ask) return ping('revised', tab, `The dealer wants ${eb(dealerPrice(o))} for ${item} now.`);
-    if (now.fee !== null && was.fee !== undefined && now.fee !== was.fee) return ping('revised', tab, now.fee ? `${who.buyer} pays ${eb(now.fee)} for the delivery, not ${eb(was.fee)}.` : `${who.buyer} won't pay for the delivery.`);
     if (now.no !== was.no && now.no) return ping('declined', tab, `${who.buyer} says no to ${eb(o.refused.total)}. It stays ${eb(o.charge)}.`);
     if (was.rev !== null && now.rev === null && now.charge !== was.charge) return ping('accepted', tab, `${who.buyer} is fine with ${eb(o.charge)} for ${item}.`);
     return null;
@@ -83,7 +83,7 @@ export function waitingFor(orders, { userId, isGM = false }) {
   for (const o of orders) {
     if (isGM) { if (forGM(o)) by.gm.push(o); continue; }
     const can = actionsFor(o, { userId });
-    if (can.some((a) => ['fulfil', 'take', 'handover', 'give', 'buy'].includes(a) || (a === 'out-yes' && o.fixerUserId === userId))) by.desk.push(o); else if (can.some((a) => ['accept', 'receive', 'out-yes'].includes(a))) by.orders.push(o);
+    if (can.some((a) => ['fulfil', 'take', 'handover', 'give', 'buy', 'fine'].includes(a) || (a === 'out-yes' && o.fixerUserId === userId))) by.desk.push(o); else if (can.some((a) => ['accept', 'receive', 'out-yes'].includes(a))) by.orders.push(o);
   }
   return Object.entries(by).filter(([, l]) => l.length).map(([tab, l]) => ({ kind: 'waiting', tab, orderId: l.length === 1 ? l[0].id : null,
     text: `${l.length === 1 ? `${l[0].line.name} is` : `${l.length} orders are`} waiting for ${isGM ? 'a GM' : 'you'}.` }));

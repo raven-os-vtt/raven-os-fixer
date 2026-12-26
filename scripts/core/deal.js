@@ -7,13 +7,13 @@
  * a click of their own once he says the order is ready; nobody can take their money. What has been sourced has happened: hours
  * are never given back and goods never return, except when a GM resets the whole deal (`undo`).
  * Up to SMALL eurobucks an item there is no dealer to meet: the goods are bought as soon as they are sourced (Kieran, 2026-12-25).
- * An NPC's order ends with meeting the client instead of a payment by click; a GM can play that client, and the dealer.
+ * An NPC's order ends with meeting the client: the Fixer goes there, and a GM answers for the client (always, since 0.17.0). A GM can play the dealer too.
  *
  * Records (core/orders.js replays them):
- *   Fixer:  buy (pays the dealer) · walk (leaves without the goods, or keeps an NPC's) · give (the order is ready) · revise (asks the buyer for more)
+ *   Fixer:  buy (pays the dealer) · walk (leaves without the goods, or keeps an NPC's) · fine (takes the client's lower offer) · give (the order is ready) · revise (asks the buyer for more)
  *   buyer:  receive (pays) · accept / decline (a new price)
  *   both:   out (wants to end the deal; it ends when the other one agrees)
- *   GM:     asks (the dealer's price) · dealer (plays them, or not) · meet (what the dealer or client he plays does) · undo
+ *   GM:     bid (the client pays less than asked) · asks (the dealer's price) · dealer (plays them, or not) · meet (what the dealer or client he plays does) · undo
  *           meet: say · shit (it goes sideways: nothing moves, it is played out at the table) · then how it ended: hand · rob · off,
  *           and only after trouble: take (the Fixer has the goods and paid nothing) · gone (nobody has them any more)
  *   executor: gate (from here on nobody can walk away: money is about to move) · ended
@@ -46,7 +46,9 @@ export const paidDealer = (o) => (o.took ? 0 : o.buy?.total ?? o.track?.list ?? 
 /** May a GM make this move now, as whom he plays? */
 export const mayMove = (o, go, as) => (go === 'say' ? (!!o.dealer && !!o.track && o.state === 'settling' && !o.steps.buy) || playing(o) === 'client' : playing(o) === as && (go === 'shit' ? !o.trouble : go === 'take' ? as === 'dealer' && !!o.trouble : go === 'gone' ? as === 'client' && !!o.trouble : ['hand', 'rob', 'off'].includes(go)));
 /** What a GM may do as the dealer or the client, right now: which of the two he is, or null. */
-export const playing = (o) => (o.track && o.state === 'settling' && o.paused?.kind === 'dealer' ? 'dealer' : onHim(o) && o.npc && o.sides.includes('npc') && o.hands.fixer && !o.hands.npc ? 'client' : null); // holding an NPC's deal is playing him
+export const playing = (o) => (o.track && o.state === 'settling' && o.paused?.kind === 'dealer' ? 'dealer' : onHim(o) && o.npc && o.sides.includes('npc') && o.hands.fixer && !o.hands.npc ? 'client' : null);
+/** May a GM offer less for the client, and the Fixer answer that? While they stand there and nobody has started anything. */
+export const mayBid = (o) => playing(o) === 'client' && !o.trouble && !verdict(o) && !o.gates.wallet;
 
 const LINES = Object.freeze({
   list: ["Got what you're after. Cash, and we never met.", "It's in the trunk. You buying or window shopping?", 'Clean serials, more or less. You want it or not?', 'Took some digging. Same price we said.', "Right here, still in the wrap. Don't ask whose."],
@@ -55,6 +57,10 @@ const LINES = Object.freeze({
 });
 /** What the dealer says when the goods are there. The same for everyone who looks, today and tomorrow. */
 export function dealerLine(o) { if (o.ask?.note) return o.ask.note; const list = o.track?.list ?? 0, l = LINES[asking(o) > list ? 'up' : asking(o) < list ? 'down' : 'list']; return l[Math.floor(pick01('dealer', o.id) * l.length)]; }
+
+const NO_FEE = ["I'm not paying extra for the ride over.", "Delivery? You're standing here anyway.", 'I pay for the goods. Not for the taxi.'], LESS = ["That's what I've got. Take it or leave it.", 'Price went down while I was waiting.', "I looked it up. It isn't worth more than this."];
+/** What the client says with a lower offer. `noFee`: they only leave out the delivery. */
+export function bidLine(o, noFee = false) { if (o.bid?.note) return o.bid.note; const l = noFee ? NO_FEE : LESS; return l[Math.floor(pick01('bid', o.id) * l.length)]; }
 
 /** Where a deal on the track is, in one word. For messages and lists: 'way', 'found', 'dealer', 'has', 'ready', 'paid', 'held'; null: not on the track, or over. */
 export function stage(o) {

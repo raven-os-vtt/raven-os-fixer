@@ -119,8 +119,8 @@ test('gig in the windows: sent by the GM, answered, told on, done, paid', async 
   const w = await world(RICH), alex = await w.join('alex');
   await w.gm.store.append('gig', 'G1', { title: 'Dry Cleaning', client: 'Rourke', pay: 1000, danger: 'typical', to: ['peon'], acceptBy: w.s.world.time + 3600, finishBy: null }); await w.gm.store.append('gmnote', 'G1', { note: 'bait', by: 'gm' }); await w.settle();
   let v = await view(w.peon, 'gigs'); assert.equal(v.gigs.open.length, 1); assert.ok(v.gigs.open[0].can.in && v.gigs.open[0].can.share); assert.deepEqual(v.gigs.open[0].priv, []); assert.equal((await view(alex, 'gigs')).gigs.any, false); assert.equal(w.gm.store.allOrders().length, 0);
-  await act(w.peon, 'gigs', 'gigIn', { id: 'G1' }, w); await act(w.peon, 'gigs', 'gigOut', { id: 'G1' }, w); await act(w.peon, 'gigs', 'gigIn', { id: 'G1' }, w); v = await view(w.gm, 'gigs'); assert.deepEqual(v.gigs.open[0].in, ['Ronin']); assert.deepEqual(v.gigs.open[0].priv, ['bait']);
-  await act(alex, 'gigs', 'gigIn', { id: 'G1' }, w); assert.deepEqual((await view(w.gm, 'gigs')).gigs.open[0].in, ['Ronin']);
+  await act(w.peon, 'gigs', 'gigIn', { id: 'G1' }, w); await act(w.peon, 'gigs', 'gigOut', { id: 'G1' }, w); await act(w.peon, 'gigs', 'gigIn', { id: 'G1' }, w); v = await view(w.gm, 'gigs'); assert.deepEqual(v.gigs.open[0].in.map((x) => x.who), ['Ronin']); assert.deepEqual(v.gigs.open[0].priv, ['bait']);
+  await act(alex, 'gigs', 'gigIn', { id: 'G1' }, w); assert.deepEqual((await view(w.gm, 'gigs')).gigs.open[0].in.map((x) => x.who), ['Ronin']);
   await act(w.gm, 'gigs', 'gigSet', { id: 'G1', to: 'done' }, w); v = await view(w.gm, 'gigs'); assert.ok(v.gigs.open[0].can.pay && v.gigs.open[0].calls); await act(w.gm, 'gigs', 'gigSet', { id: 'G1', to: 'paid' }, w); assert.equal((await view(w.peon, 'gigs')).gigs.done[0].label, 'Paid'); w.close();
 });
 
@@ -143,4 +143,18 @@ test('gig: applying the payout closes it, with whoever was paid on it; a payout 
   const rec = { sessionLabel: 'Dry Cleaning', notes: 'Dry Cleaning, for Rourke', participants: [{ userId: 'peon' }, { userId: 'alex' }], correctsRecordId: null }, state = () => gigs.gigs().find((g) => g.id === 'G1');
   assert.equal(await gigs.payoutApplied(rec, () => false, 0), null); await w.settle(); assert.equal(state().state, 'done');
   await gigs.payoutApplied(rec, () => true, 0); await w.settle(); assert.equal(state().state, 'paid'); assert.deepEqual([...state().in].sort(), ['alex', 'peon']); w.close();
+});
+
+test('gig: "Tell the Crew" only while a crewmate does not know; after that someone else, or nothing', async () => {
+  const w = await world(RICH), alex = await w.join('alex'), gig = (to, id) => w.gm.store.append('gig', id, { title: 'Dry Cleaning', client: 'Rourke', img: 'rourke.webp', pay: 1000, danger: 'typical', to, acceptBy: null, finishBy: null }), of = async () => { const v = await view(w.peon, 'gigs'), g = v.gigs.open[0]; return [g.tellCrew, g.tellOther]; };
+  await gig(['peon'], 'G1'); await w.settle(); assert.deepEqual(await of(), [true, false]); await w.peon.gigs.shareGig('G1', ['steven']); await w.settle(); assert.deepEqual(await of(), [false, true]); await w.peon.gigs.shareGig('G1', ['alex']); await w.settle(); assert.deepEqual(await of(), [false, false]);
+  const g = alex.gigs.visibleGigs()[0]; assert.equal(gigPing(null, g, { userId: 'alex', who: (x) => x, eb: String }).img, 'rourke.webp'); const chips = (await view(w.gm, 'gigs')).gigs.open[0]; assert.ok(chips.tip && chips.dangerTip); w.close();
+});
+test('gig: finished ones are folded away until opened, and open for the one you were sent to', async () => {
+  const w = await world(RICH); await w.gm.store.append('gig', 'G1', { title: 'Dry Cleaning', client: 'Rourke', pay: 1000, danger: 'typical', to: 'all', acceptBy: null, finishBy: null }); await w.gm.store.append('gigstate', 'G1', { to: 'withdrawn', note: '' }, 0); await w.settle();
+  assert.equal((await view(w.peon, 'gigs')).gigs.doneOpen, false); const app = w.peon.ui.openFixer({ tab: 'gigs', orderId: 'gig-G1' }); assert.equal((await app._prepareContext()).gigs.doneOpen, true); w.close();
+});
+test('gig: the console can close it once somebody is in; then it asks to pay', async () => {
+  const w = await world(RICH), row = () => gigTasks(w.gm.gigs.visibleGigs(), { isGM: true, who: (x) => x, eb: String, when: String, names: (l) => l.join() })[0]; await w.gm.store.append('gig', 'G1', { title: 'Dry Cleaning', client: 'Rourke', pay: 1000, danger: 'typical', to: 'all', acceptBy: null, finishBy: null }); await w.settle();
+  assert.deepEqual([row().close, row().waitsOn], [false, 'Waiting for an answer']); await w.peon.gigs.answerGig('G1', 'in'); await w.settle(); assert.deepEqual([row().close, row().waitsOn], [true, 'On the job']); await w.gm.gigs.setGig('G1', 'done'); await w.settle(); assert.deepEqual([row().close, row().state, row().action], [false, 'needs', 'Pay']); w.close();
 });

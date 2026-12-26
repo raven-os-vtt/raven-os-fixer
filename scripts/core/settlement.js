@@ -133,7 +133,7 @@ function npcPlan(order, facts) {
     wallets: [{ actorId: order.fixerActorId, delta: charge - supplierCost, private: true,
       lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [charge - bonus - fee, `Payment from ${npc.name}, order ${order.id}`], ...(fee ? [[fee, `Delivery to ${npc.name}, order ${order.id}`]] : []), ...(bonus ? [[bonus, `${npc.condition ? 'Bonus' : 'Delivery bonus'} from ${npc.name}, order ${order.id}`]] : [])] }],
     deliver: { uuid: product.uuid, name: product.name, amount: order.line.qty * unit.size, qty: order.line.qty, unitSize: unit.size, to: null, mode: 'npc' }, ...more,
-    time: t.time, ...(track ? { track: true, dealer: hasDealer(quoted.price), list: lineTotal(quoted.price, order.line.qty), handoff: ['fixer', ...(npc.play || order.kept ? ['npc'] : [])] } : npc.play || order.kept ? { handoff: ['npc'] } : {}), // before the track his own click was the Fixer's side
+    time: t.time, ...(track ? { track: true, dealer: hasDealer(quoted.price), list: lineTotal(quoted.price, order.line.qty), handoff: ['fixer', 'npc'] } : npc.play || order.kept ? { handoff: ['npc'] } : {}), // before the track his own click was the Fixer's side
   };
 }
 /** Why this Fixer cannot source this item for an NPC. Asked when the GM writes the offer and again when it settles. */

@@ -187,7 +187,9 @@ export function contactsFrom(events) {
   }
   return [...by.values()];
 }
-/** Is it a contact for this order? A preview may use a contact that was made for real, never the other way round. */
-export const knows = (c, live) => !!c && (c.granted || c.met.live || (!live && c.met.preview));
+/** The records say it is settled: hours spent, or a GM gave them. */
+export const settled = (c, live) => !!c && (c.granted || c.met.live || (!live && c.met.preview));
+/** Is it a contact for this order? A preview may use a contact that was made for real, never the other way round. `book`: what the Fixer's phone says, where merchants are in Contacts (core/people.js). */
+export const knows = (c, live) => (c?.book === undefined ? settled(c, live) : c.book || (!live && c.met.preview));
 /** Went looking, and the hours are still to be spent. A grant in the meantime saves them. */
-export const pendingOf = (contacts) => contacts.flatMap((c) => c.wants.filter((w) => !knows(c, w.live)).map((w) => { const e = c.eta[w.live ? 'live' : 'preview']; return { ...w, eta: e && e.time >= w.time ? e : null, id: c.id, actorId: c.actorId, merchantId: c.merchantId }; })).sort((a, b) => a.time - b.time);
+export const pendingOf = (contacts) => contacts.flatMap((c) => c.wants.filter((w) => !settled(c, w.live) && !knows(c, w.live)).map((w) => { const e = c.eta[w.live ? 'live' : 'preview']; return { ...w, eta: e && e.time >= w.time ? e : null, id: c.id, actorId: c.actorId, merchantId: c.merchantId }; })).sort((a, b) => a.time - b.time);
