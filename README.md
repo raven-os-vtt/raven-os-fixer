@@ -16,6 +16,8 @@ Needs Foundry VTT V13, Cyberpunk RED-Core 0.93.x and [RAVEN//OS — Interface Co
 
 Out of the box every settlement is a **preview**: orders are real and saved, but no eurobucks, items or downtime move. When your table is ready, a GM turns on **Live settlement** under Configure Settings. From then on new orders move money, goods and working hours for real. An order made as a preview stays a preview.
 
+**Work hours need Pneuma's Crew Tools.** By default a live purchase or job also costs downtime, taken from the character's Crew Tools account. Without Crew Tools, or for a character with no downtime account yet, live orders wait for the GM. To play without work hours, set **Downtime for purchases** to Off in the same settings.
+
 Players can request, accept and hand off at any time. Settling needs a GM's browser: a waiting order settles by itself when a GM logs in.
 
 ## Open it
