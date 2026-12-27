@@ -6,7 +6,7 @@
  * The Fixer pays the dealer with his own money and then really has the goods, marked with who they are for. The buyer pays with
  * a click of their own once he says the order is ready; nobody can take their money. What has been sourced has happened: hours
  * are never given back and goods never return, except when a GM resets the whole deal (`undo`).
- * Up to SMALL eurobucks an item there is no dealer to meet: the goods are bought as soon as they are sourced (Kieran, 2026-12-25).
+ * Up to SMALL eurobucks an item there is no dealer to meet: the goods are bought as soon as they are sourced (Lawless, 2026-12-25).
  * An NPC's order ends with meeting the client: the Fixer goes there, and a GM answers for the client (always, since 0.17.0). A GM can play the dealer too.
  *
  * Records (core/orders.js replays them):

@@ -14,7 +14,7 @@ export const DEFAULT_ACTIVITIES = Object.freeze({
   contactSupplier: 0.5, arrangeDelivery: 0.5, haggle: 0.5, locateSupplier: 2, establishSupplier: 10, fulfilFromStock: 0.5,
 });
 
-/** One search finds up to this many units (Kieran, 2026-12-23). It measures the work: it is not a limit on stock or on an order. */
+/** One search finds up to this many units (Lawless, 2026-12-23). It measures the work: it is not a limit on stock or on an order. */
 export const SEARCH_GROUP = 5;
 /**
  * Hours of searching for a list of goods from one source: [{ category, qty }], qty in sale units. The longest searches come

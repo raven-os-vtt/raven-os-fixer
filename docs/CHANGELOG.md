@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.2 (2026-12-26)
+For the first public release. Nothing changes in how deals, gigs or merchants play.
+- **Live settlement covers every character.** A GM turns on "Live settlement" in the module's settings and new orders move eurobucks, items and downtime for real. Characters no longer have to be on a GM test list. Off, as before: every settlement is a preview and nothing moves. An order made as a preview stays a preview.
+- Needs Interface Core 0.20.2 or newer. (It said 0.13.0, but calls and merchants in Contacts were only ever tested with 0.20.)
+- README for installing from GitHub.
+
 ## 0.17.1 (2026-12-26)
 With Interface Core 0.20.
 - **A merchant you were looking for calls you.** Your phone rings; pick up to see who it is and add the contact. A missed call waits under Needs you. With an older Interface Core it is the card as before.
@@ -36,7 +42,7 @@ From playing 0.16.0 through on the V13 copy.
 - **NPC requisition:** "Who is asking" suggests existing actors; pick one and their picture is on the card.
 
 ## 0.14.0 (2026-12-25)
-From Kieran's fourth pass, playing whole deals.
+From Lawless's fourth pass, playing whole deals.
 - **Every button and step says what it does** when you point at it.
 - **Colours:** dealer's price and Haggle amber, "I'll play the dealer" yellow, moving a deal on green.
 - **Messages** say who is talking (the client's name, "The dealer") and have a "Clear all".
@@ -71,7 +77,7 @@ From the first play-through of 0.13.0.
 - No message to the GM about people the GM added to a gig. "Nothing left" instead of "0 downtime days left". A shorter button beside the payment.
 
 ## 0.12.0 (2026-12-25)
-From Kieran's third pass: less to work out for the GM, clearer for everyone.
+From Lawless's third pass: less to work out for the GM, clearer for everyone.
 - **NPC requisition:** the payment fills in at the market price times the amount and follows both, until the GM types a price. "Market price" undoes that.
 - **Haggling with a client** adds 10% (20% from Rank 9) to whatever the GM offered. It used to stop at 10% above the market price, so a good offer left nothing to win. Jobs already haggled over keep their price.
 - **The Haggle card shows the die:** 20 + 7 = 27, for both sides, criticals too.
@@ -86,7 +92,7 @@ From Kieran's third pass: less to work out for the GM, clearer for everyone.
 - **Haggle rolls count again.** Since 0.8.0 the Fixer's 1d10 was rolled but never added, so every Haggle came out at COOL + Trading + Operator Rank. The other side always rolled as it should.
 
 ## 0.11.0 (2026-12-24)
-From Kieran's second pass through the console. Needs Interface Core 0.13.0.
+From Lawless's second pass through the console. Needs Interface Core 0.13.0.
 - **Things take time.** Goods above 100eb arrive on a campaign date: a day for an Expensive item, longer for dearer ones, half of that when a contact asks around, at once from a contact's shelf. A new contact gets back to you after a day. A GM sets the times ("How long things take…").
 - **The GM can step in.** Everything on its way is listed for the GM, retail and a Fixer's own orders included: it arrives now, it is delayed with a word about why, it never arrives. The same for a search for a contact: now, later, someone else, nobody. An optional setting asks a GM first about orders above an amount.
 - **It feels like something.** A card shows goods that arrived and where they went, and a new contact with a line of their own; also for what happened while you were away.
@@ -94,7 +100,7 @@ From Kieran's second pass through the console. Needs Interface Core 0.13.0.
 - "NPC job" is now "NPC requisition". "Hide cleared" sits beside Finished. Shelves say how many are stocked and when they restock. The chosen way to buy is readable with every Visual Tools theme.
 
 ## 0.10.0 (2026-12-24)
-From Kieran's first pass through the console.
+From Lawless's first pass through the console.
 - **Finished orders** have their own list with **Clear finished orders**, for the GM, the desk and My orders. It clears your own view only: the records stay, and "Show them" brings them back.
 - The **Live** tag is gone. An order that moved nothing now says **Preview**, with an explanation when you point at it.
 - **Merchants:** search by merchant or item, filter by trade and by who knows them, open or fold all shelves. **Change the shelf** lets a GM add an item, change how many there are a week, or take one off. It holds every week until it is undone.
@@ -156,7 +162,7 @@ From the first run of 0.8.0 in Foundry with three clients.
 - The extra unit (a pack of ten for ammunition) goes into the Fixer's own inventory as the last step, once, with its own mark. Before that step the order can still be refunded; after it, a refund is refused, like for any delivered item.
 
 ## 0.5.7 (2026-12-23)
-- How a client bargains uses the levels Kieran approved: Inexperienced 6, Casual 8, Regular 10 (default), Experienced 12, Shrewd 13, Professional 14, Expert 16, Legendary 18. These are COOL + Trading. "Is a Fixer?" adds an Operator Rank on top, once. An actor's own sheet already includes it. Offers already out keep the number they were written with.
+- How a client bargains uses the levels Lawless approved: Inexperienced 6, Casual 8, Regular 10 (default), Experienced 12, Shrewd 13, Professional 14, Expert 16, Legendary 18. These are COOL + Trading. "Is a Fixer?" adds an Operator Rank on top, once. An actor's own sheet already includes it. Offers already out keep the number they were written with.
 
 ## 0.5.6 (2026-12-23)
 **Haggle.** A Fixer can haggle once with the client, while an NPC's offer is open, and once with the supplier, before the goods are bought (crew orders too).
@@ -168,7 +174,7 @@ From the first run of 0.8.0 in Foundry with three clients.
 
 **General bonus.** "Bonus (eb)" beside the special notes, for any condition. At the handover the Fixer ticks "Special condition met"; it is paid once, whether collected or delivered, and Haggle never touches it. Offers written with 0.5.5 keep their delivery bonus.
 
-**Fixed.** An NPC offer keeps the item price it was written with. If the catalogue price changed while an offer was open, the Fixer could be charged the new one (found by Orrin).
+**Fixed.** An NPC offer keeps the item price it was written with. If the catalogue price changed while an offer was open, the Fixer could be charged the new one (found in review).
 
 ## 0.5.5 (2026-12-23)
 **NPC offers.** A GM can send a crew's Fixer a job from an NPC. Crew requests work exactly as before.
@@ -181,7 +187,7 @@ From the first run of 0.8.0 in Foundry with three clients.
 - API (GM): `api.npc.offer({ fixerActorId, name, uuid, qty, payment, handoff, bonus, notes })`.
 
 ## 0.5.4 (2026-12-22)
-From Orrin's review of 0.5.3. No change to who may trade, or to how money, hours or items move.
+From a review of 0.5.3. No change to who may trade, or to how money, hours or items move.
 - A player with no character that can shop is no longer invited to buy. The catalogue stays open to browse; picking something shows what it is and what it costs, and says why it can't be ordered. The hint for players without a Fixer says so too.
 - Tests: the simulated Foundry has its own clock, so results no longer depend on the computer's timers (0.5.3's suite failed on Windows). Races are forced both ways on purpose; the random stress is five batches of 60 with fixed seeds (`RFX_SEED`, `RFX_BATCHES` for more).
 

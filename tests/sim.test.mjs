@@ -10,6 +10,18 @@ const stopAt = (client, point) => { let go; const at = new Promise((reached) => 
 const isGate = (op) => op.op === 'createPage' && op.data.flags[MOD].evt?.type === 'rgate';
 const books = (w) => [w.eb('RONIN'), w.eb('IVARS'), w.bank('IVARS'), w.daysOf('IVARS')];
 
+test('the Live switch covers every character: nobody has to be on a list (0.17.2)', async () => {
+  const w = await world(); await w.gm.send({ op: 'setting', key: 'liveActors', value: [] }); await w.settle();
+  await w.place('o1'); await w.gm.executor.reconcile(); await w.settle();
+  assert.equal(w.order('o1').state, 'delivered'); assert.notEqual(w.order('o1').result?.simulated, true); assert.deepEqual([...books(w), w.items('RONIN', 'o1')], [0, 600, 3, 0, 1]); w.close();
+});
+test('Live switched off: an order asked for as live waits and nothing moves; switched on again, it settles', async () => {
+  const w = await world(); const before = books(w); await w.gm.send({ op: 'setting', key: 'liveMode', value: false }); await w.settle();
+  await w.place('o1'); await w.gm.executor.reconcile(); await w.settle();
+  assert.equal(w.order('o1').state, 'ready'); assert.deepEqual([...books(w), w.items('RONIN', 'o1')], [...before, 0]);
+  await w.gm.send({ op: 'setting', key: 'liveMode', value: true }); await w.settle(); await w.gm.executor.reconcile(); await w.settle();
+  assert.equal(w.order('o1').state, 'delivered'); assert.deepEqual([...books(w), w.items('RONIN', 'o1')], [0, 600, 3, 0, 1]); w.close();
+});
 test('two GM clients, one order: settled once', async () => {
   const w = await world(); const gm2 = await w.join('gm2');
   await w.place('o1'); await Promise.all([w.gm.executor.reconcile(), gm2.executor.reconcile()]); await w.settle();

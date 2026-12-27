@@ -4,12 +4,12 @@
  * A win gives ONE deal of the Fixer's rank or lower; one Fixer deal per transaction. Selling to a client and buying from
  * a supplier are two transactions (FAQ v1.3 p.7), so an order can carry one of each: side 'sale' and side 'buy'.
  * Not handled: 5–6 and 10 (pay for a Job) and 7–8 (half now, half in a month): they are not about the price of an order.
- * House rules: each attempt costs HAGGLE work hours (Kieran), a lost attempt leaves the original terms, no second try.
+ * House rules: each attempt costs HAGGLE work hours (Lawless), a lost attempt leaves the original terms, no second try.
  */
 export const SIDES = Object.freeze(['sale', 'buy']);
 /**
  * How hard someone bargains when they have no sheet: COOL + Trading as one number, Operator Rank not included.
- * Kieran's approved levels (with Orrin, 2026-12-23). A client who is a Fixer adds their rank once, on top.
+ * Lawless's approved levels (2026-12-23). A client who is a Fixer adds their rank once, on top.
  */
 export const BARGAINERS = Object.freeze({
   inexperienced: { label: 'Inexperienced', base: 6 }, casual: { label: 'Casual', base: 8 }, regular: { label: 'Regular', base: 10 }, experienced: { label: 'Experienced', base: 12 },
@@ -22,7 +22,7 @@ const percent = (rank) => (rank >= 9 ? 20 : rank >= 1 ? 10 : 0);
 const share = (total, rank) => Math.round((total * percent(rank)) / 100);
 
 /**
- * Selling: 10% (20% from Rank 9) on top of what the GM offered, whatever that was (Kieran, 2026-12-25). At a market price offer
+ * Selling: 10% (20% from Rank 9) on top of what the GM offered, whatever that was (Lawless, 2026-12-25). At a market price offer
  * this is the book's own number; above it, it is a house rule.
  */
 export const saleAfter = (offer, rank) => offer + share(offer, rank);
@@ -33,12 +33,12 @@ export const buyAfter = (unitPrice, qty, rank) => unitPrice * qty - share(unitPr
 export const buyDeal = (rank) => `${percent(rank)}% off`;
 /**
  * The other deal, from Rank 3 when buying 5 or more of the same thing: pay the list price and get one more of it free.
- * The Fixer chooses; the client still gets everything they asked for, and the extra one is the Fixer's (Kieran, 2026-12-23).
+ * The Fixer chooses; the client still gets everything they asked for, and the extra one is the Fixer's (Lawless, 2026-12-23).
  */
 export const extraAllowed = (qty, rank) => rank >= 3 && qty >= 5;
 /**
  * Does the deal he won still count? Only when the goods come from the one he haggled with. He may walk away and buy
- * elsewhere at the list price: the deal stays behind, and there is no second attempt (Kieran, 2026-12-23).
+ * elsewhere at the list price: the deal stays behind, and there is no second attempt (Lawless, 2026-12-23).
  */
 export const dealHolds = (order) => !!order.haggle?.buy?.won && (order.haggle.buy.merchantId ?? null) === (order.source?.merchantId ?? null);
 /** The deal an order really carries: 'extra' only when it was chosen, won and allowed. Never both. */

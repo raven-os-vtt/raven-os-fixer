@@ -64,7 +64,7 @@ Hooks.once('ready', async () => {
   Hooks.callAll(`${MOD}.ready`, game.modules.get(MOD).api);
   // Waits clear by themselves (downtime awarded, combat over, GM came back): look again once a minute while anything is open.
   if (game.user.isGM) setInterval(() => { if (hasOpenWork()) scheduleReconcile('timer'); }, 60000);
-  log(`${game.modules.get(MOD).version} ready (${setting('liveMode') ? 'live settlement ON for test-list characters' : 'settlement is a preview: nothing is moved'}).`);
+  log(`${game.modules.get(MOD).version} ready (${setting('liveMode') ? 'live settlement ON' : 'settlement is a preview: nothing is moved'}).`);
 });
 
 // Records changed anywhere: redraw open windows; a GM client reconciles. No sockets needed: documents sync by themselves.

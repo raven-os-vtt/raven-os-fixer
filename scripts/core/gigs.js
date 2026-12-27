@@ -6,11 +6,11 @@
  *
  * Whoever knows about it may tell others, or everyone. The pay is per person. A Fixer of Operator Rank 5 or more who knows
  * about it may haggle for more: once per gig, at any time until it is paid (Core v1.25 p.159 to 161: 20% more for everyone; at
- * Rank 10 double, for a Dangerous Job). Kieran, 2026-12-24.
+ * Rank 10 double, for a Dangerous Job). Lawless, 2026-12-24.
  *
  * Since 0.16.0 only the Fixer and the GMs know how the Haggle went (`own` on the record): the crew keeps seeing what the client offered.
  * When the job is done he says what happens to the extra (`gigsplit`): he keeps it, shares it equally, or gives the others some of it.
- * If he says nothing he keeps it. `gigPays` is what each of them gets (Kieran, 2026-12-25).
+ * If he says nothing he keeps it. `gigPays` is what each of them gets (Lawless, 2026-12-25).
  *
  * Dates are campaign time in seconds. `acceptBy` closes the offer by itself: whoever is in by then is in. `finishBy` only
  * tells people: a GM decides what being late means. Nothing here moves money: that is Crew Tools' payout.

@@ -33,14 +33,14 @@ export function tradeOf(product) {
   if (product.type === 'itemUpgrade') return Object.keys(TRADES).find((t) => TRADES[t].upgrades && TRADES[t].upgrades === product.upgradeFor) ?? null;
   return Object.keys(TRADES).find((t) => TRADES[t].types.includes(product.type)) ?? null;
 }
-/** How much is on the shelf: lines in all, and how many of them are pieces above 100eb. Orrin's starting values, to be tuned. */
+/** How much is on the shelf: lines in all, and how many of them are pieces above 100eb. Starting values, to be tuned. */
 export const SIZES = Object.freeze({
   street: { label: 'Street vendor', lines: [4, 8], rare: [0, 1], staples: 2, rareCap: 500 },
   retailer: { label: 'Small retailer', lines: [8, 16], rare: [1, 3], staples: 4, rareCap: 1000 },
   specialist: { label: 'Specialist', lines: [16, 30], rare: [2, 5], staples: 8, rareCap: 1000 },
 });
 export const COMMON_CAP = 100;
-/** Who the Fixer is dealing with (COOL + Trading as one number, Operator Rank apart). Names and numbers: Kieran and Orrin. */
+/** Who the Fixer is dealing with (COOL + Trading as one number, Operator Rank apart). Names and numbers: Lawless. */
 export const MERCHANT_LEVELS = Object.freeze({
   novice: { label: 'Inexperienced clerk', base: 6 }, clerk: { label: 'Store clerk', base: 8 }, vendor: { label: 'Street vendor', base: 10 }, merchant: { label: 'Experienced merchant', base: 12 },
   dealer: { label: 'Back-alley dealer', base: 13 }, corporate: { label: 'Corporate salesperson', base: 14 }, specialist: { label: 'Specialist dealer', base: 16 },

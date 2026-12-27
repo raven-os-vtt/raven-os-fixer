@@ -1,5 +1,5 @@
 /**
- * core/people.js (pure). A merchant is a person like any other contact (Kieran, 2026-12-26): who they are and who knows them lives
+ * core/people.js (pure). A merchant is a person like any other contact (Lawless, 2026-12-26): who they are and who knows them lives
  * in the shared Contacts (Interface Core 0.17+, `api.contacts`); what they sell and how they bargain stays here.
  *
  * What ties them together, in one world setting: { merchantId: { p: personId, name, told: [actorId] } }.

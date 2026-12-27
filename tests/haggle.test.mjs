@@ -91,7 +91,7 @@ test('refunding the order gives back the order, not the Haggle', async () => {
   const w = await world({ fixer: 2000 }); await post(w); await haggle(w, 'sale', 30, 10); await run(w); await take(w); await hand(w, 'collection', true); w.gm.executor.testing.failAfter = 'wallet'; await run(w); assert.deepEqual(books(w), [2300, 3, 0]);
   await w.gm.executor.gmReview('n'); await w.wait(80); await w.gm.executor.gmResolve('n', 'refund'); await run(w); assert.equal(w.order('n').state, 'refunded'); assert.deepEqual(books(w), [2000, 7.5, 0]); w.close();
 });
-test('the catalogue price changes while an offer is open: the Fixer pays and works what he was shown (Orrin, 0.5.5 review)', async () => {
+test('the catalogue price changes while an offer is open: the Fixer pays and works what he was shown (the reviewer, 0.5.5 review)', async () => {
   const w = await world({ fixer: 2000 }); const was = KEVLAR.price;
   try { await post(w, { product: KEVLAR, qty: 1, total: 100, bonus: 0 }); await take(w); KEVLAR.price = 500; await hand(w, 'delivery', false); await run(w); assert.equal(w.order('n').state, 'delivered'); assert.deepEqual(books(w), [2050, 6, 0]); } finally { KEVLAR.price = was; }
   w.close();

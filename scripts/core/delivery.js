@@ -1,5 +1,5 @@
 /**
- * core/delivery.js (pure). What a Fixer charges an NPC client for bringing the goods to them (0.16.0; Kieran, 2026-12-25).
+ * core/delivery.js (pure). What a Fixer charges an NPC client for bringing the goods to them (0.16.0; Lawless, 2026-12-25).
  *
  * Every Fixer sets a rate of their own on the desk: nothing, a flat amount, or a percentage of what the client pays for the
  * goods. It comes on top when he delivers, never when they collect and never between crew. The fulfil record carries the rate

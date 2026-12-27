@@ -6,7 +6,7 @@ twice. It uses three disposable characters for Peon Claude: "ZZR Buyer" (made hi
 with him in a test crew) and "ZZR Lent" (only owned, like a sheet lent for a session). No campaign character is touched.
 World time is never changed.
 
-**Who does what.** Kieran stops and starts the server window. Everything else is pasted into the browser console (F12), or
+**Who does what.** Lawless stops and starts the server window. Everything else is pasted into the browser console (F12), or
 Claude does it in the built-in browser. Claude never restarts the server.
 
 ## Before you start
@@ -30,7 +30,7 @@ Claude does it in the built-in browser. Claude never restarts the server.
    | 8 | character only lent (ZZR Lent) | ready, on hold: character not confirmed | nothing | unchanged |
 
 3. **GM:** paste `3-gm-verify.js`. It must say "BEFORE the restart: as expected" (ZZR Buyer 1,700eb, 2 Agents, 1 day + 5.5h).
-4. **Kieran:** close the Foundry server window (the black window the .bat opened). Start `V13-Test-2-Start.bat` again,
+4. **Lawless:** close the Foundry server window (the black window the .bat opened). Start `V13-Test-2-Start.bat` again,
    launch the world, sign in as the GM.
 5. Wait one minute. Nobody clicks anything.
 6. **GM:** paste `3-gm-verify.js` again. It must say "AFTER the restart: as expected" (1,500eb, 5 Agents, 1 day + 5.5h,

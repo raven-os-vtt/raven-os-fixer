@@ -226,7 +226,7 @@
 #rfx-fanfare button { width: auto; height: 28px; min-height: 0; margin: 0; padding: 0 12px; border: 1px solid #145a63; border-radius: 0; background: #061a1f; color: #5ef6ff; font: 700 12px/1 Rajdhani, 'Arial Narrow', sans-serif; letter-spacing: .08em; text-transform: uppercase; box-shadow: none; cursor: pointer; } #rfx-fanfare button:hover { border-color: #5ef6ff; } #rfx-fanfare [data-shut] { height: 24px; border: 0; background: none; color: #c98d96; font-size: 18px; }
 @keyframes rfx-in { from { opacity: 0; transform: translate(-50%, -18px); } } @media (prefers-reduced-motion: no-preference) { #rfx-fanfare { animation: rfx-in .35s ease-out; } }
 
-/* ---- 0.12.0: colours that say what a thing is (Kieran, 2026-12-25), the die on the Haggle card ---- */
+/* ---- 0.12.0: colours that say what a thing is (Lawless, 2026-12-25), the die on the Haggle card ---- */
 .ros.rfx .rfx-offer label, .ros.rfx .rfx-gigform label, .ros.rfx .rfx-gigform .rfx-date > span { color: var(--cyan, #5ef6ff); }
 .ros.rfx .rfx-offer label i, .ros.rfx .rfx-offer label option, .ros.rfx .rfx-gigform .rfx-people label { color: var(--soft, #e8c9cd); }
 .ros.rfx .rfx-offer .rfx-isfixer label { color: var(--amber, #ffa940); }
@@ -253,7 +253,7 @@
 /* !important: the kit's own .over rule is outside Foundry's module layer and would win. */
 .ros.ros.rfx .rfx-order .over.note { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
 
-/* ---- 0.14.0: Kieran's fourth pass ---- */
+/* ---- 0.14.0: Lawless's fourth pass ---- */
 .ros.ros.rfx .ros-btn.rfx-green { color: var(--green, #3fffa8) !important; border-color: #1c6b4a !important; background: #06180f !important; } .ros.ros.rfx .ros-btn.rfx-green:hover { border-color: var(--green, #3fffa8) !important; }
 .ros.ros.rfx .ros-btn.rfx-amber { color: var(--amber, #ffa940) !important; border-color: var(--amber-dim, #6b4413) !important; background: #1a0f04 !important; } .ros.ros.rfx .ros-btn.rfx-amber:hover { border-color: var(--amber, #ffa940) !important; }
 .ros.ros.rfx .ros-mini.rfx-yellow { color: var(--yellow, #fcee0a) !important; border-color: #5a5205 !important; background: #171503 !important; } .ros.ros.rfx .ros-mini.rfx-yellow:hover { border-color: var(--yellow, #fcee0a) !important; }

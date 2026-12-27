@@ -20,7 +20,7 @@ test('hours: groups of five, the longest first; a shelf needs no search; asking 
   const s = (qty, o) => searchHours([{ category: 'expensive', qty }], o);
   assert.deepEqual([1, 5, 6, 10, 13].map((q) => s(q)), [4, 4, 8, 8, 12]); assert.deepEqual([1, 5, 6, 13].map((q) => s(q, { ask: true })), [2, 2, 6, 10]);
   const mixed = (beers) => searchHours([{ category: 'cheap', qty: beers }, { category: 'premium', qty: 2 }, { category: 'expensive', qty: 5 }, { category: 'premium', qty: 1 }]);
-  assert.deepEqual([mixed(2), mixed(6)], [6, 6.5]); // Orrin's example: five rifles, two pistols, a Light Armorjack and beer
+  assert.deepEqual([mixed(2), mixed(6)], [6, 6.5]); // the worked example: five rifles, two pistols, a Light Armorjack and beer
   const h = (c, source) => fixerSourcingHours(c, { source });
   assert.deepEqual(['costly', 'premium', 'expensive'].map((c) => [h(c, 'open'), h(c, 'ask'), h(c, 'shelf')]), [[2, 1.5, 1], [3, 2, 1], [5, 3, 1]]);
   assert.equal(fixerSourcingHours('expensive', { source: 'shelf', qty: 13, delivery: false }), 0.5); assert.equal(contactHours(), 12);
@@ -177,7 +177,7 @@ test('the fulfil record is removed after the settlement began: the source is kno
   const w = await setup(); await know(w); const l = await line(w); await w.request('o1', l); await send(w, 'o1', from(w)); w.gm.executor.testing.failAfter = 'wallet'; await run(w); await w.steven.store.outboxOf('steven').pages.find((p) => p.flags[MOD].evt?.type === 'fulfil').delete(); await w.settle(); assert.equal(w.order('o1').source?.merchantId, TACKS.id); assert.equal(ordersHold(w.order('o1')), true); w.close();
 });
 test('a preview takes nothing off the shelf', async () => {
-  const w = await setup(); await know(w); const l = await line(w); await w.gm.send({ op: 'setting', key: 'liveActors', value: [] });
+  const w = await setup(); await know(w); const l = await line(w); await w.gm.send({ op: 'setting', key: 'liveMode', value: false });
   await w.peon.store.append('request', 'p1', { customerActorId: 'RONIN', fixerActorId: 'IVARS', fixerUserId: 'steven', routeId: 'fixer:IVARS', line: { uuid: l.uuid, name: l.name, img: '', type: l.type, unitPrice: l.price, qty: 1, unitSize: 1 }, total: l.price, delivery: { kind: 'inventory' }, live: false }); await w.settle(); await send(w, 'p1', from(w)); await run(w); await run(w);
   assert.equal(w.order('p1').state, 'delivered'); assert.equal(w.order('p1').result.simulated, true); assert.equal(spent(w), 0); assert.equal(ordersHold(w.order('p1')), false); w.close();
 });

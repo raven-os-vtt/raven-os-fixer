@@ -8,7 +8,7 @@
  */
 export const HOUR = 3600;
 /** Hours until it arrives, by price category, for an ordinary search; and until a new contact sits down with you. */
-export const DEFAULT_LEAD = Object.freeze({ costly: 0, premium: 0, expensive: 24, veryExpensive: 168, luxury: 336, superLuxury: 720, contact: 24 }); // Kieran, 2026-12-25
+export const DEFAULT_LEAD = Object.freeze({ costly: 0, premium: 0, expensive: 24, veryExpensive: 168, luxury: 336, superLuxury: 720, contact: 24 }); // Lawless, 2026-12-25
 export const LEAD_LABEL = Object.freeze({ costly: 'Costly (50eb)', premium: 'Premium (100eb)', expensive: 'Expensive (500eb)', veryExpensive: 'Very Expensive (1,000eb)', luxury: 'Luxury (5,000eb)', superLuxury: 'Super Luxury (10,000eb and up)', contact: 'Finding a new contact' });
 export const LEAD_MAX = 24 * 60;
 /** The table as a GM left it, made safe to use. */
