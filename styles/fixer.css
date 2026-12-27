@@ -291,7 +291,7 @@
 .rfx .rfx-chip[title]:not([title='']) { cursor: help; } .rfx .rfx-item .rfx-chip[title] { cursor: pointer; }
 .ros.rfx .rfx-gigform, .ros.rfx .rfx-offer { max-height: calc(100vh - 170px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--red-dim, #7a2531) transparent; }
 
-/* ---- 0.18.0: the Negotiation card, and a Desk without its panels (Kieran's pass on 0.17.2) ---- */
+/* ---- 0.18.0: the Negotiation card, and a Desk without its panels (Lawless's pass on 0.17.2) ---- */
 .rfx .rfx-who .rfx-hbtn { display: inline; width: auto; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; border-bottom: 1px dotted var(--cyan-dim, #145a63); border-radius: 0; background: none; box-shadow: none; font: inherit; font-weight: 700; line-height: inherit; color: var(--cyan, #5ef6ff); cursor: help; }
 .rfx .rfx-who .rfx-hbtn:hover, .rfx .rfx-who .rfx-hbtn:focus-visible { border-bottom-color: var(--cyan, #5ef6ff); outline: none; }
 .rfx .rfx-chip.live { border-color: var(--red-dim, #7a2531); color: #ff8a95; }

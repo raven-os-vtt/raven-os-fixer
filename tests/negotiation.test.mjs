@@ -1,5 +1,5 @@
 /**
- * The Negotiation (0.18.0, Kieran's pass on 0.17.2): the price, both Haggles and the delivery are settled on one card,
+ * The Negotiation (0.18.0, Lawless's pass on 0.17.2): the price, both Haggles and the delivery are settled on one card,
  * before any sourcing hours are spent. The real window code on the simulated Foundry, without a screen.
  */
 import test from 'node:test';
@@ -9,7 +9,7 @@ import { trackOf, dealerPrice } from '../scripts/core/deal.js';
 import { contactHours, hoursLine } from '../scripts/core/hours.js';
 import { searchPings } from '../scripts/core/pings.js';
 
-const setup = (o = {}) => world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, ...o }); // the deal track, as Paul's table plays it
+const setup = (o = {}) => world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, ...o }); // the deal track, as the campaign plays it
 const run = async (w) => { await w.gm.executor.reconcile(); await w.settle(); };
 const open = async (c, tab) => { const app = c.ui.openFixer({ tab }), ctx = await app._prepareContext(); return { app, ctx, act: async (name, dataset) => { await app.constructor.DEFAULT_OPTIONS.actions[name].call(app, null, { dataset: { action: name, ...dataset } }); return app.status; } }; };
 const api = (c) => { c.ui.openFixer(); return globalThis[Object.keys(globalThis).filter((k) => k.startsWith('__rfx_')).find((k) => globalThis[k].game === c.game)].foundry.applications.api.DialogV2; };
@@ -78,7 +78,7 @@ test('work hours in words, for the one place that explains them', () => {
   assert.equal(hoursLine('Ivars', { kind: 'off' }), 'Purchases cost no time in this world.'); assert.match(hoursLine('Ivars', { kind: 'none' }), /no Crew Tools downtime account yet/);
 });
 
-/* ---- asking an NPC for more once the goods are found (Kieran, 2026-12-27) ---- */
+/* ---- asking an NPC for more once the goods are found (Lawless, 2026-12-27) ---- */
 const atTheDealer = async (w) => { await post(w); const d = await open(w.steven, 'desk'); await d.act('lock', { id: 'n', handoff: 'collection', total: '700' }); await w.settle(); await run(w); assert.equal(w.order('n').paused.kind, 'found'); await w.gm.executor.gmAsk('n', 650); await w.settle(); return d; };
 const ask = async (w, d, total) => { api(w.steven).prompt = async () => ({ total, reason: 'The port is closed.' }); const said = await d.act('reprice', { id: 'n' }); await w.settle(); return said; };
 const can = (w, user) => w.gm.orders.actionsFor(w.order('n'), { userId: user, isGM: user === 'gm' });

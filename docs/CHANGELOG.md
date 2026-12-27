@@ -6,7 +6,7 @@
 - "It arrives now" is yellow inside the window too (0.18.0 only did it on the console).
 
 ## 0.18.0 (2026-12-27)
-After Kieran's pass on 0.17.2. Rules and the Desk change; records, settlement and money handling do not.
+After Lawless's pass on 0.17.2. Rules and the Desk change; records, settlement and money handling do not.
 - **Negotiation, a new step before Sourcing.** A job that waits for the Fixer is one card: what the client pays, what the dealer asks, how it is handed over, and what that leaves. Both Haggles happen here, with the client and with the dealer, for goods of any price. "Lock it in · start sourcing" sends the terms: on an NPC's job that is also the yes. Until then only a Haggle costs anything.
 - **No Haggle at the dealer any more.** What was won in the Negotiation still counts there, also when a GM changes the dealer's price: the Fixer pays it, passes it on to the buyer or walks away (on an NPC's job since 0.18.1). A deal already standing at the dealer from 0.17 keeps a Haggle it made; one that had not haggled yet no longer can.
 - **Another delivery price for one job**, set in the Negotiation. The standing delivery rate stays as it is.

@@ -1,6 +1,6 @@
 /**
  * ui/hours-help.js — what work hours are, said in one place (0.18.0). It opens from the "Hours to spend" tile on the console's
- * Home and from the hours in the Fixer's own header; the pages themselves only show the number (Kieran, 2026-12-27).
+ * Home and from the hours in the Fixer's own header; the pages themselves only show the number (Lawless, 2026-12-27).
  */
 import { downtimeStatus } from '../foundry/downtime.js';
 import { DAY_HOURS, hoursLine } from '../core/hours.js';
