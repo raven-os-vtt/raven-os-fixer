@@ -36,11 +36,24 @@ import { dealView, endedText } from './deal-view.js';
 import { hasDealer, dealerPrice, asking, trackOf, dealerLine, paidDealer, playing, stage } from '../core/deal.js';
 import { whereIs } from '../foundry/goods.js';
 import { registry } from '../foundry/registry.js';
+import { tasks as homeRows } from '../foundry/console.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
 const esc = (t) => foundry.utils.escapeHTML(String(t ?? ''));
 let app = null;
+/** Is the Deck interface running (Interface Core 0.21+)? Classic keeps templates/*.hbs; Deck draws templates/deck/*.hbs with the same data-actions. */
+const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
+/** Bumped with every change to styles/fixer-deck.css, so no browser keeps an old copy. */
+const DECK_BUILD = '1';
+let deckParts = false;
+/** Deck's stylesheet for this module: only asked for while Deck runs, and every rule in it sits under html.ros-deck. */
+function deckStyle(doc = document) {
+  const file = 'styles/fixer-deck.css'; if (!doc?.head || doc.head.querySelector(`link[data-raven-os-fixer="${file}"]`)) return;
+  const link = doc.createElement('link'); link.rel = 'stylesheet'; link.dataset.ravenOsFixer = file; link.href = `${foundry.utils.getRoute(`modules/${MOD}/${file}`)}?v=${game.modules.get(MOD).version}-${DECK_BUILD}`; doc.head.append(link);
+}
+/** A buyer's own order that waits for them. */
+const mineNow = (v) => !!(v.can.accept || v.can.receive || v.can['out-yes']);
 const world = () => Number(game.time?.worldTime) || 0;
 /** Until the Fixer sends the job, the deal shown is the one picked on screen. */
 const OPEN_FOR_DEAL = new Set([STATE.REQUESTED, STATE.ACCEPTED, STATE.REVISED, STATE.APPROVAL]);
@@ -71,6 +84,7 @@ export function openFixer(opts = {}) {
   if (opts.tab) { if (app.tab && app.tab !== opts.tab && !warned) app.status = ''; app.tab = opts.tab; } // what the last tab said is not about this one
   if (opts.merchantId) { app.unfolded.add(opts.merchantId); app.showMerchant = opts.merchantId; app.find = { text: '', trade: '', who: '', retired: false }; }
   if (opts.orderId) app.jumpTo = opts.orderId; // shown and marked once it is drawn
+  if (deckOn()) deckStyle();
   app.render({ force: true });
   return app;
 }
@@ -107,9 +121,16 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       arrive: FixerApp.#arrive, delay: FixerApp.#delay, stop: FixerApp.#stop, meet: FixerApp.#meet, times: FixerApp.#times, goto: FixerApp.#goTo,
       gigNew: FixerApp.#gigNew, gigIn: FixerApp.#gigSay, gigOut: FixerApp.#gigSay, gigShare: FixerApp.#gigShare, gigHaggle: FixerApp.#gigHaggle, gigEdit: FixerApp.#gigEdit, gigSet: FixerApp.#gigSet, gigPay: FixerApp.#gigPay, gigAdd: FixerApp.#gigAdd, gigSplit: FixerApp.#gigSplit,
       review: FixerApp.#panelOpen, resolve: FixerApp.#panelOpen, withdraw: FixerApp.#panelOpen, panelMode: FixerApp.#panelMode, panelGo: FixerApp.#panelGo, panelShut: FixerApp.#panelShut, ack: FixerApp.#ack,
+      deckPick: FixerApp.#deckPick, deckSeg: FixerApp.#deckSeg, deckBack: FixerApp.#deckBack,
     },
   };
   static PARTS = { body: { template: `modules/${MOD}/templates/fixer.hbs`, scrollable: ['.rfx-list', '.rfx-orders'] } };
+  /** Deck has its own templates (templates/deck). Asked at every draw, so a Deck that stopped gives the Classic page back. */
+  _configureRenderParts(options) {
+    const parts = super._configureRenderParts(options);
+    if (deckOn()) Object.assign(parts.body, { template: `modules/${MOD}/templates/deck/fixer.hbs`, scrollable: ['.rfx-list', '.rfx-orders', '.rfd-queue', '.rfd-pane'] });
+    return parts;
+  }
 
   tab = null; type = 'all'; search = ''; picked = null; qty = 1; routeId = null; actorId = null; status = ''; busy = false;
   /** The one open recovery panel in the GM queue: { id, mode: 'review' | 'resolve' | 'refund' | 'manual' | 'withdraw', sig, note, gmNote, gmOpen }. */
@@ -136,6 +157,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   unclear = false;
   /** An order to bring into view on the next redraw, by id. */
   jumpTo = null;
+  /** Deck: the deal selected beside the queue (an order id, or `search:<id>:<live>`), whether the queue shows History, and in a narrow window whether the deal is in front. */
+  sel = null; hist = false; deckOpen = false;
   /** A merchant to bring into view on the next redraw, by id. */
   showMerchant = null;
   /** What the window needs to know about merchants right now: { week, list, contacts, orders, shelves }. */
@@ -146,6 +169,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _prepareContext() {
     const user = game.user, isGM = user.isGM;
+    if (deckOn() && !deckParts) { await foundry.applications.handlebars.loadTemplates({ rfxDeckDeal: `modules/${MOD}/templates/deck/deal.hbs`, rfxDeckRow: `modules/${MOD}/templates/deck/row.hbs` }); deckParts = true; }
     const chars = charactersOf(user), actor = chars.find((a) => a.id === this.actorId) ?? chars[0] ?? null;
     this.actorId = actor?.id ?? null;
     const fixerChars = myFixers(user);
@@ -169,7 +193,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => o.can.accept || o.can.receive || o.can['out-yes']).length, desk: todo.length + holding.filter((o) => o.can.give).length, gm: queue.length, gigs: gigViews.filter((g) => g.calls).length }[t.id] || null; }
 
     // Finished orders pile up. Each user clears their own view; the records stay.
-    const gone = clearedIds(), split = (l) => { const done = l.filter((v) => v.done), hid = done.filter((v) => gone.has(v.id) && v.id !== this.jumpTo); return { open: l.filter((v) => !v.done), done: this.unclear ? done : done.filter((v) => !hid.includes(v)), hidden: this.unclear ? 0 : hid.length, back: this.unclear && hid.length > 0, clear: done.some((v) => !gone.has(v.id)) }; };
+    const gone = clearedIds(), split = (l) => { const done = l.filter((v) => v.done), hid = done.filter((v) => gone.has(v.id) && v.id !== this.jumpTo && v.id !== this.sel); return { open: l.filter((v) => !v.done), done: this.unclear ? done : done.filter((v) => !hid.includes(v)), hidden: this.unclear ? 0 : hid.length, back: this.unclear && hid.length > 0, clear: done.some((v) => !gone.has(v.id)) }; };
     const allViews = isGM ? orders.filter((o) => !inTransit(o) && !openOffers([o]).length && !(inHand(o) && o.paused) && !(o.track && o.state === STATE.SETTLING)).map(view).map((x) => (queue.some((q) => q.id === x.id) ? { ...x, panel: null, can: { ...x.can, review: false, resolve: false } } : x)) : [];
     const liveHere = isGM ? setting('liveMode') : liveAllowed([actor?.id]);
     const ctx = { tab: this.tab, tabs, isGM, contactHours: contactHours(), simulated: !liveHere, liveNote: isGM && liveHere, status: this.status, busy: this.busy, online,
@@ -186,7 +210,49 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.tab === 'contacts') ctx.fixers = fixerChars.map((f) => this.#contactsView(f));
     if (this.tab === 'merchants') Object.assign(ctx, await this.#merchantsView());
     if (this.tab === 'shop') Object.assign(ctx, await this.#shop(user, actor));
+    if (deckOn() && ['desk', 'orders', 'gm'].includes(this.tab)) ctx.deck = this.#deckView(ctx);
     return ctx;
+  }
+
+  /**
+   * Deck (0.19.0): this tab's orders as a short queue beside one selected deal. The groups are the Classic page's own, and an
+   * order is listed once. Every row carries what the console's Home says about that order (core/tasks.js): its stage, who it
+   * waits for and the next decision. Nothing is worked out twice: the deal shown is the same view the Classic card draws.
+   */
+  #deckView(ctx) {
+    const tab = this.tab, side = { desk: 'fixer', orders: 'customer', gm: 'gm' }[tab], name = ctx.tabs.find((t) => t.id === tab)?.label ?? 'The list';
+    let home = new Map(); try { home = new Map(homeRows().filter((t) => t.orderId && !t.gigId).map((t) => [t.orderId, t])); } catch { /* the list still works without Home's words */ }
+    const row = (v) => { const h = home.get(v.id), now = v.steps?.find((s) => s.at === 'now'), k = v.steps ? v.steps.filter((s) => s.at === 'done').length + (now ? 1 : 0) : 0;
+      const needs = !v.done && h?.state === 'needs', waits = !v.done && !needs ? h?.waitsOn ?? null : null;
+      const tone = needs ? 'yellow' : v.done ? (v.cls === 'delivered' ? 'green' : 'dim') : ['attention', 'review'].includes(v.cls) ? 'red' : waits ? 'amber' : 'cyan';
+      return { key: v.id, view: v, img: v.img, icon: 'fa-solid fa-box', title: `${v.name}${v.qty > 1 ? ` ×${v.qty}` : ''}`, sub: side === 'customer' ? (v.fixer === 'Retail' ? 'Retail' : `from ${v.fixer}`) : side === 'fixer' ? `for ${v.customer}` : `${v.fixer} → ${v.customer}`,
+        state: now?.label ?? v.label, steps: v.steps, stepK: k, stepN: v.steps?.length ?? 0, needs: needs ? h.action : null, waits, when: v.way?.text ?? null, pct: v.way?.pct ?? null, price: v.charge ?? v.total, tone, npc: v.npc, live: v.live }; };
+    const seek = (s) => ({ key: `search:${s.id}:${s.live}`, search: s, icon: 'fa-solid fa-magnifying-glass', title: `${s.fixer} → ${s.name}`, sub: `${s.trade} · ${s.who}`, state: 'Looking', steps: null, needs: null, waits: s.ready ? 'Word is out' : 'Waiting for the work hours', when: s.ready ? s.when : null, pct: s.ready ? s.pct : null, price: null, tone: 'amber', npc: false, live: s.live });
+    const src = tab === 'desk' ? { v: ctx.desk.view, g: [['Needs you', 'yellow', ctx.desk.todo], ['Holding for others', 'yellow', ctx.desk.holding], ['Under way', 'cyan', ctx.desk.view.open]] }
+      : tab === 'orders' ? { v: ctx.mineView, g: [['Needs you', 'yellow', ctx.mineView.open.filter(mineNow)], ['Under way', 'cyan', ctx.mineView.open.filter((v) => !mineNow(v))]] }
+        : { v: ctx.allView, g: [['Needs a GM decision', 'yellow', ctx.queue], ['On its way', 'cyan', ctx.way], ['Looking for a contact', 'cyan', ctx.searches.map(seek)], ['Requisitions going on', 'cyan', ctx.hands, 'These run by themselves. Step in only if you want to.'], ['NPC requisitions out', 'amber', ctx.offers],
+          ['Closed earlier with resources committed', 'red', ctx.legacy, 'An older version let a GM close these for good after something had been spent. They are not reopened or refunded. Check each by hand, then mark it reviewed.'], ['Under way', 'cyan', ctx.allView.open]] };
+    const active = [], seen = new Set();
+    for (const [label, tone, list, note] of src.g) { const rows = list.map((x) => (x.search ? x : row(x))).filter((r) => !seen.has(r.key)); for (const r of rows) seen.add(r.key); if (rows.length) active.push({ label, tone, rows, note: note ?? null }); }
+    const done = src.v.done.map(row), flat = (g) => g.flatMap((x) => x.rows);
+    if (this.jumpTo) { const a = flat(active).some((r) => r.key === this.jumpTo), d = done.some((r) => r.key === this.jumpTo); if (a || d) { this.sel = this.jumpTo; this.hist = !a; this.deckOpen = true; } }
+    const groups = !this.hist ? active : done.length ? [{ label: 'Finished', tone: 'green', rows: done, note: null }] : [], rows = flat(groups);
+    if (!rows.some((r) => r.key === this.sel)) { this.sel = rows[0]?.key ?? null; this.deckOpen = false; }
+    for (const r of rows) r.sel = r.key === this.sel;
+    const pick = rows.find((r) => r.sel) ?? null, v = pick?.view ?? null;
+    const one = v ? { ...v, side, tone: pick.tone, needs: pick.needs ? 'Needs you' : null, waits: pick.waits, stepK: pick.stepK, stepN: pick.stepN, backText: name,
+      kicker: side === 'customer' ? 'My order' : v.npc ? 'NPC requisition' : v.fixer === 'Retail' ? 'Retail order' : 'Requisition' } : null;
+    const tools = [];
+    if (tab === 'gm') tools.push({ action: 'npcOffer', icon: 'fa-solid fa-plus', text: 'New NPC requisition…', tip: 'Send a Fixer a job from someone in Night City.' }, { action: 'times', icon: 'fa-solid fa-clock', text: 'How long things take…', tip: 'Days on the campaign calendar until sourced goods and contacts are there.' });
+    if (tab === 'orders' && !ctx.noShopper) tools.push({ action: 'newOrder', icon: 'fa-solid fa-plus', text: 'Place a new order', tip: 'To the shop.' });
+    if (tab === 'desk') for (const r of ctx.rates ?? []) tools.push({ action: 'rate', id: r.id, icon: 'fa-solid fa-truck-fast', text: `${r.name ? `${r.name}: ` : ''}Delivery rate · ${r.text}`, tip: 'Your own price for bringing goods to an NPC client. Your crew never pays it. You can set another price for one job while you negotiate it.' });
+    if (this.hist && src.v.back) tools.push({ action: 'showDone', on: 'false', icon: 'fa-solid fa-eye-slash', text: 'Hide cleared', tip: 'Puts the cleared ones out of sight again.' });
+    if (this.hist && src.v.clear) tools.push({ action: 'clearDone', list: { desk: 'desk', orders: 'mine', gm: 'gm' }[tab], icon: 'fa-solid fa-broom', text: tab === 'desk' ? 'Clear finished' : 'Clear finished orders', tip: 'Out of your view. The records are kept.' });
+    const empty = this.hist ? 'Nothing finished yet.' : tab === 'gm' ? (ctx.all.length ? 'Nothing is open. Routine orders go on by themselves.' : 'No orders in this world yet.') : tab === 'desk' ? 'Nothing waiting for you.' : ctx.mine.length ? 'Nothing open.' : `No orders yet.${ctx.noShopper ? '' : ' Place your first one from the shop.'}`;
+    return { side, name, open: this.deckOpen, hist: this.hist, groups, one, search: pick?.search ?? null, tools, empty, hidden: this.hist ? src.v.hidden : 0,
+      seg: [{ label: 'Active', value: 'false', on: !this.hist, n: flat(active).length }, { label: 'History', value: 'true', on: this.hist, n: done.length }],
+      notes: tab === 'desk' ? (ctx.noAccount ?? []).map((a) => `${a.name} has no Crew Tools downtime account yet. A GM opens Downtime once to make it.`) : [],
+      foot: tab === 'gm' ? `Commerce groups: ${ctx.groupSource}.` : null, pick: rows.length ? 'Pick a deal on the left.' : empty };
   }
 
   /** One character's two balances, kept apart: whole Crew Tools days, and banked Fixer work hours. Own characters only. */
@@ -518,6 +584,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _onRender() {
     const root = this.element; if (this._tabShown !== this.tab) { this._tabShown = this.tab; Hooks.callAll(`${MOD}.changed`); } // the console marks where you are
+    const queue = root.querySelector('.rfd-queue');
+    if (queue) { deckStyle(root.ownerDocument); if (this._selShown !== this.sel) { this._selShown = this.sel; const pane = root.querySelector('.rfd-pane'); if (pane) pane.scrollTop = 0; } if (this.jumpTo) queue.querySelector('.rfd-row.sel')?.scrollIntoView({ block: 'nearest' }); }
     if (this.jumpTo) { const el = root.querySelector('.rfx-order.jump'); this.jumpTo = null; el?.scrollIntoView({ block: 'center' }); }
     if (this.showMerchant) { const el = root.querySelector(`.rfx-merchant [data-shelf="${CSS.escape(this.showMerchant)}"]`)?.closest('.rfx-merchant'); this.showMerchant = null; el?.scrollIntoView({ block: 'center' }); }
     const input = root.querySelector('.rfx-search');
@@ -636,7 +704,11 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     try { await setStock(m.id, named[0].uuid, qty); this.#say(`${m.name} now has ${qty} × ${named[0].name}. They restock to that every week.`); } catch (e) { this.#say(e.message); }
   }
   static async #stockReset(ev, el) { try { const m = await resetStock(el.dataset.id); this.#say(`${m.name} is back to the usual shelf.`); } catch (e) { this.#say(e.message); } }
-  static #view(ev, el) { this.tab = el.dataset.tab; this.status = ''; this.render(); }
+  static #view(ev, el) { this.tab = el.dataset.tab; this.status = ''; this.hist = false; this.deckOpen = false; this.render(); }
+  /* ---- Deck: the queue beside one selected deal ---- */
+  static #deckPick(ev, el) { const id = el.dataset.id; if (this.panel && this.panel.id !== id) this.panel = null; this.sel = id; this.deckOpen = true; this.status = ''; this.render(); }
+  static #deckSeg(ev, el) { this.hist = el.dataset.on === 'true'; this.sel = null; this.deckOpen = false; this.panel = null; this.status = ''; this.render(); }
+  static #deckBack() { this.deckOpen = false; this.render(); }
   /** One side of a Hand Off: this player's own. Money and goods move once every side has accepted. */
   static async #hand(ev, el) {
     const o = this.#order(el.dataset.id), type = el.dataset.action;

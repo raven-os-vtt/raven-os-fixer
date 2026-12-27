@@ -1,0 +1,8 @@
+<button type="button" class="rfd-row t-{{tone}}{{#if sel}} sel{{/if}}" data-action="deckPick" data-id="{{key}}" {{#if sel}}aria-current="true"{{/if}}>
+  <span class="rfd-rico"><i class="{{icon}}" aria-hidden="true"></i>{{#if img}}<img src="{{img}}" alt="" loading="lazy" onerror="this.remove()">{{/if}}</span>
+  <span class="rfd-rtx"><b>{{title}}</b><small>{{sub}}{{#if npc}} · NPC{{/if}}{{#unless live}} · preview{{/unless}}</small></span>
+  <span class="rfd-rside"><b>{{state}}</b>{{#if price}}<small>{{price}}</small>{{/if}}</span>
+  {{#if steps}}<span class="rfd-rtrack" role="img" aria-label="{{stepK}} of {{stepN}} stages">{{#each steps}}<i class="{{at}}"></i>{{/each}}</span>{{/if}}
+  {{#if when}}<span class="rfd-rbar"><i style="width:{{pct}}%"></i></span>{{/if}}
+  {{#if needs}}<span class="rfd-rfoot you"><i class="fa-solid fa-bolt" aria-hidden="true"></i> {{needs}}</span>{{else if waits}}<span class="rfd-rfoot wait">{{waits}}{{#if when}} · {{when}}{{/if}}</span>{{else if when}}<span class="rfd-rfoot">{{when}}</span>{{/if}}
+</button>

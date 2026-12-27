@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0 (2026-12-27, branch `deck`, not released)
+The first cut of the Fixer on Deck, the new RAVEN//OS interface (Interface Core 0.21, still a preview). Classic is untouched: its templates, its look and every rule are as in 0.18.1, and nothing here runs unless a player has picked Deck.
+- **A short queue beside one selected deal.** On Deck, Requisitions, the Fixer desk and My orders are a list on the left and one deal on the right. A row says what it is, whose it is, how far it is and what it waits for, in the words and stages Home uses; the deal shows where it stands, who it waits for and the next decision first, then the Negotiation, the figures, the Haggle and a GM's tools.
+- **Active and History** take the place of the folded "Finished" list. A link from Home ("Show me", "See the job") selects that deal, also when it is finished.
+- In a narrow window (the console's Compact) it is the queue, or the deal with a way back.
+- Every button is the Classic one: the Deck pages are `templates/deck/*.hbs` with the same `data-action`s, so `scripts/ui/app.js` handles both. The shop, contacts, merchants and gigs pages are not redrawn yet.
+
 ## 0.18.1 (2026-12-27)
 - **An NPC client can be asked for more too.** From the moment the goods are found until the Fixer goes to meet them, "Ask … for more…" is on the deal, as on a crewmate's order. A GM answers for the client: "Fine" or "No". Until then the old price stands and the Fixer can still pay the dealer, but not hand it over. What a client agrees to on top is for the goods, not the delivery.
 - **The row says what the client pays now:** after a won Haggle, or a yes to more, the price at the top right, "offers …" and the console's line follow.
