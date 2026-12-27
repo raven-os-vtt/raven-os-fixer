@@ -45,7 +45,7 @@ let app = null;
 /** Is the Deck interface running (Interface Core 0.21+)? Classic keeps templates/*.hbs; Deck draws templates/deck/*.hbs with the same data-actions. */
 const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
 /** Bumped with every change to styles/fixer-deck.css, so no browser keeps an old copy. */
-const DECK_BUILD = '1';
+const DECK_BUILD = '4';
 let deckParts = false;
 /** Deck's stylesheet for this module: only asked for while Deck runs, and every rule in it sits under html.ros-deck. */
 function deckStyle(doc = document) {
@@ -246,10 +246,11 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (tab === 'gm') tools.push({ action: 'npcOffer', icon: 'fa-solid fa-plus', text: 'New NPC requisition…', tip: 'Send a Fixer a job from someone in Night City.' }, { action: 'times', icon: 'fa-solid fa-clock', text: 'How long things take…', tip: 'Days on the campaign calendar until sourced goods and contacts are there.' });
     if (tab === 'orders' && !ctx.noShopper) tools.push({ action: 'newOrder', icon: 'fa-solid fa-plus', text: 'Place a new order', tip: 'To the shop.' });
     if (tab === 'desk') for (const r of ctx.rates ?? []) tools.push({ action: 'rate', id: r.id, icon: 'fa-solid fa-truck-fast', text: `${r.name ? `${r.name}: ` : ''}Delivery rate · ${r.text}`, tip: 'Your own price for bringing goods to an NPC client. Your crew never pays it. You can set another price for one job while you negotiate it.' });
-    if (this.hist && src.v.back) tools.push({ action: 'showDone', on: 'false', icon: 'fa-solid fa-eye-slash', text: 'Hide cleared', tip: 'Puts the cleared ones out of sight again.' });
-    if (this.hist && src.v.clear) tools.push({ action: 'clearDone', list: { desk: 'desk', orders: 'mine', gm: 'gm' }[tab], icon: 'fa-solid fa-broom', text: tab === 'desk' ? 'Clear finished' : 'Clear finished orders', tip: 'Out of your view. The records are kept.' });
+    const listTools = [];
+    if (this.hist && src.v.back) listTools.push({ action: 'showDone', on: 'false', icon: 'fa-solid fa-eye-slash', text: 'Hide cleared', tip: 'Puts the cleared ones out of sight again.' });
+    if (this.hist && src.v.clear) listTools.push({ action: 'clearDone', list: { desk: 'desk', orders: 'mine', gm: 'gm' }[tab], icon: 'fa-solid fa-broom', text: tab === 'desk' ? 'Clear finished' : 'Clear finished orders', tip: 'Out of your view. The records are kept.' });
     const empty = this.hist ? 'Nothing finished yet.' : tab === 'gm' ? (ctx.all.length ? 'Nothing is open. Routine orders go on by themselves.' : 'No orders in this world yet.') : tab === 'desk' ? 'Nothing waiting for you.' : ctx.mine.length ? 'Nothing open.' : `No orders yet.${ctx.noShopper ? '' : ' Place your first one from the shop.'}`;
-    return { side, name, open: this.deckOpen, hist: this.hist, groups, one, search: pick?.search ?? null, tools, empty, hidden: this.hist ? src.v.hidden : 0,
+    return { side, name, open: this.deckOpen, hist: this.hist, groups, one, search: pick?.search ?? null, tools, listTools, empty, hidden: this.hist ? src.v.hidden : 0,
       seg: [{ label: 'Active', value: 'false', on: !this.hist, n: flat(active).length }, { label: 'History', value: 'true', on: this.hist, n: done.length }],
       notes: tab === 'desk' ? (ctx.noAccount ?? []).map((a) => `${a.name} has no Crew Tools downtime account yet. A GM opens Downtime once to make it.`) : [],
       foot: tab === 'gm' ? `Commerce groups: ${ctx.groupSource}.` : null, pick: rows.length ? 'Pick a deal on the left.' : empty };

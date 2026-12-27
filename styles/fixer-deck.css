@@ -3,166 +3,169 @@
  * waits, cyan is under way, green is done. The pages are templates/deck/*.hbs; the handlers are the Classic window's own. */
 
 /* ---- tones: one colour per row and per deal, by what it waits for ---- */
-html.ros-deck .ros.rfx :is(.rfd-row, .rfd-deal, .rfd-gh) { --tone: var(--ros-cyan, #5ef6ff); }
-html.ros-deck .ros.rfx :is(.t-yellow, .rfd-gh.yellow) { --tone: var(--ros-yellow, #fcee0a); }
-html.ros-deck .ros.rfx :is(.t-amber, .rfd-gh.amber) { --tone: var(--ros-amber, #ffa940); }
-html.ros-deck .ros.rfx :is(.t-green, .rfd-gh.green) { --tone: var(--ros-green, #3fffa8); }
-html.ros-deck .ros.rfx :is(.t-red, .rfd-gh.red) { --tone: #ff7a8f; }
-html.ros-deck .ros.rfx .t-dim { --tone: var(--ros-muted, #a6a7b5); }
+html.ros-deck .ros.ros.rfx :is(.rfd-row, .rfd-deal, .rfd-gh) { --tone: var(--ros-cyan, #5ef6ff); }
+html.ros-deck .ros.ros.rfx :is(.t-yellow, .rfd-gh.yellow) { --tone: var(--ros-yellow, #fcee0a); }
+html.ros-deck .ros.ros.rfx :is(.t-amber, .rfd-gh.amber) { --tone: var(--ros-amber, #ffa940); }
+html.ros-deck .ros.ros.rfx :is(.t-green, .rfd-gh.green) { --tone: var(--ros-green, #3fffa8); }
+html.ros-deck .ros.ros.rfx :is(.t-red, .rfd-gh.red) { --tone: #ff7a8f; }
+html.ros-deck .ros.ros.rfx .t-dim { --tone: var(--ros-muted, #a6a7b5); }
 
 /* ---- the frame: tabs and who you are, on graphite ---- */
-html.ros-deck .ros.rfx .rfd-root { container: rfd / inline-size; }
-html.ros-deck .ros.rfx .rfd-root > .ros-top { flex-wrap: wrap; gap: 6px 12px; padding: 6px 14px; border-bottom-color: var(--deck-line, #ffffff19); }
-html.ros-deck .ros.rfx .rfd-root > .ros-top .ros-tabs { flex: 1 1 300px; }
-html.ros-deck .ros.rfx .rfd-root > .ros-top .ros-tab { height: 34px; font: 600 13.5px var(--ros-body); letter-spacing: 0; text-transform: none; text-shadow: none; }
-html.ros-deck .ros.rfx .rfd-root > .ros-top .ros-tab.active { color: #fff; text-shadow: none; }
-html.ros-deck .ros.rfx .rfd-root .rfx-badge { border-radius: 4px; background: #fcee0a26; color: var(--ros-yellow, #fcee0a); font: 700 11px/17px var(--deck-mono, monospace); }
-html.ros-deck .ros.rfx .rfd-root .rfx-auth { border-radius: 4px; font: 600 11px var(--ros-body); letter-spacing: 0; text-transform: none; }
-html.ros-deck .ros.rfx .rfd-root > .ros-bottom { border-top-color: var(--deck-line, #ffffff19); background: #0b0c12; }
-html.ros-deck .ros.rfx .rfd-root > .ros-bottom:not(:has(button)) { padding-block: 6px; min-height: 30px; }
+html.ros-deck .ros.ros.rfx .rfd-root { container: rfd / inline-size; }
+html.ros-deck .ros.ros.rfx .rfd-root > .ros-top { flex-wrap: wrap; gap: 6px 12px; padding: 6px 14px; border-bottom-color: var(--deck-line, #ffffff19); }
+html.ros-deck .ros.ros.rfx .rfd-root > .ros-top .ros-tabs { flex: 1 1 300px; }
+html.ros-deck .ros.ros.rfx .rfd-root > .ros-top .ros-tab { height: 34px; font: 600 13.5px var(--ros-body); letter-spacing: 0; text-transform: none; text-shadow: none; }
+html.ros-deck .ros.ros.rfx .rfd-root > .ros-top .ros-tab.active { color: #fff; text-shadow: none; }
+html.ros-deck .ros.ros.rfx .rfd-root .rfx-badge { border-radius: 4px; background: #fcee0a26; color: var(--ros-yellow, #fcee0a); font: 700 11px/17px var(--deck-mono, monospace); }
+html.ros-deck .ros.ros.rfx .rfd-root .rfx-auth { border-radius: 4px; font: 600 11px var(--ros-body); letter-spacing: 0; text-transform: none; }
+html.ros-deck .ros.ros.rfx .rfd-root > .ros-bottom { border-top-color: var(--deck-line, #ffffff19); background: #0b0c12; }
+html.ros-deck .ros.ros.rfx .rfd-root > .ros-bottom { gap: 8px; padding: 8px 14px; }
+html.ros-deck .ros.ros.rfx .rfd-root > .ros-bottom:not(:has(button)) { padding-block: 6px; min-height: 30px; }
 
 /* ---- a short queue beside one selected deal ---- */
-html.ros-deck .ros.rfx .rfd { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(250px, 330px) minmax(0, 1fr); gap: 12px; padding: 12px 14px; }
-html.ros-deck .ros.rfx .rfd [hidden] { display: none !important; }
-html.ros-deck .ros.rfx .rfd-list { min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--deck-line2, #ffffff2e); border-radius: 10px; background: var(--deck-card, #181920); overflow: hidden; }
-html.ros-deck .ros.rfx .rfd-lhead { flex: none; display: grid; gap: 8px; padding: 10px; border-bottom: 1px solid var(--deck-line, #ffffff19); }
-html.ros-deck .ros.rfx .rfd-seg { display: flex; gap: 3px; padding: 3px; border-radius: 6px; background: #ffffff0d; }
-html.ros-deck .ros.rfx .rfd :is(.rfd-seg button, .rfd-tool, .rfd-row, .rfd-back) { box-sizing: border-box; width: auto; height: auto; min-height: 0; margin: 0; border: 0; border-radius: 4px; background: none; box-shadow: none; color: inherit; font: 600 13px/1.3 var(--ros-body); letter-spacing: 0; text-transform: none; text-align: left; text-shadow: none; cursor: pointer; --btn-hover: transparent; transition: background .14s, color .14s, border-color .14s; }
-html.ros-deck .ros.rfx .rfd :is(.rfd-seg button, .rfd-tool, .rfd-row, .rfd-back):focus-visible { outline: 2px solid var(--ros-cyan, #5ef6ff); outline-offset: -2px; }
-html.ros-deck .ros.rfx .rfd-seg button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; color: var(--ros-muted, #a6a7b5); }
-html.ros-deck .ros.rfx .rfd-seg button:hover { color: #fff; }
-html.ros-deck .ros.rfx .rfd-seg button.on { background: #ffffff1f; color: #fff; }
-html.ros-deck .ros.rfx .rfd-seg em { min-width: 18px; padding: 0 4px; border-radius: 4px; background: #60edfa14; color: var(--ros-cyan, #5ef6ff); font: 700 11px/18px var(--deck-mono, monospace); font-style: normal; text-align: center; }
-html.ros-deck .ros.rfx .rfd-tools { display: flex; flex-wrap: wrap; gap: 6px; }
-html.ros-deck .ros.rfx .rfd-tool { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid #ffffff22; background: #20212a; color: var(--ros-soft, #d4d6e2); font-size: 12.5px; }
-html.ros-deck .ros.rfx .rfd-tool:hover { background: #323340; border-color: #ffffff3a; color: #fff; }
-html.ros-deck .ros.rfx .rfd-tool i { color: var(--ros-cyan, #5ef6ff); font-size: 12px; }
-html.ros-deck .ros.rfx .rfd-queue { flex: 1; min-height: 0; overflow: hidden auto; padding: 2px 8px 12px; }
-html.ros-deck .ros.rfx .rfd-gh { display: flex; align-items: center; gap: 8px; margin: 14px 4px 6px; padding: 0; border: 0; font: 700 11px/1.4 var(--deck-mono, monospace); letter-spacing: 1.2px; text-transform: uppercase; color: var(--ros-muted, #a6a7b5); text-shadow: none; }
-html.ros-deck .ros.rfx .rfd-gh::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 8px color-mix(in srgb, var(--tone) 45%, transparent); }
-html.ros-deck .ros.rfx .rfd-gh span { flex: 1; min-width: 0; }
-html.ros-deck .ros.rfx .rfd-gh em { font-style: normal; color: var(--ros-dim, #7b7d8c); }
-html.ros-deck .ros.rfx .rfd-gnote { margin: 4px 6px 8px; font-size: 12px; line-height: 1.4; color: var(--ros-muted, #a6a7b5); }
-html.ros-deck .ros.rfx .rfd-gnote button { width: auto; line-height: 1; }
-html.ros-deck .ros.rfx .rfd-empty { margin: 0; padding: 26px 12px; text-align: center; font-size: 13px; color: var(--ros-muted, #a6a7b5); }
-html.ros-deck .ros.rfx .rfd-empty.big { display: grid; justify-items: center; gap: 12px; padding: 64px 20px; }
-html.ros-deck .ros.rfx .rfd-empty.big i { font-size: 30px; color: var(--ros-dim, #7b7d8c); }
+html.ros-deck .ros.ros.rfx .rfd { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(250px, 330px) minmax(0, 1fr); gap: 12px; padding: 12px 14px; }
+html.ros-deck .ros.ros.rfx .rfd [hidden] { display: none !important; }
+html.ros-deck .ros.ros.rfx .rfd-list { min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--deck-line2, #ffffff2e); border-radius: 10px; background: var(--deck-card, #181920); overflow: hidden; }
+html.ros-deck .ros.ros.rfx .rfd-lhead { flex: none; display: grid; gap: 8px; padding: 10px; border-bottom: 1px solid var(--deck-line, #ffffff19); }
+html.ros-deck .ros.ros.rfx .rfd-seg { display: flex; gap: 3px; padding: 3px; border-radius: 6px; background: #ffffff0d; }
+html.ros-deck .ros.ros.rfx .rfd-root :where(.rfd-seg button, .rfd-tool, .rfd-row, .rfd-back) { box-sizing: border-box; width: auto; height: auto; min-height: 0; margin: 0; border: 0; border-radius: 4px; background: none; box-shadow: none; color: inherit; font: 600 13px/1.3 var(--ros-body); letter-spacing: 0; text-transform: none; text-align: left; text-shadow: none; cursor: pointer; --btn-hover: transparent; transition: background .14s, color .14s, border-color .14s; }
+html.ros-deck .ros.ros.rfx .rfd-root :where(.rfd-seg button, .rfd-tool, .rfd-row, .rfd-back):focus-visible { outline: 2px solid var(--ros-cyan, #5ef6ff); outline-offset: -2px; }
+html.ros-deck .ros.ros.rfx .rfd-seg button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; color: var(--ros-muted, #a6a7b5); --btn-on: #ffffff1f; }
+html.ros-deck .ros.ros.rfx .rfd-seg button:hover { color: #fff; }
+html.ros-deck .ros.ros.rfx .rfd-seg button.on { background: #ffffff1f; color: #fff; box-shadow: none; }
+html.ros-deck .ros.ros.rfx .rfd-seg em { min-width: 18px; padding: 0 4px; border-radius: 4px; background: #60edfa14; color: var(--ros-cyan, #5ef6ff); font: 700 11px/18px var(--deck-mono, monospace); font-style: normal; text-align: center; }
+html.ros-deck .ros.ros.rfx .rfd-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+html.ros-deck .ros.ros.rfx .rfd-tool { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid #ffffff22; background: #20212a; color: var(--ros-soft, #d4d6e2); font-size: 12.5px; --btn-hover: #323340; }
+html.ros-deck .ros.ros.rfx .rfd-tool:hover { background: #323340; border-color: #ffffff3a; color: #fff; }
+html.ros-deck .ros.ros.rfx .rfd-tool i { color: var(--ros-cyan, #5ef6ff); font-size: 12px; }
+html.ros-deck .ros.ros.rfx .rfd-queue { flex: 1; min-height: 0; overflow: hidden auto; padding: 2px 8px 12px; }
+html.ros-deck .ros.ros.rfx .rfd-gh { display: flex; align-items: center; gap: 8px; margin: 14px 4px 6px; padding: 0; border: 0; font: 700 11px/1.4 var(--deck-mono, monospace); letter-spacing: 1.2px; text-transform: uppercase; color: var(--ros-muted, #a6a7b5); text-shadow: none; }
+html.ros-deck .ros.ros.rfx .rfd-gh::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 8px color-mix(in srgb, var(--tone) 45%, transparent); }
+html.ros-deck .ros.ros.rfx .rfd-gh span { flex: 1; min-width: 0; }
+html.ros-deck .ros.ros.rfx .rfd-gh em { font-style: normal; color: var(--ros-dim, #7b7d8c); }
+html.ros-deck .ros.ros.rfx .rfd-gnote { margin: 4px 6px 8px; font-size: 12px; line-height: 1.4; color: var(--ros-muted, #a6a7b5); }
+html.ros-deck .ros.ros.rfx .rfd-gnote button { width: auto; line-height: 1; }
+html.ros-deck .ros.ros.rfx .rfd-empty { margin: 0; padding: 26px 12px; text-align: center; font-size: 13px; color: var(--ros-muted, #a6a7b5); }
+html.ros-deck .ros.ros.rfx .rfd-empty.big { display: grid; justify-items: center; gap: 12px; padding: 64px 20px; }
+html.ros-deck .ros.ros.rfx .rfd-empty.big i { font-size: 30px; color: var(--ros-dim, #7b7d8c); }
 
 /* a row of the queue: what it is, whose it is, how far it is, and what it waits for */
-html.ros-deck .ros.rfx .rfd-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: start; gap: 5px 10px; width: 100%; margin: 0 0 3px; padding: 9px 10px 10px; border: 1px solid transparent; border-radius: 8px; color: var(--tone); }
-html.ros-deck .ros.rfx .rfd-row:hover { background: #ffffff0b; }
-html.ros-deck .ros.rfx .rfd-row.sel { border-color: #ffffff30; background: #ffffff14; box-shadow: inset 3px 0 0 var(--tone); }
-html.ros-deck .ros.rfx .rfd-rico { position: relative; grid-row: span 2; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 6px; background: #ffffff0a; box-shadow: inset 0 0 0 1px #ffffff20; font-size: 14px; overflow: hidden; }
-html.ros-deck .ros.rfx .rfd-rico img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
-html.ros-deck .ros.rfx .rfd-rtx { min-width: 0; }
-html.ros-deck .ros.rfx .rfd-rtx b { display: block; font: 600 14px/1.3 var(--ros-body); color: #fff; overflow-wrap: anywhere; }
-html.ros-deck .ros.rfx .rfd-rtx small, html.ros-deck .ros.rfx .rfd-rside small { display: block; margin: 1px 0 0; font-size: 12px; line-height: 1.35; color: var(--ros-muted, #a6a7b5); }
-html.ros-deck .ros.rfx .rfd-rside { text-align: right; max-width: 112px; }
-html.ros-deck .ros.rfx .rfd-rside b { display: block; font: 600 12px/1.4 var(--ros-body); overflow-wrap: anywhere; }
-html.ros-deck .ros.rfx .rfd-rside small { font-family: var(--deck-mono, monospace); font-size: 11.5px; }
-html.ros-deck .ros.rfx :is(.rfd-rtrack, .rfd-rbar, .rfd-rfoot) { grid-column: 2 / -1; }
-html.ros-deck .ros.rfx .rfd-rtrack { display: flex; gap: 4px; }
-html.ros-deck .ros.rfx .rfd-rtrack i { flex: 1; height: 4px; border-radius: 2px; background: #ffffff22; }
-html.ros-deck .ros.rfx .rfd-rtrack i.done { background: var(--tone); opacity: .5; }
-html.ros-deck .ros.rfx .rfd-rtrack i.now { height: 6px; margin-top: -1px; background: var(--tone); box-shadow: 0 0 10px color-mix(in srgb, var(--tone) 55%, transparent); }
-html.ros-deck .ros.rfx .rfd-rbar { height: 4px; border-radius: 3px; background: #ffffff17; overflow: hidden; }
-html.ros-deck .ros.rfx .rfd-rbar i { display: block; height: 100%; min-width: 3px; background: var(--tone); }
-html.ros-deck .ros.rfx .rfd-rfoot { font-size: 12px; line-height: 1.35; color: var(--ros-muted, #a6a7b5); overflow-wrap: anywhere; }
-html.ros-deck .ros.rfx .rfd-rfoot.wait { color: var(--ros-amber, #ffa940); }
-html.ros-deck .ros.rfx .rfd-rfoot.you { color: var(--ros-yellow, #fcee0a); font-weight: 600; }
-html.ros-deck .ros.rfx .rfd-rfoot.you i { font-size: 10px; }
+html.ros-deck .ros.ros.rfx .rfd-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: start; gap: 5px 10px; width: 100%; margin: 0 0 3px; padding: 9px 10px 10px; border: 1px solid transparent; border-radius: 8px; color: var(--tone); --btn-hover: #ffffff0b; --btn-on: #ffffff14; }
+html.ros-deck .ros.ros.rfx .rfd-row:hover { background: #ffffff0b; }
+html.ros-deck .ros.ros.rfx .rfd-row.sel { border-color: #ffffff30; background: #ffffff14; box-shadow: inset 3px 0 0 var(--tone); color: var(--tone); }
+html.ros-deck .ros.ros.rfx .rfd-rico { position: relative; grid-row: span 2; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 6px; background: #ffffff0a; box-shadow: inset 0 0 0 1px #ffffff20; font-size: 14px; overflow: hidden; }
+html.ros-deck .ros.ros.rfx .rfd-rico img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
+html.ros-deck .ros.ros.rfx .rfd-rtx { min-width: 0; }
+html.ros-deck .ros.ros.rfx .rfd-rtx b { display: block; font: 600 14px/1.3 var(--ros-body); color: #fff; overflow-wrap: anywhere; }
+html.ros-deck .ros.ros.rfx .rfd-rtx small, html.ros-deck .ros.ros.rfx .rfd-rside small { display: block; margin: 1px 0 0; font-size: 12px; line-height: 1.35; color: var(--ros-muted, #a6a7b5); }
+html.ros-deck .ros.ros.rfx .rfd-rside { text-align: right; max-width: 112px; }
+html.ros-deck .ros.ros.rfx .rfd-rside b { display: block; font: 600 12px/1.4 var(--ros-body); overflow-wrap: anywhere; }
+html.ros-deck .ros.ros.rfx .rfd-rside small { font-family: var(--deck-mono, monospace); font-size: 11.5px; }
+html.ros-deck .ros.ros.rfx :is(.rfd-rtrack, .rfd-rbar, .rfd-rfoot) { grid-column: 2 / -1; }
+html.ros-deck .ros.ros.rfx .rfd-rtrack { display: flex; gap: 4px; }
+html.ros-deck .ros.ros.rfx .rfd-rtrack i { flex: 1; height: 4px; border-radius: 2px; background: #ffffff22; }
+html.ros-deck .ros.ros.rfx .rfd-rtrack i.done { background: var(--tone); opacity: .5; }
+html.ros-deck .ros.ros.rfx .rfd-rtrack i.now { height: 6px; margin-top: -1px; background: var(--tone); box-shadow: 0 0 10px color-mix(in srgb, var(--tone) 55%, transparent); }
+html.ros-deck .ros.ros.rfx .rfd-rbar { height: 4px; border-radius: 3px; background: #ffffff17; overflow: hidden; }
+html.ros-deck .ros.ros.rfx .rfd-rbar i { display: block; height: 100%; min-width: 3px; background: var(--tone); }
+html.ros-deck .ros.ros.rfx .rfd-rfoot { font-size: 12px; line-height: 1.35; color: var(--ros-muted, #a6a7b5); overflow-wrap: anywhere; }
+html.ros-deck .ros.ros.rfx .rfd-rfoot.wait { color: var(--ros-amber, #ffa940); }
+html.ros-deck .ros.ros.rfx .rfd-rfoot.you { color: var(--ros-yellow, #fcee0a); font-weight: 600; }
+html.ros-deck .ros.ros.rfx .rfd-rfoot.you i { font-size: 10px; }
 
 /* ---- the selected deal ---- */
-html.ros-deck .ros.rfx .rfd-pane { min-width: 0; min-height: 0; overflow: hidden auto; border: 1px solid var(--deck-line2, #ffffff2e); border-radius: 10px; background: var(--deck-glass, #101119ec); }
-html.ros-deck .ros.rfx .rfd-deal { display: grid; gap: 12px; padding: 16px 18px 22px; }
-html.ros-deck .ros.rfx .rfd-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; }
-html.ros-deck .ros.rfx .rfd-back { display: none; grid-column: 1 / -1; justify-self: start; align-items: center; gap: 7px; padding: 5px 10px 5px 6px; color: var(--ros-cyan, #5ef6ff); }
-html.ros-deck .ros.rfx .rfd-back:hover { color: #fff; }
-html.ros-deck .ros.rfx .rfd-back i { font-size: 11px; }
-html.ros-deck .ros.rfx .rfd-art { position: relative; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 8px; background: #ffffff0a; box-shadow: inset 0 0 0 1px #ffffff20; color: var(--tone); font-size: 21px; overflow: hidden; }
-html.ros-deck .ros.rfx .rfd-art img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
-html.ros-deck .ros.rfx .rfd-label { display: block; margin: 0; font: 700 11px/1.4 var(--deck-mono, monospace); letter-spacing: 1.3px; text-transform: uppercase; color: var(--tone); }
-html.ros-deck .ros.rfx .rfd-title { min-width: 0; }
-html.ros-deck .ros.rfx .rfd-title h2 { margin: 1px 0 0; padding: 0; border: 0; font: 700 23px/1.15 var(--ros-head); letter-spacing: .01em; text-transform: none; text-shadow: none; color: #fff; overflow-wrap: anywhere; }
-html.ros-deck .ros.rfx .rfd-title h2 a { color: inherit; cursor: pointer; }
-html.ros-deck .ros.rfx .rfd-title h2 a:hover { color: var(--ros-cyan, #5ef6ff); text-shadow: none; }
-html.ros-deck .ros.rfx .rfd-title h2 span { color: var(--ros-muted, #a6a7b5); font-weight: 600; }
-html.ros-deck .ros.rfx .rfd-title p { margin: 3px 0 0; font-size: 13px; line-height: 1.4; color: var(--ros-muted, #a6a7b5); }
-html.ros-deck .ros.rfx .rfd-sum { text-align: right; }
-html.ros-deck .ros.rfx .rfd-sum > b { display: block; font: 700 25px/1.1 var(--ros-head); color: #fff; white-space: nowrap; }
-html.ros-deck .ros.rfx .rfd-sum > span { display: inline-flex; gap: 5px; margin-top: 4px; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-chip { border-radius: 4px; border-color: #ffffff2e; }
+html.ros-deck .ros.ros.rfx .rfd-pane { min-width: 0; min-height: 0; overflow: hidden auto; border: 1px solid var(--deck-line2, #ffffff2e); border-radius: 10px; background: var(--deck-glass, #101119ec); }
+html.ros-deck .ros.ros.rfx .rfd-deal { display: grid; gap: 12px; padding: 16px 18px 22px; }
+html.ros-deck .ros.ros.rfx .rfd-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; }
+html.ros-deck .ros.ros.rfx .rfd-back { display: none; grid-column: 1 / -1; justify-self: start; align-items: center; gap: 7px; padding: 5px 10px 5px 6px; color: var(--ros-cyan, #5ef6ff); --btn-hover: #ffffff0b; }
+html.ros-deck .ros.ros.rfx .rfd-back:hover { color: #fff; }
+html.ros-deck .ros.ros.rfx .rfd-back i { font-size: 11px; }
+html.ros-deck .ros.ros.rfx .rfd-art { position: relative; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 8px; background: #ffffff0a; box-shadow: inset 0 0 0 1px #ffffff20; color: var(--tone); font-size: 21px; overflow: hidden; }
+html.ros-deck .ros.ros.rfx .rfd-art img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
+html.ros-deck .ros.ros.rfx .rfd-label { display: block; margin: 0; font: 700 11px/1.4 var(--deck-mono, monospace); letter-spacing: 1.3px; text-transform: uppercase; color: var(--tone); }
+html.ros-deck .ros.ros.rfx .rfd-title { min-width: 0; }
+html.ros-deck .ros.ros.rfx .rfd-title h2 { margin: 1px 0 0; padding: 0; border: 0; font: 700 23px/1.15 var(--ros-head); letter-spacing: .01em; text-transform: none; text-shadow: none; color: #fff; overflow-wrap: anywhere; }
+html.ros-deck .ros.ros.rfx .rfd-title h2 a { color: inherit; cursor: pointer; }
+html.ros-deck .ros.ros.rfx .rfd-title h2 a:hover { color: var(--ros-cyan, #5ef6ff); text-shadow: none; }
+html.ros-deck .ros.ros.rfx .rfd-title h2 span { color: var(--ros-muted, #a6a7b5); font-weight: 600; }
+html.ros-deck .ros.ros.rfx .rfd-title p { margin: 3px 0 0; font-size: 13px; line-height: 1.4; color: var(--ros-muted, #a6a7b5); }
+html.ros-deck .ros.ros.rfx .rfd-sum { text-align: right; }
+html.ros-deck .ros.ros.rfx .rfd-sum > b { display: block; font: 700 25px/1.1 var(--ros-head); color: #fff; white-space: nowrap; }
+html.ros-deck .ros.ros.rfx .rfd-sum > span { display: inline-flex; gap: 5px; margin-top: 4px; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-chip { border-radius: 4px; border-color: #ffffff2e; }
 
 /* the stages: finished ones are quiet, the current one is taller and brighter, as on Home */
-html.ros-deck .ros.rfx .rfd-track { display: flex; gap: 5px; margin: 2px 0 0; padding: 0; list-style: none; }
-html.ros-deck .ros.rfx .rfd-track li { flex: 1; min-width: 0; display: grid; align-content: start; gap: 6px; margin: 0; padding: 0; color: var(--ros-dim, #7b7d8c); font: 600 11.5px/1.25 var(--ros-body); overflow-wrap: anywhere; cursor: help; }
-html.ros-deck .ros.rfx .rfd-track li i { height: 4px; border-radius: 2px; background: #ffffff22; }
-html.ros-deck .ros.rfx .rfd-track li.done { color: var(--ros-soft, #d4d6e2); }
-html.ros-deck .ros.rfx .rfd-track li.done i { background: var(--tone); opacity: .5; }
-html.ros-deck .ros.rfx .rfd-track li.now { color: var(--tone); }
-html.ros-deck .ros.rfx .rfd-track li.now i { height: 6px; margin-top: -1px; background: var(--tone); box-shadow: 0 0 10px color-mix(in srgb, var(--tone) 55%, transparent); }
+html.ros-deck .ros.ros.rfx .rfd-track { display: flex; gap: 5px; margin: 2px 0 0; padding: 0; list-style: none; }
+html.ros-deck .ros.ros.rfx .rfd-track li { flex: 1; min-width: 0; display: grid; align-content: start; gap: 6px; margin: 0; padding: 0; color: var(--ros-dim, #7b7d8c); font: 600 11.5px/1.25 var(--ros-body); overflow-wrap: anywhere; cursor: help; }
+html.ros-deck .ros.ros.rfx .rfd-track li i { height: 4px; border-radius: 2px; background: #ffffff22; }
+html.ros-deck .ros.ros.rfx .rfd-track li.done { color: var(--ros-soft, #d4d6e2); }
+html.ros-deck .ros.ros.rfx .rfd-track li.done i { background: var(--tone); opacity: .5; }
+html.ros-deck .ros.ros.rfx .rfd-track li.now { color: var(--tone); }
+html.ros-deck .ros.ros.rfx .rfd-track li.now i { height: 6px; margin-top: -1px; background: var(--tone); box-shadow: 0 0 10px color-mix(in srgb, var(--tone) 55%, transparent); }
 
 /* where it stands, who it waits for, and the next decision */
-html.ros-deck .ros.rfx .rfd-now { display: grid; gap: 9px; padding: 13px 15px 14px; border: 1px solid color-mix(in srgb, var(--tone) 36%, transparent); border-radius: 10px; background: linear-gradient(125deg, color-mix(in srgb, var(--tone) 9%, #15161e), #10111a 70%); }
-html.ros-deck .ros.rfx .rfd-nowhead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-html.ros-deck .ros.rfx .rfd-state { font: 700 20px/1.2 var(--ros-head); color: #fff; cursor: help; }
-html.ros-deck .ros.rfx .rfd-turn { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 4px; font: 600 12.5px/1.4 var(--ros-body); }
-html.ros-deck .ros.rfx .rfd-turn i { font-size: 10.5px; }
-html.ros-deck .ros.rfx .rfd-turn.you { background: #fcee0a20; color: var(--ros-yellow, #fcee0a); }
-html.ros-deck .ros.rfx .rfd-turn.wait { background: #ffa9401c; color: var(--ros-amber, #ffa940); }
-html.ros-deck .ros.rfx .rfd-n { margin-left: auto; font: 400 11px var(--deck-mono, monospace); letter-spacing: .4px; color: var(--ros-muted, #a6a7b5); }
-html.ros-deck .ros.rfx .rfd-note { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ros-soft, #d4d6e2); overflow-wrap: anywhere; white-space: pre-line; }
-html.ros-deck .ros.rfx .rfd-note.dim { font-size: 12.5px; color: var(--ros-muted, #a6a7b5); }
-html.ros-deck .ros.rfx .rfd-deal .rfd-acts { margin: 3px 0 0; gap: 8px; }
-html.ros-deck .ros.rfx .rfd-deal .rfd-acts:not(:has(button)) { display: none; }
-html.ros-deck .ros.rfx .rfd-deal .rfd-acts .ros-btn { height: auto; min-height: 30px; padding-block: 6px; white-space: normal; text-align: left; }
-html.ros-deck .ros.rfx .rfd-deal .rfd-acts .ros-btn.rfx-go { min-height: 36px; padding-inline: 16px 20px; font-size: 15.5px; }
-html.ros-deck .ros.rfx .rfd-deal .rfd-acts .ros-mini { min-height: 28px; height: auto; padding: 5px 10px; font-size: 12px; }
+html.ros-deck .ros.ros.rfx .rfd-now { display: grid; gap: 9px; padding: 13px 15px 14px; border: 1px solid color-mix(in srgb, var(--tone) 36%, transparent); border-radius: 10px; background: linear-gradient(125deg, color-mix(in srgb, var(--tone) 9%, #15161e), #10111a 70%); }
+html.ros-deck .ros.ros.rfx .rfd-nowhead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+html.ros-deck .ros.ros.rfx .rfd-state { font: 700 20px/1.2 var(--ros-head); color: #fff; cursor: help; }
+html.ros-deck .ros.ros.rfx .rfd-turn { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 4px; font: 600 12.5px/1.4 var(--ros-body); }
+html.ros-deck .ros.ros.rfx .rfd-turn i { font-size: 10.5px; }
+html.ros-deck .ros.ros.rfx .rfd-turn.you { background: #fcee0a20; color: var(--ros-yellow, #fcee0a); }
+html.ros-deck .ros.ros.rfx .rfd-turn.wait { background: #ffa9401c; color: var(--ros-amber, #ffa940); }
+html.ros-deck .ros.ros.rfx .rfd-n { margin-left: auto; font: 400 11px var(--deck-mono, monospace); letter-spacing: .4px; color: var(--ros-muted, #a6a7b5); }
+html.ros-deck .ros.ros.rfx .rfd-note { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ros-soft, #d4d6e2); overflow-wrap: anywhere; white-space: pre-line; }
+html.ros-deck .ros.ros.rfx .rfd-note.dim { font-size: 12.5px; color: var(--ros-muted, #a6a7b5); }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfd-acts { margin: 3px 0 0; gap: 8px; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfd-acts:not(:has(button)) { display: none; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfd-acts .ros-btn { height: auto; min-height: 30px; padding-block: 6px; white-space: normal; text-align: left; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfd-acts .ros-btn.rfx-go { min-height: 36px; padding-inline: 16px 20px; font-size: 15.5px; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfd-acts .ros-mini { min-height: 28px; height: auto; padding: 5px 10px; font-size: 12px; }
 
 /* the cards under it: the Negotiation, the figures, the Haggle, a GM's recovery panel */
 html.ros-deck .ros.ros.rfx .rfd-card { display: grid; gap: 8px; margin: 0; padding: 12px 14px 13px; border: 1px solid var(--deck-line2, #ffffff2e); border-radius: 10px; background: var(--ros-panel, #181920); }
-html.ros-deck .ros.rfx .rfd-ch { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; font: 700 11px/1.4 var(--deck-mono, monospace); letter-spacing: 1.3px; text-transform: uppercase; text-shadow: none; color: var(--ros-muted, #a6a7b5); }
-html.ros-deck .ros.rfx .rfd-ch i { color: var(--ros-amber, #ffa940); font-size: 12px; }
-html.ros-deck .ros.rfx .rfd-deal :is(.rfx-rev, .rfx-hand, .rfx-arrives, .rfx-terms, .rfx-haggled, .rfx-met, .rfx-deal, .rfx-acts, .rfx-priv) { margin: 0; }
-html.ros-deck .ros.rfx .rfd-deal :is(.rfx-rev, .rfx-hand, .rfx-haggled) { border-radius: 0 5px 5px 0; font-size: 12.5px; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-rev { background: #fcee0a12; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-arrives { display: grid; gap: 6px; font-size: 13px; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-arrives b { color: var(--tone); }
-html.ros-deck .ros.rfx .rfd-deal .rfx-bar { height: 5px; margin: 0; border-radius: 3px; background: #ffffff17; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-bar i { background: var(--tone); box-shadow: none; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-term { border-bottom-color: var(--deck-line, #ffffff19); font-size: 12.5px; padding: 6px 0; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-term:last-child, html.ros-deck .ros.rfx .rfd-deal .rfx-facts > div:last-child { border-bottom: 0; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-facts > div { border-bottom-color: var(--deck-line, #ffffff19); }
-html.ros-deck .ros.rfx .rfd-deal .rfx-deal label, html.ros-deck .ros.rfx .rfd-deal .rfx-met { font-size: 12.5px; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-nrow { padding: 8px 0; border-bottom-color: var(--deck-line, #ffffff19); font-size: 13px; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-nrow > b { font: 700 11px/1.3 var(--deck-mono, monospace); letter-spacing: 1.1px; color: var(--ros-muted, #a6a7b5); }
-html.ros-deck .ros.rfx .rfd-deal .rfx-nrow > .rfx-met { flex: 1 1 190px; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-kinds .rfx-kind { height: 28px; border-radius: 4px; border-color: #ffffff22; background: #20212a; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-ntiles { margin: 4px 0 0; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-ntiles > div { padding: 8px 12px 9px; border-color: var(--deck-line2, #ffffff2e); border-radius: 8px; background: #0e0f16; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-ntiles small { font: 700 10.5px/1.4 var(--deck-mono, monospace); letter-spacing: 1.1px; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-ntiles b { font-size: 22px; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-nego .rfx-acts .ros-note { flex: 1 1 180px; margin: 0; text-align: right; }
-html.ros-deck .ros.rfx .rfd-deal .rfx-panel { border-color: color-mix(in srgb, var(--ros-cyan, #5ef6ff) 40%, transparent); }
-html.ros-deck .ros.rfx .rfd-deal .rfx-panel .ros-hd { margin: 0; }
-html.ros-deck .ros.rfx .rfd-deal details.rfd-card { display: block; }
-html.ros-deck .ros.rfx .rfd-deal details.rfd-card > summary { cursor: pointer; }
+html.ros-deck .ros.ros.rfx .rfd-ch { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; font: 700 11px/1.4 var(--deck-mono, monospace); letter-spacing: 1.3px; text-transform: uppercase; text-shadow: none; color: var(--ros-muted, #a6a7b5); }
+html.ros-deck .ros.ros.rfx .rfd-ch i { color: var(--ros-amber, #ffa940); font-size: 12px; }
+html.ros-deck .ros.ros.rfx .rfd-deal :is(.rfx-rev, .rfx-hand, .rfx-arrives, .rfx-terms, .rfx-haggled, .rfx-met, .rfx-deal, .rfx-acts, .rfx-priv) { margin: 0; }
+html.ros-deck .ros.ros.rfx .rfd-deal :is(.rfx-rev, .rfx-hand, .rfx-haggled) { border-radius: 0 5px 5px 0; font-size: 12.5px; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-rev { background: #fcee0a12; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-arrives { display: grid; gap: 6px; font-size: 13px; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-arrives b { color: var(--tone); }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-bar { height: 5px; margin: 0; border-radius: 3px; background: #ffffff17; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-bar i { background: var(--tone); box-shadow: none; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-term { border-bottom-color: var(--deck-line, #ffffff19); font-size: 12.5px; padding: 6px 0; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-term:last-child, html.ros-deck .ros.ros.rfx .rfd-deal .rfx-facts > div:last-child { border-bottom: 0; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-facts > div { border-bottom-color: var(--deck-line, #ffffff19); }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-deal label, html.ros-deck .ros.ros.rfx .rfd-deal .rfx-met { font-size: 12.5px; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfd-nego { margin: 0; padding: 0; border: 0; background: none; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfd-nego .rfx-nrow:first-child { padding-top: 2px; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-nrow { padding: 8px 0; border-bottom-color: var(--deck-line, #ffffff19); font-size: 13px; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-nrow > b { font: 700 11px/1.3 var(--deck-mono, monospace); letter-spacing: 1.1px; color: var(--ros-muted, #a6a7b5); }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-nrow > .rfx-met { flex: 1 1 190px; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-kinds .rfx-kind { height: 28px; border-radius: 4px; border-color: #ffffff22; background: #20212a; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-ntiles { margin: 4px 0 0; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-ntiles > div { padding: 8px 12px 9px; border-color: var(--deck-line2, #ffffff2e); border-radius: 8px; background: #0e0f16; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-ntiles small { font: 700 10.5px/1.4 var(--deck-mono, monospace); letter-spacing: 1.1px; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-ntiles b { font-size: 22px; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-nego .rfx-acts .ros-note { flex: 1 1 180px; margin: 0; text-align: right; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-panel { border-color: color-mix(in srgb, var(--ros-cyan, #5ef6ff) 40%, transparent); }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-panel .ros-hd { margin: 0; }
+html.ros-deck .ros.ros.rfx .rfd-deal details.rfd-card { display: block; }
+html.ros-deck .ros.ros.rfx .rfd-deal details.rfd-card > summary { cursor: pointer; }
 
 /* ---- a narrow window (the console's Compact, 420 wide): the queue, or the deal with a way back ---- */
 @container rfd (max-width: 720px) {
-  html.ros-deck .ros.rfx .rfd { grid-template-columns: minmax(0, 1fr); padding: 8px; }
-  html.ros-deck .ros.rfx .rfd:not(.rfd-open) > .rfd-pane, html.ros-deck .ros.rfx .rfd.rfd-open > .rfd-list { display: none; }
-  html.ros-deck .ros.rfx .rfd-back { display: inline-flex; }
-  html.ros-deck .ros.rfx .rfd-deal { padding: 12px 12px 18px; }
-  html.ros-deck .ros.rfx .rfd-art { width: 44px; height: 44px; font-size: 17px; }
-  html.ros-deck .ros.rfx .rfd-title h2 { font-size: 19px; }
-  html.ros-deck .ros.rfx .rfd-sum > b { font-size: 20px; }
-  html.ros-deck .ros.rfx .rfd-track li span { font-size: 10.5px; }
-  html.ros-deck .ros.rfx .rfd-deal .rfx-ntiles { grid-template-columns: minmax(0, 1fr); }
-  html.ros-deck .ros.rfx .rfd-deal .rfx-nrow > b { flex-basis: 100%; }
-  html.ros-deck .ros.rfx .rfd-deal .rfx-nrow > :is(.rfx-haggled, .rfx-deal) { margin-left: 0; }
-  html.ros-deck .ros.rfx .rfd-deal :is(.rfx-choice, .rfx-facts > div) { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  html.ros-deck .ros.rfx .rfd-root > .ros-top { padding: 6px 8px; }
-  html.ros-deck .ros.rfx .rfd-root > .ros-top .rfx-auth { display: none; }
+  html.ros-deck .ros.ros.rfx .rfd { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+  html.ros-deck .ros.ros.rfx .rfd:not(.rfd-open) > .rfd-pane, html.ros-deck .ros.ros.rfx .rfd.rfd-open > .rfd-list { display: none; }
+  html.ros-deck .ros.ros.rfx .rfd-back { display: inline-flex; }
+  html.ros-deck .ros.ros.rfx .rfd-deal { padding: 12px 12px 18px; }
+  html.ros-deck .ros.ros.rfx .rfd-art { width: 44px; height: 44px; font-size: 17px; }
+  html.ros-deck .ros.ros.rfx .rfd-title h2 { font-size: 19px; }
+  html.ros-deck .ros.ros.rfx .rfd-sum > b { font-size: 20px; }
+  html.ros-deck .ros.ros.rfx .rfd-track li span { font-size: 10.5px; }
+  html.ros-deck .ros.ros.rfx .rfd-deal .rfx-ntiles { grid-template-columns: minmax(0, 1fr); }
+  html.ros-deck .ros.ros.rfx .rfd-deal .rfx-nrow > b { flex-basis: 100%; }
+  html.ros-deck .ros.ros.rfx .rfd-deal .rfx-nrow > :is(.rfx-haggled, .rfx-deal) { margin-left: 0; }
+  html.ros-deck .ros.ros.rfx .rfd-deal :is(.rfx-choice, .rfx-facts > div) { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  html.ros-deck .ros.ros.rfx .rfd-root > .ros-top { padding: 6px 8px; }
+  html.ros-deck .ros.ros.rfx .rfd-root > .ros-top .rfx-auth { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { html.ros-deck .ros.rfx .rfd * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { html.ros-deck .ros.ros.rfx .rfd * { transition: none !important; } }

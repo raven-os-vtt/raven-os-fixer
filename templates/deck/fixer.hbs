@@ -66,7 +66,7 @@
     <aside class="rfd-list" aria-label="{{deck.name}}">
       <div class="rfd-lhead">
         <div class="rfd-seg" role="group" aria-label="Open or finished">{{#each deck.seg}}<button type="button" class="{{#if on}}on{{/if}}" aria-pressed="{{on}}" data-action="deckSeg" data-on="{{value}}">{{label}}{{#if n}} <em>{{n}}</em>{{/if}}</button>{{/each}}</div>
-        {{#if deck.tools.length}}<div class="rfd-tools">{{#each deck.tools}}<button type="button" class="rfd-tool" data-action="{{action}}" {{#if id}}data-id="{{id}}"{{/if}} {{#if list}}data-list="{{list}}"{{/if}} {{#if on}}data-on="{{on}}"{{/if}} title="{{tip}}"><i class="{{icon}}" aria-hidden="true"></i><span>{{text}}</span></button>{{/each}}</div>{{/if}}
+        {{#if deck.listTools.length}}<div class="rfd-tools">{{#each deck.listTools}}<button type="button" class="rfd-tool" data-action="{{action}}" {{#if id}}data-id="{{id}}"{{/if}} {{#if list}}data-list="{{list}}"{{/if}} {{#if on}}data-on="{{on}}"{{/if}} title="{{tip}}"><i class="{{icon}}" aria-hidden="true"></i><span>{{text}}</span></button>{{/each}}</div>{{/if}}
       </div>
       <div class="rfd-queue ros-scroll">
         {{#each deck.notes}}<p class="rfd-gnote">{{this}}</p>{{/each}}
@@ -153,6 +153,7 @@
     {{#if (eq tab "shop")}}{{#if detail.choose}}<button type="button" class="ros-btn gear" disabled>Choose how to get it</button>{{/if}}{{#if detail.button}}<button type="button" class="ros-btn gear" data-action="request" {{#if noRecord}}disabled{{/if}} {{#if busy}}disabled{{/if}}>{{detail.button}}</button>{{/if}}{{/if}}
     {{#if (eq tab "gigs")}}{{#if isGM}}<button type="button" class="ros-btn gear" data-action="gigNew">Send a gig…</button>{{/if}}{{/if}}
     {{#if (eq tab "merchants")}}<button type="button" class="ros-btn gear" data-action="merchantEdit" data-id="">Add merchant…</button>{{/if}}
+    {{#if deck}}{{#each deck.tools}}<button type="button" class="rfd-tool" data-action="{{action}}" {{#if id}}data-id="{{id}}"{{/if}} {{#if list}}data-list="{{list}}"{{/if}} {{#if on}}data-on="{{on}}"{{/if}} title="{{tip}}"><i class="{{icon}}" aria-hidden="true"></i><span>{{text}}</span></button>{{/each}}{{/if}}
     <span class="ros-status" role="status">{{status}}</span>
   </footer>
 </div>
