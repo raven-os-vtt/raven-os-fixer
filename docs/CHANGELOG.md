@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.1 (2026-12-27, branch `deck`, not released)
+From Orrin's Fixer review 01 of the first cut.
+- **What a Fixer made on a small job was shown 5eb short** in "Just in", "While you were out" and Home's Recent when a won Haggle with the dealer met a purchase made for him (up to 100eb an item): the news counted the list price. It now counts the dealer's price after the Haggle, as the desk's figures always did. Money was never wrong, only this line. Classic too.
+- **Deck: the deal in view stays in view.** A finished deal is followed into History, an order just placed is the one selected, and when a deal is gone altogether nothing is selected. The window never moves on to another deal by itself.
+- **Deck: the selected job says what there is to do:** "Set terms" where Home says "See the job".
+- A GM at the dealer no longer reads that the Fixer can haggle there, and a Fixer short of money is no longer told to: both Haggles are in the Negotiation since 0.18.0. Classic too.
+- Tests for the Deck page (`tests/deck-ui.test.mjs`).
+
 ## 0.19.0 (2026-12-27, branch `deck`, not released)
 The first cut of the Fixer on Deck, the new RAVEN//OS interface (Interface Core 0.21, still a preview). Classic is untouched: its templates, its look and every rule are as in 0.18.1, and nothing here runs unless a player has picked Deck.
 - **A short queue beside one selected deal.** On Deck, Requisitions, the Fixer desk and My orders are a list on the left and one deal on the right. A row says what it is, whose it is, how far it is and what it waits for, in the words and stages Home uses; the deal shows where it stands, who it waits for and the next decision first, then the Negotiation, the figures, the Haggle and a GM's tools.

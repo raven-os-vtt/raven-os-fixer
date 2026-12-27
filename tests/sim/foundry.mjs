@@ -192,7 +192,7 @@ export class Client {
       get actors() { return coll(() => Object.keys(w().actors), actor); }, get journal() { return coll(() => Object.keys(w().journals), journal); }, get folders() { return coll(() => Object.keys(w().folders), (id) => w().folders[id]); },
       get combats() { return w().combats; }, time: { get worldTime() { return w().time ?? 0; } }, system: { id: 'cyberpunk-red-core' }, packs: Object.assign(new DocMap([['sim.gear', pack]])),
       // The shared registry as Interface Core 0.9.2 answers; `registry: null` is an older Interface Core without one.
-      get modules() { return new Map([['pneuma-crewtools', { active: true, api: crewApi }], ['raven-os-interface-core', { active: true, api: { ...(w().registry ? { crews: { list: () => clone(w().registry) } } : {}), ...(S.contacts ? { contacts: S.contacts(self) } : {}) } }]]); },
+      get modules() { return new Map([['pneuma-crewtools', { active: true, api: crewApi }], ['raven-os-interface-core', { active: true, api: { ...(w().registry ? { crews: { list: () => clone(w().registry) } } : {}), ...(S.contacts ? { contacts: S.contacts(self) } : {}), ...(self.deck ? { deck: { on: true } } : {}) } }]]); },
       settings: { get: (_m, k) => clone(w().settings[k]), set: (_m, k, v) => self.send({ op: 'setting', key: k, value: v }), register: () => {} },
       i18n: { format: (k, d) => `${k.includes('increase') ? 'increased' : 'decreased'} by ${d.amount} to ${d.total}` },
     };
