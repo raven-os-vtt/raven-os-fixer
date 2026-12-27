@@ -1,9 +1,14 @@
 # Changelog
 
+## 0.18.1 (2026-12-27)
+- **An NPC client can be asked for more too.** From the moment the goods are found until the Fixer goes to meet them, "Ask … for more…" is on the deal, as on a crewmate's order. A GM answers for the client: "Fine" or "No". Until then the old price stands and the Fixer can still pay the dealer, but not hand it over. What a client agrees to on top is for the goods, not the delivery.
+- **The row says what the client pays now:** after a won Haggle, or a yes to more, the price at the top right, "offers …" and the console's line follow.
+- "It arrives now" is yellow inside the window too (0.18.0 only did it on the console).
+
 ## 0.18.0 (2026-12-27)
 After Kieran's pass on 0.17.2. Rules and the Desk change; records, settlement and money handling do not.
 - **Negotiation, a new step before Sourcing.** A job that waits for the Fixer is one card: what the client pays, what the dealer asks, how it is handed over, and what that leaves. Both Haggles happen here, with the client and with the dealer, for goods of any price. "Lock it in · start sourcing" sends the terms: on an NPC's job that is also the yes. Until then only a Haggle costs anything.
-- **No Haggle at the dealer any more.** What was won in the Negotiation still counts there, also when a GM changes the dealer's price: the Fixer pays it, passes it on to the buyer or walks away. A deal already standing at the dealer from 0.17 keeps a Haggle it made; one that had not haggled yet no longer can.
+- **No Haggle at the dealer any more.** What was won in the Negotiation still counts there, also when a GM changes the dealer's price: the Fixer pays it, passes it on to the buyer or walks away (on an NPC's job since 0.18.1). A deal already standing at the dealer from 0.17 keeps a Haggle it made; one that had not haggled yet no longer can.
 - **Another delivery price for one job**, set in the Negotiation. The standing delivery rate stays as it is.
 - **A contact takes 8 work hours** (was 12).
 - **The Desk is cleaner.** The work-hours panel is gone from the Shop, the Desk and Merchants: the hours stay in the header, and a click on them (or on "Hours to spend" on the console's Home) explains them once. The delivery rate is a button beside "Needs you", "Live" is a chip in the header, and finished deals are folded away.

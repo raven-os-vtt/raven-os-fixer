@@ -62,6 +62,7 @@ export function dealView(o, can, x) {
   // What this person can do, the one thing that moves it on first.
   const b = [];
   if (can.accept) b.push(B('accept', `Fine, ${eb(o.pending.total)}`, 'go'), B('decline', `No, ${eb(o.pending.original)} it is`, 'mini'));
+  if (can.answer) b.push(B('answer', `Fine, ${eb(o.pending.total)}`, 'go', { go: 'yes' }), B('answer', `No, ${eb(o.pending.original)} it is`, 'mini', { go: 'no' }));
   if (can.fine) b.push(B('fine', `Take ${eb(o.bid.total)}`, 'go'));
   if (can.receive) b.push(B('receive', `Pay ${due}`, 'go'));
   if (can.buy) b.push(B('buy', `Pay the dealer ${cost}`, 'go'));
@@ -77,7 +78,7 @@ export function dealView(o, can, x) {
     if (can['meet-dealer']) b.push(...(bad ? [B('move', 'They hand it over after all', 'go', { go: 'hand' }), B('move', `The dealer keeps the ${money}…`, 'bad', { go: 'rob' }), B('move', `${fixer} takes it without paying…`, 'amber', { go: 'take' }), B('move', 'No deal, nobody paid…', 'mini', { go: 'off' }), say] : [B('move', 'Hand it over', 'go', { go: 'hand' }), say, shit, B('move', 'Call it off…', 'bad', { go: 'off' })]));
     if (can['meet-client']) b.push(...(bad ? [B('stand', `They pay ${due} after all`, 'go', { side: 'npc' }), B('move', 'They got away with it…', 'bad', { go: 'rob' }), B('move', `${fixer} keeps the goods, no deal…`, 'amber', { go: 'off' }), B('move', 'The goods are gone…', 'mini', { go: 'gone' }), say] : [B('stand', o.bid ? `Pay ${due} after all` : `Pay ${due} and take it`, 'go', { side: 'npc' }),
       ...(can.bid && part.fee && o.bid?.total !== o.charge - part.fee ? [B('bid', `Not for the delivery: ${eb(o.charge - part.fee)}`, 'amber', { what: 'fee', total: o.charge - part.fee })] : []), ...(can.bid && o.charge > 0 ? [B('bid', 'Pay less…', 'amber', { what: 'less' })] : []), say, shit, B('move', 'Walk away…', 'bad', { go: 'off' })]));
-    if (can.arrive) b.push(B('arrive', 'It arrives now', 'green'));
+    if (can.arrive) b.push(B('arrive', 'It arrives now', 'go'));
     if (can.asks) b.push(B('asks', `Dealer's price: ${eb(asking(o))}…`, 'amber'));
     if (can.dealer) b.push(B('dealer', "I'll play the dealer", 'yellow')); if (can.undealer) b.push(B('undealer', 'Let the dealer run by himself', 'purple'));
     if (can['meet-say']) b.push(B('move', 'Say something as the dealer…', 'cyan', { go: 'say' }));

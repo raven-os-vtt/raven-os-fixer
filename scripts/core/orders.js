@@ -93,7 +93,7 @@ const OPEN = new Set([STATE.REQUESTED, STATE.ACCEPTED, STATE.REVISED, STATE.READ
 const CUSTOMER = new Set(['request', 'accept', 'decline', 'cancel', 'receive']);
 const EITHER = new Set(['out']);
 const FIXER = new Set(['revise', 'fulfil', 'refuse', 'take', 'haggle', 'give', 'buy', 'walk', 'fine']);
-const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'returned', 'step', 'resume', 'pause', 'review', 'decide', 'rgate', 'rstep', 'refunded', 'reconcile', 'ack', 'stand', 'keep', 'eta', 'asks', 'dealer', 'meet', 'gate', 'ended', 'undo', 'fee', 'bid']);
+const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'returned', 'step', 'resume', 'pause', 'review', 'decide', 'rgate', 'rstep', 'refunded', 'reconcile', 'ack', 'stand', 'keep', 'eta', 'asks', 'dealer', 'meet', 'gate', 'ended', 'undo', 'fee', 'bid', 'answer']);
 /**
  * Why an order is not settling yet. `gm: true` kinds need a GM to change something; the others clear by themselves.
  * A wait may carry `private: { actorId, text }`: detail for that character's player only (a shortfall, never shown to the other side).
@@ -133,8 +133,10 @@ export function validRequest(e) {
 /** How the goods can change hands. 'either' leaves the choice to the Fixer. */
 export const HANDOFFS = Object.freeze(['collection', 'delivery', 'either']);
 export const handoffsOf = (npc) => (npc?.handoff === 'either' ? ['collection', 'delivery'] : HANDOFFS.includes(npc?.handoff) ? [npc.handoff] : []);
-/** What the NPC pays for the goods: the offer, or what a won Haggle made of it. */
-export function goodsPay(order) {
+/** What the NPC pays for the goods: the offer, or what a won Haggle made of it, and what they agreed to on top since (`raise`, 0.18.0). */
+export const goodsPay = (order) => haggledPay(order) + (order.raise ?? 0);
+/** The same without the raise: what the Haggle itself came to. */
+export function haggledPay(order) {
   const h = order.haggle?.sale, offer = order.authorizedTotal; if (!h?.won) return offer;
   return h.onOffer ? saleAfter(offer, h.rank) : saleAfterOld(offer, order.line.unitPrice * order.line.qty, h.rank);
 }
@@ -169,7 +171,7 @@ export function foldOrder(events) {
   const notes = [], npc = req.npc && req.type === 'npcoffer' ? { ...req.npc } : null;
   const o = {
     id: req.orderId, v: req.v ?? 1, created: req.time,
-    customerUserId: npc ? null : req.author, customerActorId: npc ? null : req.customerActorId, npc, handoff: null, met: false, fee: null, fees: 0, haggle: { sale: null, buy: null }, deal: 'off', // an NPC has no player and no sheet
+    customerUserId: npc ? null : req.author, customerActorId: npc ? null : req.customerActorId, npc, raise: 0, handoff: null, met: false, fee: null, fees: 0, haggle: { sale: null, buy: null }, deal: 'off', // an NPC has no player and no sheet
     source: null, sourcedAt: null, returns: 0, returned: null, sides: [], hands: {}, kept: null, keeps: 0, eta: null, etas: 0, keepHours: false, calledOff: false,
     fixerUserId: req.fixerUserId ?? null, fixerActorId: req.fixerActorId ?? null, routeId: req.routeId,
     line: { ...req.line }, delivery: req.delivery ?? { kind: 'inventory' },
@@ -245,7 +247,7 @@ export function foldOrder(events) {
         break;
       }
       case 'revise': {
-        if (o.npc) { notes.push('Ignored a revised price: an NPC offer is taken or left.'); break; }
+        if (o.npc && !(o.track && e.total > o.charge)) { notes.push('Ignored a revised price: an NPC offer is taken or left, until the goods are found.'); break; }
         if (o.track) { // the dealer wants more, or he does: the buyer is asked, and the old price stands until they say yes
           if (!canRaise(o) || !(e.rev > o.lastRev) || !whole(e.total) || e.total === o.charge) { notes.push('Ignored a new price that no longer applied.'); break; }
           o.lastRev = e.rev; o.refused = null; if (e.total < o.charge) { o.charge = e.total; o.authorizedTotal = e.total; o.pending = null; break; } // less needs no yes
@@ -264,6 +266,10 @@ export function foldOrder(events) {
           o.pending = null; o.state = STATE.REQUESTED;
         } else notes.push('Ignored an approval of an offer that is no longer current.');
         break;
+      case 'answer': // a GM, for an NPC who was asked for more (0.18.0): yes or no. A no leaves the old price.
+        if (!canAnswer(o) || o.pending.rev !== e.rev || o.pending.total !== e.total) { notes.push('Ignored an answer to a price that is no longer asked.'); break; }
+        if (e.yes === true) { o.raise += o.pending.total - o.charge; o.charge = o.pending.total; } else o.refused = { total: o.pending.total, at: e.time };
+        o.pending = null; break;
       case 'decline':
         if (o.track && o.pending && o.pending.rev === e.rev && o.state === STATE.SETTLING) { o.refused = { total: o.pending.total, at: e.time }; o.pending = null; break; }
         if (o.state === STATE.REVISED && o.pending.rev === e.rev) { o.state = STATE.DECLINED; o.reason = 'Revised offer declined.'; o.pending = null; }
@@ -439,7 +445,9 @@ export function foldOrder(events) {
 }
 
 /** May the Fixer ask the buyer for another price? Once the goods are found, until he says the order is ready. */
-export const canRaise = (o) => !!o.track && !o.npc && !o.trouble && canEnd(o) && !o.hands.fixer && (atDealer(o) || onHim(o) || !!o.steps.buy);
+export const canRaise = (o) => !!o.track && !o.trouble && canEnd(o) && !o.hands.fixer && (atDealer(o) || onHim(o) || !!o.steps.buy);
+/** Is an NPC asked for more, and does a GM still have to answer for them? */
+export const canAnswer = (o) => !!o.npc && !!o.track && !!o.pending && o.state === STATE.SETTLING && !o.steps.wallet;
 /** May the Fixer leave? From the dealer until he has paid; from an NPC's job also with the goods, until he goes to meet them, and again when they offer less than he asked. */
 export const canWalk = (o) => (atDealer(o) && !o.buy && !o.gates.buy) || (atDealer(o) && !!o.buy && !o.gates.buy && !!o.paused?.kind.startsWith('funds')) || (!!o.npc && onHim(o) && !o.gates.wallet && (!o.hands.fixer || (!!o.bid && mayBid(o))));
 /** May a GM take the whole deal back? Any time after the claim, also when it is long done. */
@@ -500,7 +508,7 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
   if (fixer && order.state === STATE.APPROVAL && order.held?.state === STATE.REQUESTED) a.push('fulfil', 'refuse');
   if (fixer && order.state === STATE.READY && order.waiting) a.push('refuse'); // nothing is committed while it waits: the Fixer may still withdraw
   // A Hand Off: each side accepts for itself. A GM can accept for anyone, hold it, or call the deal off.
-  const waits = atHand(order), coming = inTransit(order), held = inHand(order) && coming, T = order.track, left = waits ? handsLeft(order).filter((s) => !T || s === 'fixer' || (order.hands.fixer && !order.pending)) : [];
+  const waits = atHand(order), coming = inTransit(order), held = inHand(order) && coming, T = order.track, left = waits ? handsLeft(order).filter((s) => !T || (s === 'fixer' && !(order.npc && order.pending)) || (order.hands.fixer && !order.pending)) : [];
   if (T) a.push(...trackActions(order, { mine, fixer, isGM }));
   if (mine && left.includes('customer')) a.push('receive');
   if (fixer && left.includes('fixer')) a.push('give');
@@ -523,6 +531,7 @@ function trackActions(o, { mine, fixer, isGM }) {
   if (fixer && canRaise(o)) a.push('revise');
   if (side && can && !o.npc && !(fixer && o.trouble) && !(fixer && canWalk(o))) a.push(...(o.out[other] ? ['out-yes', 'out-no'] : [o.out[side] ? 'out-back' : 'out-ask']));
   if (isGM) {
+    if (canAnswer(o)) a.push('answer');
     if (T1(o)) a.push('asks', o.dealer ? 'undealer' : 'dealer');
     const as = playing(o); if (as && !verdict(o)) a.push(`meet-${as}`); else if (o.dealer && T1(o)) a.push('meet-say');
     if (mayBid(o)) a.push('bid');
@@ -541,6 +550,7 @@ export function gmQueue(orders, { now = Date.now(), stuckMs = 60000 } = {}) {
   return orders.filter((o) => o.state === STATE.APPROVAL || o.state === STATE.ATTENTION || RECOVERY.has(o.state)
     || (o.state === STATE.READY && o.waiting && WAIT[o.waiting.kind]?.gm)
     || (o.state === STATE.SETTLING && o.paused && WAIT[o.paused.kind]?.gm)
+    || canAnswer(o)
     || (atHand(o) && (o.kept ? !o.track || !!o.hands.fixer : handsLeft(o).includes('npc') && (!o.track || (!!o.hands.fixer && !o.bid)))) // the client's side of a meeting, and what a GM chose to hold
     || (o.state === STATE.SETTLING && !o.paused && now - (o.claimedAt ?? 0) > stuckMs)
     || (o.state === STATE.REFUNDING && now - (o.updated ?? 0) > stuckMs));

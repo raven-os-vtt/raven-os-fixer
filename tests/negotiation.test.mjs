@@ -77,3 +77,37 @@ test('work hours in words, for the one place that explains them', () => {
   assert.equal(hoursLine('Ivars', { kind: 'ok', days: 5, bank: 1.5, reserved: 0 }), '41.5 hours Ivars can spend: 5 downtime days (40 hours) and 1.5h left over from a day already started.');
   assert.equal(hoursLine('Ivars', { kind: 'off' }), 'Purchases cost no time in this world.'); assert.match(hoursLine('Ivars', { kind: 'none' }), /no Crew Tools downtime account yet/);
 });
+
+/* ---- asking an NPC for more once the goods are found (Kieran, 2026-12-27) ---- */
+const atTheDealer = async (w) => { await post(w); const d = await open(w.steven, 'desk'); await d.act('lock', { id: 'n', handoff: 'collection', total: '700' }); await w.settle(); await run(w); assert.equal(w.order('n').paused.kind, 'found'); await w.gm.executor.gmAsk('n', 650); await w.settle(); return d; };
+const ask = async (w, d, total) => { api(w.steven).prompt = async () => ({ total, reason: 'The port is closed.' }); const said = await d.act('reprice', { id: 'n' }); await w.settle(); return said; };
+const can = (w, user) => w.gm.orders.actionsFor(w.order('n'), { userId: user, isGM: user === 'gm' });
+
+test('the dealer wants more: an NPC can be asked for more, a GM says yes for them, and that is what is paid', async () => {
+  const w = await setup(), d = await atTheDealer(w); assert.ok(can(w, 'steven').includes('revise')); assert.ok(!can(w, 'gm').includes('answer'));
+  assert.match(await ask(w, d, 700), /Ask for more than the 700eb/); assert.equal(w.order('n').pending, null);
+  await ask(w, d, 850); assert.deepEqual([w.order('n').pending.total, w.order('n').charge], [850, 700], 'the old price stands until there is an answer');
+  assert.ok(!can(w, 'steven').includes('accept'), 'he cannot answer himself'); const g = await open(w.gm, 'gm'), row = g.ctx.queue.find((o) => o.id === 'n');
+  assert.deepEqual(row.deal.first.filter((b) => b.action === 'answer').map((b) => b.text), ['Fine, 850eb', 'No, 700eb it is']);
+  await g.act('answer', { id: 'n', go: 'yes' }); await w.settle(); assert.deepEqual([w.order('n').charge, w.order('n').pending, w.gm.orders.payParts(w.order('n'))], [850, null, { goods: 850, bonus: 0, fee: 0 }], 'it is for the goods, not a delivery');
+  const before = w.eb('IVARS'); await d.act('buy', { id: 'n' }); await w.settle(); await run(w); assert.equal(w.eb('IVARS'), before - 650);
+  await d.act('give', { id: 'n' }); await w.settle(); await run(w); await w.gm.executor.gmStand('n', 'npc'); await w.settle(); await run(w); await run(w);
+  assert.deepEqual([w.order('n').state, w.eb('IVARS'), w.order('n').result.charge], ['delivered', before + 200, 850]); w.close();
+});
+
+test('the NPC says no: the old price stands; the Fixer cannot meet them while the question is open; two GMs answer once', async () => {
+  const w = await setup(), d = await atTheDealer(w), gm2 = await w.join('gm2'); await d.act('buy', { id: 'n' }); await w.settle(); await run(w);
+  await ask(w, d, 900); assert.ok(!can(w, 'steven').includes('give')); await w.gm.executor.gmAnswer('n', false); await w.settle();
+  await assert.rejects(gm2.executor.gmAnswer('n', true), /asking for more/); assert.deepEqual([w.order('n').charge, w.order('n').refused.total, w.order('n').pending], [700, 900, null]); assert.ok(can(w, 'steven').includes('give')); w.close();
+});
+
+test('an old answer to a price that is no longer asked changes nothing, and a player cannot write one', async () => {
+  const w = await setup(), d = await atTheDealer(w); await ask(w, d, 800); const old = w.order('n').pending.rev; await ask(w, d, 820);
+  await w.gm.store.append('answer', 'n', { rev: old, total: 800, yes: true }, old); await w.settle(); assert.deepEqual([w.order('n').charge, w.order('n').pending.total], [700, 820]);
+  await w.steven.store.append('answer', 'n', { rev: w.order('n').pending.rev, total: 820, yes: true }, 99).catch(() => {}); await w.settle(); assert.equal(w.order('n').charge, 700); w.close();
+});
+
+test('after a won Haggle the row says what the client pays now', async () => {
+  const w = await setup(); await post(w); await w.steven.store.append('haggle', 'n', { side: 'sale', mine: 30, theirs: 5, rank: 6, opponent: 'Rourke', onOffer: true, hours: 0.5 }, 0); await w.settle();
+  const o = await job(w); assert.deepEqual([o.total, o.charge], ['770eb', null]); assert.match(o.nego.client.said.text, /Won: 770eb for the goods/); w.close();
+});

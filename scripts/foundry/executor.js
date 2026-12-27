@@ -782,6 +782,11 @@ export async function gmBid(orderId, total, note = '') {
   if (!Number.isSafeInteger(total) || total < 0) throw new Error('It has to be a whole number of eb.'); if (total >= o.charge) throw new Error(`That is what they were asked. Pay it, or offer less than ${eb(o.charge)}.`); if (total === o.bid?.total) throw new Error('That is on the table already.');
   await append('bid', o.id, { total, note: String(note).trim().slice(0, 200) || null }, o.bids, `${game.user.name}: ${o.npc.name} offers ${eb(total)} instead of ${eb(o.charge)}. ${note}`.trim());
 }
+/** GM, for an NPC who is asked for more: yes, or no and the old price stands. */
+export async function gmAnswer(orderId, yes) {
+  const { order: o } = fresh(orderId); if (!mayI(o, 'answer')) throw new Stale('Nobody is asking for more any longer.');
+  await append('answer', o.id, { rev: o.pending.rev, total: o.pending.total, yes: !!yes }, o.pending.rev, `${game.user.name}: ${o.npc.name} says ${yes ? `yes to ${eb(o.pending.total)}` : `no to ${eb(o.pending.total)}; it stays ${eb(o.charge)}`}.`); scheduleReconcile('an answer', 50);
+}
 /** GM: play the dealer yourself, or let it run by itself after all. */
 export async function gmDealer(orderId, on) {
   const { order: o } = fresh(orderId); if (!mayI(o, on ? 'dealer' : 'undealer')) throw new Stale('That moment has passed.');

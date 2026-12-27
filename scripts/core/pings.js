@@ -3,12 +3,12 @@
  * Pure. Nobody is told about his own click: each line goes to the side that was waiting for it.
  * A ping is { kind, tab, orderId, text }: enough for any window (or a later hub) to open exactly that order.
  */
-import { STATE, WAIT, handsLeft, atHand, inTransit, actionsFor, payParts } from './orders.js';
+import { STATE, WAIT, handsLeft, atHand, inTransit, actionsFor, payParts, canAnswer } from './orders.js';
 import { stage, playing, dealerPrice, bidLine } from './deal.js';
 
 const waits = atHand;
 /** Only what a GM has to do something about, and did not cause himself. */
-const forGM = (o) => (o.track && o.state === STATE.SETTLING ? (stage(o) === 'dealer' ? 'dealer' : playing(o) === 'client' && !o.bid ? 'npc' : null) : o.state === STATE.APPROVAL ? 'approval' : o.state === STATE.ATTENTION || o.state === STATE.RECONCILE ? 'trouble'
+const forGM = (o) => (o.track && o.state === STATE.SETTLING ? (canAnswer(o) ? 'raise' : stage(o) === 'dealer' ? 'dealer' : playing(o) === 'client' && !o.bid ? 'npc' : null) : o.state === STATE.APPROVAL ? 'approval' : o.state === STATE.ATTENTION || o.state === STATE.RECONCILE ? 'trouble'
   : waits(o) && handsLeft(o).includes('npc') ? 'npc' : (o.state === STATE.READY && WAIT[o.waiting?.kind]?.gm) || (o.state === STATE.SETTLING && WAIT[o.paused?.kind]?.gm) ? 'trouble' : null);
 
 /** The part of an order that pings look at. Kept from one look to the next. */
@@ -22,6 +22,7 @@ export function pingFor(was, o, { userId, isGM = false, who, eb }) {
   if (isGM) {
     if (!now.gm && now.way && !was?.way) return ping('news', 'gm', `${o.fixerActorId && o.fixerActorId !== o.customerActorId ? `${who.fixer} has ${item} coming for ${who.buyer}` : `${who.buyer} has ${item} coming`}. Step in if you like.`);
     if (!now.gm || now.gm === was?.gm) return null;
+    if (now.gm === 'raise') return ping('revised', 'gm', `${who.fixer} asks ${who.buyer} for ${eb(o.pending.total)} instead of ${eb(o.pending.original)} for ${item}. You answer for ${who.buyer}.`);
     if (now.gm === 'dealer') return ping('handoff', 'gm', `You are the dealer: ${who.fixer} is here for ${item}.`);
     return now.gm === 'npc' ? ping('handoff', 'gm', `${who.fixer} is at ${who.buyer}'s door with ${item}${o.track ? ` and asks ${eb(o.charge)}` : ''}. ${who.buyer}'s side is yours.`) : now.gm === 'approval' ? ping('approval', 'gm', `${who.buyer} asks for ${item}. It needs your approval.`) : ping('trouble', 'gm', `${item} for ${who.buyer} needs you.`);
   }

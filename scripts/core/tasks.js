@@ -7,7 +7,7 @@
  * For the console's "In progress" (0.17.0) a row also says who or what it waits for (`waitsOn`), how far it is (`steps`: [{ label, state }]) and,
  * for goods on their way, since when and until when in campaign time (`bar`: { from, to }).
  */
-import { STATE, STATE_LABEL, WAIT, actionsFor, gmQueue, handsLeft, atHand, inTransit, payParts } from './orders.js';
+import { STATE, STATE_LABEL, WAIT, actionsFor, gmQueue, handsLeft, atHand, inTransit, payParts, canAnswer, goodsPay } from './orders.js';
 import { etaText } from './transit.js';
 import { stage, asking, dealerLine, dealerPrice, playing, inTrouble, bidLine, trackOf } from './deal.js';
 
@@ -72,8 +72,8 @@ function forPerson(o, { userId, who, eb, world }) {
     return row(side, 'waiting', name, coming(o, world) ? `${coming(o, world)}${o.eta.note ? ` “${o.eta.note}”` : ''}` : at === 'dealer' && fixer ? 'The dealer is looking at your money.' : at === 'ready' ? (o.npc ? `You are with ${who.buyer}. They look it over.` : `Waiting for ${who.buyer} to pay ${due}.`) : at === 'paid' ? 'It goes through when a GM is connected.' : at === 'held' && o.paused ? why(o.paused) ?? 'Under way.' : fixer ? 'Under way.' : `${who.fixer} is on it.`);
   }
   if (fixer) {
-    if (can.has('take')) return row('fixer', 'needs', `${who.buyer} has a new requisition for you: ${item(o)}`, `Pays ${eb(o.authorizedTotal)}.`, 'See the job');
-    if (can.has('handover')) return row('fixer', 'needs', `Get ${item(o)} for ${who.buyer}`, `You took the job for ${eb(o.authorizedTotal)}. Lock it in to start the sourcing.`, 'Negotiate');
+    if (can.has('take')) return row('fixer', 'needs', `${who.buyer} has a new requisition for you: ${item(o)}`, `Pays ${eb(goodsPay(o))}.`, 'See the job');
+    if (can.has('handover')) return row('fixer', 'needs', `Get ${item(o)} for ${who.buyer}`, `You took the job for ${eb(goodsPay(o))}. Lock it in to start the sourcing.`, 'Negotiate');
     if (can.has('fulfil')) return row('fixer', 'needs', `${who.buyer} wants ${item(o)}`, `Up to ${eb(o.authorizedTotal)}.`, 'Negotiate');
     if (can.has('give')) return row('fixer', 'needs', `${item(o)} for ${who.buyer}`, o.sides.includes('customer') && !left.includes('customer') ? `${who.buyer} is ready and pays ${due}. Waiting for you.` : `You are holding it. ${due} changes hands when you both accept.`, 'Hand Off');
   }
@@ -99,6 +99,7 @@ function forGM(orders, { who, eb, now, world }) {
     const at = stage(o), asDealer = can.has('dealer'), push = (state, title, detail, action = 'Open') => { row(state, title, detail, action); Object.assign(out.at(-1), { dealer: asDealer }); };
     if (at) {
       if (inTrouble(o)) push('needs', `It's going sideways: ${item(o)}`, `You are ${playing(o) === 'client' ? w.buyer : 'the dealer'}. Say how it ended.`, 'How it ended');
+      else if (canAnswer(o)) push('needs', `You are ${w.buyer}`, `${w.fixer} asks ${eb(o.pending.total)} instead of ${eb(o.pending.original)} for ${item(o)}.`, 'Answer them');
       else if (at === 'dealer') push('needs', `You are the dealer: ${item(o)}`, `${w.fixer} puts ${eb(o.buy.total)} on the table.`, 'Play the deal');
       else if (playing(o) === 'client' && !o.bid) push('needs', `You are ${w.buyer}`, `${w.fixer} is there with ${item(o)} and asks ${due}.`, 'Answer them');
       else if (o.kept && at === 'paid') push('needs', `You are holding ${item(o)}`, pair);
