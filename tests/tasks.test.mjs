@@ -14,7 +14,7 @@ test('a whole deal: each side sees its own next step, whoever goes first, and no
   const w = await world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, track: false });
   assert.deepEqual(see(w), { buyer: [], fixer: [], gm: [] });
   await w.request('o1'); await w.settle(); let s = see(w);
-  assert.deepEqual(short(s.fixer), ['needs: Ronin wants Assault Rifle | Up to 500eb. | Source it']);
+  assert.deepEqual(short(s.fixer), ['needs: Ronin wants Assault Rifle | Up to 500eb. | Negotiate']);
   assert.deepEqual(short(s.buyer), ['waiting: Assault Rifle from Ivars | Waiting for Ivars to source it. | Open']);
   assert.deepEqual(short(s.gm), ['deal: Assault Rifle | Ivars to Ronin, 500eb. Not sourced yet. | Open']); assert.equal(s.gm[0].hold, 'keep');
   assert.deepEqual([s.fixer[0].actorId, s.buyer[0].actorId, s.fixer[0].tab, s.buyer[0].tab], ['IVARS', 'RONIN', 'desk', 'orders']);

@@ -39,5 +39,5 @@ test('the GM puts an item on a shelf in the window; a Fixer who knows the mercha
   await (await open(w.gm, 'merchants')).act('stockReset', { id: TACKS.id }); await w.settle(); assert.equal(await line(), undefined); await assert.rejects(w.steven.merchants.setStock(TACKS.id, g.uuid, 5), /Only a GM/); w.close();
 });
 test('hours: one figure, made of whole days and what is left over', async () => {
-  const w = await world({ days: 1 }); await w.gm.send({ op: 'updateActors', updates: [{ _id: 'IVARS', 'flags.raven-os-fixer.hours.bank': 4.5 }] }); await w.settle(); const { ctx } = await open(w.steven, 'desk'), a = ctx.accounts[0]; assert.deepEqual([a.potential, a.days, a.dayPart, a.bank], [12.5, 1, 8, 4.5]); w.close();
+  const w = await world({ days: 1 }); await w.gm.send({ op: 'updateActors', updates: [{ _id: 'IVARS', 'flags.raven-os-fixer.hours.bank': 4.5 }] }); await w.settle(); const { ctx } = await open(w.steven, 'desk'), a = ctx.time; assert.deepEqual([a.potential, a.days, a.dayPart, a.bank], [12.5, 1, 8, 4.5]); w.close();
 });

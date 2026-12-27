@@ -29,8 +29,8 @@ test('whom a Fixer knew already comes along without a call', async () => {
 });
 test('someone he found himself calls him; the shelf opens when he adds the contact, not before; the hours are spent once', async () => {
   const { w, P, add, sync, pid } = await setup(), hours = () => w.bank('IVARS') + 8 * w.daysOf('IVARS'), h = hours(); const m = await w.steven.merchants.lookFor('IVARS', 'weapons', true); await w.settle(); await run(w); await run(w);
-  if (w.gm.merchants.contacts().some((c) => c.eta.live?.at)) { await w.wait?.(0); w.s.world.time += 40 * 86400; await w.settle(); await run(w); } await sync(); assert.equal(hours(), h - 12); assert.deepEqual(P.rings.map((r) => [r.to, r.personId, !!r.line]), [['IVARS', pid(m.id), true]]);
-  assert.deepEqual(await known(w), []); assert.equal((await w.steven.ui.openFixer({ tab: 'contacts' })._prepareContext()).fixers[0].rings.length, 1); assert.equal((await w.steven.ui.openFixer({ tab: 'contacts' })._prepareContext()).fixers[0].waits.length, 0, 'the search itself is over'); await run(w); await run(w); await sync(); assert.equal(P.rings.length, 1, 'called once'); assert.equal(hours(), h - 12);
+  if (w.gm.merchants.contacts().some((c) => c.eta.live?.at)) { await w.wait?.(0); w.s.world.time += 40 * 86400; await w.settle(); await run(w); } await sync(); assert.equal(hours(), h - 8); assert.deepEqual(P.rings.map((r) => [r.to, r.personId, !!r.line]), [['IVARS', pid(m.id), true]]);
+  assert.deepEqual(await known(w), []); assert.equal((await w.steven.ui.openFixer({ tab: 'contacts' })._prepareContext()).fixers[0].rings.length, 1); assert.equal((await w.steven.ui.openFixer({ tab: 'contacts' })._prepareContext()).fixers[0].waits.length, 0, 'the search itself is over'); await run(w); await run(w); await sync(); assert.equal(P.rings.length, 1, 'called once'); assert.equal(hours(), h - 8);
   add(pid(m.id), 'IVARS'); assert.deepEqual(await known(w), [m.name]); assert.equal((await w.steven.ui.openFixer({ tab: 'contacts' })._prepareContext()).fixers[0].rings.length, 0); w.close();
 });
 test('a GM introduces a merchant in Contacts: a Fixer can buy there, a player who is no Fixer only knows them', async () => {

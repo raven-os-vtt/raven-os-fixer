@@ -1,7 +1,7 @@
 /**
  * core/deal.js (pure). The deal track (0.13.0): what a live deal through a Fixer goes through once he has taken it.
  *
- *   Ordered -> Sourcing (hours spent, the bar runs) -> The dealer -> Order's ready -> Paid
+ *   Ordered -> Negotiation (0.18.0: the price, both Haggles, the delivery) -> Sourcing (hours spent, the bar runs) -> The dealer -> Order's ready -> Paid
  *
  * The Fixer pays the dealer with his own money and then really has the goods, marked with who they are for. The buyer pays with
  * a click of their own once he says the order is ready; nobody can take their money. What has been sourced has happened: hours
@@ -76,8 +76,8 @@ export function trackOf(o, { live = o.live } = {}) {
   if (['cancelled', 'declined', 'resolved'].includes(o.state)) return null; // it never got anywhere
   if (!live || !o.fixerActorId || o.fixerActorId === o.customerActorId || (o.claim?.live && !o.track)) return null;
   const s = o.steps ?? {}, over = o.state === 'delivered', dealer = o.track ? o.track.dealer : hasDealer(o.line.unitPrice);
-  const list = [['ordered', 'Ordered', !!o.claim], ['sourcing', 'Sourcing', !!s.buy || (dealer && atDealer(o))], ...(dealer ? [['dealer', 'The dealer', !!s.stock]] : []), ['ready', o.npc ? 'The client' : "Order's ready", o.npc ? !!s.wallet || over : !!o.hands.fixer], ...(o.npc ? [] : [['paid', 'Paid', over]])];
+  const list = [['ordered', 'Ordered', true], ['negotiation', 'Negotiation', !!o.claim || !(['requested', 'accepted', 'revised'].includes(o.state) || (o.state === 'approval' && o.held?.state !== 'ready'))], ['sourcing', 'Sourcing', !!s.buy || (dealer && atDealer(o))], ...(dealer ? [['dealer', 'The dealer', !!s.stock]] : []), ['ready', o.npc ? 'The client' : "Order's ready", o.npc ? !!s.wallet || over : !!o.hands.fixer], ...(o.npc ? [] : [['paid', 'Paid', over]])];
   let now = !['refunded', 'ended', 'refunding'].includes(o.state);
   return list.map(([id, label, done]) => { const at = done ? 'done' : now ? 'now' : ''; if (!done) now = false; return { id, label, at, tip: STEP[o.npc && id === 'ready' ? 'client' : id] }; });
 }
-const STEP = { ordered: 'Asked for. The Fixer can take it or turn it down.', sourcing: "The Fixer's hours are spent and the goods are on their way.", dealer: 'Found it. The Fixer buys it from the dealer with their own money.', ready: 'The Fixer has the goods and says when they are ready.', client: 'The Fixer meets the client, hands it over and is paid.', paid: 'The buyer pays, with a click of their own.' };
+const STEP = { ordered: 'Asked for.', negotiation: 'The price, both Haggles and the delivery are settled here, before any sourcing hours are spent.', sourcing: "The Fixer's hours are spent and the goods are on their way.", dealer: 'Found it. The Fixer buys it from the dealer with their own money.', ready: 'The Fixer has the goods and says when they are ready.', client: 'The Fixer meets the client, hands it over and is paid.', paid: 'The buyer pays, with a click of their own.' };

@@ -290,3 +290,32 @@
 .ros.rfx .rfx-gigform .rfx-isfixer label { color: var(--amber, #ffa940); }
 .rfx .rfx-chip[title]:not([title='']) { cursor: help; } .rfx .rfx-item .rfx-chip[title] { cursor: pointer; }
 .ros.rfx .rfx-gigform, .ros.rfx .rfx-offer { max-height: calc(100vh - 170px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--red-dim, #7a2531) transparent; }
+
+/* ---- 0.18.0: the Negotiation card, and a Desk without its panels (Kieran's pass on 0.17.2) ---- */
+.rfx .rfx-who .rfx-hbtn { display: inline; width: auto; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; border-bottom: 1px dotted var(--cyan-dim, #145a63); border-radius: 0; background: none; box-shadow: none; font: inherit; font-weight: 700; line-height: inherit; color: var(--cyan, #5ef6ff); cursor: help; }
+.rfx .rfx-who .rfx-hbtn:hover, .rfx .rfx-who .rfx-hbtn:focus-visible { border-bottom-color: var(--cyan, #5ef6ff); outline: none; }
+.rfx .rfx-chip.live { border-color: var(--red-dim, #7a2531); color: #ff8a95; }
+.rfx .rfx-chip.holding { border-color: var(--amber-dim, #6b4413); color: var(--amber, #ffa940); }
+.rfx .rfx-nego { margin: 8px 0 0 24px; padding: 4px 12px 10px; border: 1px solid #5a5205; background: #0d0b05; }
+.rfx .rfx-nrow { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; padding: 7px 0; border-bottom: 1px solid #241d08; font-size: 12.5px; color: var(--text, #f5e9ea); }
+.rfx .rfx-nrow > b { flex: 0 0 104px; font: 700 12px/1.2 var(--head, Rajdhani, 'Arial Narrow', sans-serif); letter-spacing: .12em; text-transform: uppercase; color: var(--muted, #c98d96); overflow-wrap: anywhere; }
+.rfx .rfx-nrow > span { flex: 1 1 190px; min-width: 0; }
+.rfx .rfx-nrow > .rfx-haggled, .rfx .rfx-nrow > .rfx-deal { flex: 1 1 100%; margin: 0 0 0 114px; }
+.rfx .rfx-nrow button { width: auto; line-height: 1; } .rfx .rfx-nrow > button { flex: 0 1 auto; max-width: 100%; margin-left: auto; } /* a long Haggle button takes a line of its own in a narrow window */
+.rfx .rfx-nrow > .ros-btn { height: auto; min-height: 26px; padding-top: 5px; padding-bottom: 5px; line-height: 1.25; white-space: normal; text-align: left; }
+.rfx .rfx-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.rfx .rfx-kinds .rfx-kind { width: auto; height: 26px; min-height: 0; padding: 0 10px; line-height: 1; border: 1px solid var(--dim, #7d4a53); border-radius: 0; background: #08090b; box-shadow: none; color: var(--soft, #e8c9cd); font-size: 12px; cursor: pointer; }
+.rfx .rfx-kinds .rfx-kind:hover:not(:disabled), .rfx .rfx-kinds .rfx-kind:focus-visible { border-color: var(--amber, #ffa940); outline: none; }
+.ros.ros.rfx .rfx-kinds .rfx-kind.on { border-color: var(--amber, #ffa940) !important; background: #1a0f04 !important; color: var(--amber, #ffa940) !important; box-shadow: inset 3px 0 0 var(--amber, #ffa940) !important; }
+.rfx .rfx-kinds .rfx-kind:disabled { cursor: default; opacity: 1; }
+.rfx .rfx-ntiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 2px; }
+.rfx .rfx-ntiles > div { padding: 6px 10px 7px; border: 1px solid #2a1418; background: #08090b; }
+.rfx .rfx-ntiles small { display: block; margin: 0; font: 600 11px/1.3 var(--head, Rajdhani, 'Arial Narrow', sans-serif); letter-spacing: .12em; text-transform: uppercase; color: var(--muted, #c98d96); }
+.rfx .rfx-ntiles b { display: block; font: 700 20px/1.15 var(--head, Rajdhani, 'Arial Narrow', sans-serif); color: var(--text, #f5e9ea); }
+.rfx .rfx-ntiles i { display: block; font-style: normal; font-size: 11px; color: var(--muted, #c98d96); }
+.rfx .rfx-ntiles .good b { color: var(--green, #3fffa8); } .rfx .rfx-ntiles .bad b { color: var(--yellow, #fcee0a); }
+.rfx .rfx-order .rfx-nego .over.note { margin-left: 0; }
+.rfx .rfx-nego .rfx-acts { margin: 10px 0 0; } .rfx .rfx-nego .rfx-acts .ros-note { margin: 0 0 0 auto; font-size: 11px; }
+.rfx .rfx-finacts { margin: 6px 0 4px; }
+.rfx h3.rfx-fin .ros-mini.amber { white-space: nowrap; }
+

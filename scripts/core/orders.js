@@ -237,8 +237,9 @@ export function foldOrder(events) {
       case 'take': // the Fixer agrees to an NPC's terms. Nothing moves: the goods still have to be sourced and handed over.
         if (o.npc && o.state === STATE.REQUESTED) o.state = STATE.ACCEPTED; else notes.push('Ignored an acceptance that no longer applied.');
         break;
-      case 'haggle': { // one attempt per side: with the client while the offer is open, with the supplier before the goods are bought
-        const h = readAttempt(e), open = h && (h.side === 'sale' ? o.npc && o.state === STATE.REQUESTED : o.state === (o.npc ? STATE.ACCEPTED : STATE.REQUESTED) || (atDealer(o) && !o.buy && o.fixerActorId));
+      case 'haggle': { // one attempt per side, during the Negotiation (0.18.0): from the moment the job is on the desk until the sourcing starts.
+        // A Haggle at the dealer is still read, for deals of before 0.18.0; nothing offers it any more.
+        const h = readAttempt(e), talking = o.state === STATE.REQUESTED || (!!o.npc && o.state === STATE.ACCEPTED), open = h && (h.side === 'sale' ? !!o.npc && talking : talking || (atDealer(o) && !o.buy && o.fixerActorId));
         if (!open || !o.fixerActorId || o.haggle[h.side]) { notes.push('Ignored a Haggle that no longer applied.'); break; }
         o.haggle[h.side] = h;
         break;
@@ -490,8 +491,9 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
   if (mine && OPEN.has(order.state) && order.state !== STATE.REVISED) a.push('cancel'); // a revised offer is accepted or declined: declining ends it
   if (mine && order.state === STATE.REVISED) a.push('accept', 'decline');
   if (order.npc) {
-    if (fixer && order.state === STATE.REQUESTED) a.push('take', 'refuse', ...(order.haggle.sale ? [] : ['haggle-sale']));
-    if (fixer && order.state === STATE.ACCEPTED) a.push('handover', 'refuse', ...(order.haggle.buy ? [] : ['haggle-buy']));
+    const haggles = [...(order.haggle.sale ? [] : ['haggle-sale']), ...(order.haggle.buy ? [] : ['haggle-buy'])]; // the Negotiation: with the client and with the dealer, before or after he says yes
+    if (fixer && order.state === STATE.REQUESTED) a.push('take', 'refuse', ...haggles);
+    if (fixer && order.state === STATE.ACCEPTED) a.push('handover', 'refuse', ...haggles);
     if (isGM && OPEN.has(order.state)) a.push('close'); // the GM's own offer: it can be withdrawn until it is claimed
   } else if (fixer && order.state === STATE.REQUESTED) a.push('fulfil', 'revise', 'refuse', ...(order.haggle.buy ? [] : ['haggle-buy']));
   if (fixer && order.state === STATE.REVISED) a.push('revise', 'refuse');
@@ -515,7 +517,7 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
 function trackActions(o, { mine, fixer, isGM }) {
   const a = [], can = canEnd(o), side = fixer ? 'fixer' : mine ? 'customer' : null, other = side === 'fixer' ? 'customer' : 'fixer';
   if (mine && o.pending) a.push('accept', 'decline');
-  if (fixer && atDealer(o) && !o.buy) a.push('buy', ...(o.haggle.buy ? [] : ['haggle-buy']));
+  if (fixer && atDealer(o) && !o.buy) a.push('buy'); // no Haggle here since 0.18.0: that was the Negotiation
   if (fixer && o.bid && mayBid(o)) a.push('fine');
   if (fixer && canWalk(o)) a.push('walk');
   if (fixer && canRaise(o)) a.push('revise');

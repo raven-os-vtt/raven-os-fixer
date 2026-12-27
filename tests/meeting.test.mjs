@@ -72,7 +72,7 @@ test('the client\'s picture goes with what they send, not with the dealer', asyn
 });
 test('console rows: who it waits for, how far it is, and the bar while goods travel', async () => {
   const w = await world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, lead: undefined }), rows = (c, u) => tasksFor(c.store.visibleOrders(), { userId: u, isGM: u === 'gm', who: () => ({ fixer: 'Ivars', buyer: 'Ronin' }), eb, world: 0 });
-  await w.request('o1'); assert.equal(rows(w.gm, 'gm')[0].waitsOn, 'Waiting for Ivars to accept'); assert.deepEqual(rows(w.gm, 'gm')[0].steps.map((s) => s.state), ['now', 'todo', 'todo', 'todo', 'todo']); assert.equal(rows(w.steven, 'steven')[0].waitsOn, undefined, 'it is his turn');
+  await w.request('o1'); assert.equal(rows(w.gm, 'gm')[0].waitsOn, 'Waiting for Ivars to negotiate'); assert.deepEqual(rows(w.gm, 'gm')[0].steps.map((s) => s.state), ['done', 'now', 'todo', 'todo', 'todo', 'todo']); assert.equal(rows(w.steven, 'steven')[0].waitsOn, undefined, 'it is his turn');
   await w.steven.store.append('fulfil', 'o1', { total: 500, rev: 0 }); await w.settle(); await run(w); assert.equal(rows(w.gm, 'gm')[0].waitsOn, 'Waiting for Ivars to see the dealer');
   const o = { ...w.order('o1'), paused: { kind: 'transit' }, eta: { from: 100, at: 900 } }, r = tasksFor([o], { isGM: true, who: () => ({ fixer: 'Ivars', buyer: 'Ronin' }), eb, world: 200 })[0]; assert.deepEqual([r.waitsOn, r.bar], ['Items being delivered', { from: 100, to: 900 }]); w.close();
 });

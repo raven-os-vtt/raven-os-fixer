@@ -88,3 +88,14 @@ export function waitingFor(orders, { userId, isGM = false }) {
   return Object.entries(by).filter(([, l]) => l.length).map(([tab, l]) => ({ kind: 'waiting', tab, orderId: l.length === 1 ? l[0].id : null,
     text: `${l.length === 1 ? `${l[0].line.name} is` : `${l.length} orders are`} waiting for ${isGM ? 'a GM' : 'you'}.` }));
 }
+/**
+ * GM: Fixers who started looking for a contact since the last look (0.18.0). `seen`: the keys of the last look, or null on the
+ * first one, which only learns who is looking already. `pending` as pendingOf() gives them; `fixer(actorId)` and `merchant(id)`
+ * give a first name and { name, trade } (the trade in words).
+ */
+export function searchPings(seen, pending, { fixer, merchant }) {
+  const key = (p) => `${p.id}:${p.live}`, keys = new Set(pending.map(key));
+  const pings = seen ? pending.filter((p) => !seen.has(key(p))).map((p) => { const m = merchant(p.merchantId);
+    return { kind: 'search', tab: 'gm', orderId: `search-${p.id}`, text: `${fixer(p.actorId)} is looking to make contact with ${m?.name ?? 'someone'}${m?.trade ? `, in ${m.trade}` : ''}. Step in if you like.` }; }) : [];
+  return { keys, pings };
+}

@@ -5,24 +5,32 @@
  */
 import { MOD, setting } from '../foundry/config.js';
 import { visibleOrders } from '../foundry/store.js';
-import { snapshot, pingFor, waitingFor } from '../core/pings.js';
+import { snapshot, pingFor, waitingFor, searchPings } from '../core/pings.js';
 import { gigShot, gigPing } from '../core/gigs.js';
 import { gigs, playerName } from '../foundry/gigs.js';
 import { showFace, dropFace } from './face.js';
+import { contacts, merchantById } from '../foundry/merchants.js';
+import { pendingOf, TRADES } from '../core/merchants.js';
 
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
 const KEEP = 4, STAY = 20000;
-let seen = null, soon = null, seenGigs = null;
+let seen = null, soon = null, seenGigs = null, seenSearch = null;
 const first = (id, or) => (game.actors.get(id)?.name ?? or).split(' ')[0];
 const names = (o) => ({ fixer: first(o.fixerActorId, 'Your Fixer'), buyer: o.npc ? o.npc.name : first(o.customerActorId, 'Someone') });
 
+/** GM: a Fixer has started looking for a contact (0.18.0). The first look only learns who is looking already. */
+function searches() {
+  if (!game.user.isGM) return [];
+  const r = searchPings(seenSearch, pendingOf(contacts()), { fixer: (id) => first(id, 'A Fixer'), merchant: (id) => { const m = merchantById(id); return m ? { name: m.name, trade: TRADES[m.trade]?.label.toLowerCase() } : null; } });
+  seenSearch = r.keys; return r.pings;
+}
 /** Compare with the last look. The first look only learns how things are. Returns what is new. */
 export function look() {
   const user = { userId: game.user.id, isGM: game.user.isGM }, orders = visibleOrders(), before = seen;
   seen = new Map(orders.map((o) => [o.id, snapshot(o)]));
   dropFace(orders); if (before) for (const [id, now] of seen) if (before.has(id) && JSON.stringify(before.get(id)) !== JSON.stringify(now)) drop(id);
-  const jobs = gigs(), was = seenGigs; seenGigs = new Map(jobs.map((g) => [g.id, gigShot(g)]));
-  return before ? [...orders.map((o) => pingFor(before.get(o.id) ?? null, o, { ...user, who: names(o), eb })), ...jobs.map((g) => gigPing(was.get(g.id) ?? null, g, { ...user, who: playerName, eb }))].filter(Boolean) : [];
+  const jobs = gigs(), was = seenGigs; seenGigs = new Map(jobs.map((g) => [g.id, gigShot(g)])); let found = []; try { found = searches(); } catch { /* merchants are not ready yet */ }
+  return before ? [...found, ...orders.map((o) => pingFor(before.get(o.id) ?? null, o, { ...user, who: names(o), eb })), ...jobs.map((g) => gigPing(was.get(g.id) ?? null, g, { ...user, who: playerName, eb }))].filter(Boolean) : [];
 }
 /** On coming in: what was already waiting, in a line or two. */
 export const catchUp = (open) => { for (const p of waitingFor(visibleOrders(), { userId: game.user.id, isGM: game.user.isGM })) announce(p, open); };
@@ -34,13 +42,13 @@ function announce(p, open) {
   const go = () => open({ tab: p.tab, orderId: p.orderId });
   Hooks.callAll(`${MOD}.ping`, { ...p, open: go });
   if (p.face) { const o = visibleOrders().find((x) => x.id === p.orderId); if (o) showFace(o, { name: p.from, img: p.kind === 'bid' || o.meet?.as === 'client' ? o.npc?.img : null, place: `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}` }, go); return; } // part of the scene, whatever the setting for messages says
-  // Goods for you come with a card of their own (ui/news.js).
-  if (setting('pings') !== false && !(p.kind === 'delivered' && p.tab === 'orders') && !['ready', 'found'].includes(p.kind) && !p.card) toast(p, go);
+  // A finished deal comes with a card of its own (ui/news.js), for the buyer and since 0.18.0 for the Fixer too: one notification, not two.
+  if (setting('pings') !== false && p.kind !== 'delivered' && !['ready', 'found'].includes(p.kind) && !p.card) toast(p, go);
 }
 /** An order moved on: what was said about it before is no longer true ("Waiting for you"). */
 function drop(id) { for (const old of [...(document.getElementById('rfx-pings')?.querySelectorAll('.rfx-ping') ?? [])]) if (old.dataset.order === id) old.remove(); }
 /** Title and icon per kind of message. */
-const LOOK = { order: ['New requisition', 'fa-box'], bid: ['Their offer', 'fa-hand-holding-dollar'], approval: ['Your OK is needed', 'fa-stamp'], trouble: ['Something is stuck', 'fa-triangle-exclamation'], handoff: ['Your turn', 'fa-handshake'], revised: ['New price', 'fa-tag'], accepted: ['Agreed', 'fa-check'], declined: ['No', 'fa-xmark'], out: ['Second thoughts', 'fa-person-walking-arrow-right'], off: ['Deal off', 'fa-ban'], cancelled: ['Cancelled', 'fa-ban'], returned: ['Back to you', 'fa-rotate-left'], delay: ['Running late', 'fa-clock'], delivered: ['Done', 'fa-circle-check'], ready: ["Order's ready", 'fa-hand-holding-dollar'], found: ['Found it', 'fa-user-secret'], gig: ['Gig', 'fa-bolt'], news: ['Gig', 'fa-bolt'], waiting: ['Waiting for you', 'fa-bell'], contact: ['New contact', 'fa-address-card'] };
+const LOOK = { order: ['New requisition', 'fa-box'], bid: ['Their offer', 'fa-hand-holding-dollar'], approval: ['Your OK is needed', 'fa-stamp'], trouble: ['Something is stuck', 'fa-triangle-exclamation'], handoff: ['Your turn', 'fa-handshake'], revised: ['New price', 'fa-tag'], accepted: ['Agreed', 'fa-check'], declined: ['No', 'fa-xmark'], out: ['Second thoughts', 'fa-person-walking-arrow-right'], off: ['Deal off', 'fa-ban'], cancelled: ['Cancelled', 'fa-ban'], returned: ['Back to you', 'fa-rotate-left'], delay: ['Running late', 'fa-clock'], delivered: ['Done', 'fa-circle-check'], ready: ["Order's ready", 'fa-hand-holding-dollar'], found: ['Found it', 'fa-user-secret'], gig: ['Gig', 'fa-bolt'], news: ['Gig', 'fa-bolt'], waiting: ['Waiting for you', 'fa-bell'], contact: ['New contact', 'fa-address-card'], search: ['Looking for a contact', 'fa-magnifying-glass'] };
 /** Drag it sideways to be rid of it, like on a phone. */
 function swipe(el, away) {
   let from = null;

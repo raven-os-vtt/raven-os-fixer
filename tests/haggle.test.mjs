@@ -38,7 +38,9 @@ test('the bonus is for the condition, not the handoff: counted once, only when t
 test('a lost Haggle leaves the original offer; there is one attempt per side and only at its moment', () => {
   const lost = foldOrder([offer(), roll('sale', 2, 15, 25), roll('sale', 3, 40, 5)]); assert.equal(goodsPay(lost), 1000); assert.equal(lost.haggle.sale.won, false); assert.equal(lost.state, 'requested');
   assert.ok(!actionsFor(lost, { userId: 'steven' }).includes('haggle-sale'));
-  assert.equal(foldOrder([offer(), roll('buy', 2, 30, 5)]).haggle.buy, null); assert.equal(foldOrder([offer(), ev('take', 2), roll('sale', 3, 30, 5)]).haggle.sale, null);
+  // the Negotiation (0.18.0): both Haggles count from the moment the job is on the desk until the terms are sent
+  assert.equal(foldOrder([offer(), roll('buy', 2, 30, 5)]).haggle.buy.won, true); assert.equal(foldOrder([offer(), ev('take', 2), roll('sale', 3, 30, 5)]).haggle.sale.won, true);
+  assert.equal(foldOrder([offer(), ev('take', 2), ev('fulfil', 3, { handoff: 'collection', met: false, total: 1000 }), roll('sale', 4, 30, 5)]).haggle.sale, null);
   assert.equal(foldOrder([offer(), { ...roll('sale', 2, 30, 5), author: 'peon' }]).haggle.sale, null);
   assert.equal(foldOrder([offer(), ev('take', 2), ev('fulfil', 3, { handoff: 'collection', met: false, total: 1000 }), roll('buy', 4, 30, 5)]).haggle.buy, null);
 });

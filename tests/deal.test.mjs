@@ -24,7 +24,7 @@ const FOR = 'Assault Rifle (for Ronin)';
 
 test('the whole way: hours, dealer, order\'s ready, paid. Each click moves only its own part', async () => {
   const w = await setup(); await w.place('o1'); await run(w); assert.equal(w.order('o1').paused.kind, 'found'); assert.deepEqual(books(w, 'o1'), ['settling', 5000, 5000, 35.5, []], 'no hours for handing it to crew');
-  assert.deepEqual(acts(w, 'o1', 'steven'), ['buy', 'haggle-buy', 'walk', 'revise']); assert.deepEqual(acts(w, 'o1', 'peon'), ['out-ask']); assert.deepEqual(acts(w, 'o1', 'gm'), ['asks', 'dealer', 'undo']);
+  assert.deepEqual(acts(w, 'o1', 'steven'), ['buy', 'walk', 'revise'], 'no Haggle at the dealer: that was the Negotiation'); assert.deepEqual(acts(w, 'o1', 'peon'), ['out-ask']); assert.deepEqual(acts(w, 'o1', 'gm'), ['asks', 'dealer', 'undo']);
   await pay(w, 'o1'); await ready(w, 'o1'); await run(w); assert.deepEqual(books(w, 'o1'), ['settling', 5000, 5000, 35.5, []], 'too early for either'); w.close();
 });
 test('the dealer is paid by the Fixer, the Fixer by the buyer, and only by the buyer\'s own click', async () => {
@@ -112,7 +112,7 @@ test('what she may not know: the dealer, his price, what he haggled', async () =
   const w = await setup(); await w.place('o1'); await run(w); await w.gm.executor.gmAsk('o1', 411, 'psst'); await w.gm.executor.gmDealer('o1', true); await w.settle(); const seen = JSON.stringify(orders.forPlayer(w.order('o1'), 'peon')); assert.ok(!/411|psst|supplierCost/.test(seen), seen); assert.ok(!/"by":"gm"/.test(JSON.stringify(orders.forPlayer(w.order('o1'), 'steven').dealer))); w.close();
 });
 test('the drawn track follows the deal', async () => {
-  const w = await setup(), at = () => trackOf(w.order('o1')).map((s) => s.at[0] ?? '-').join(''); await w.request('o1'); assert.equal(at(), 'n----'); await w.steven.store.append('fulfil', 'o1', { total: 500, rev: 0 }); await w.settle(); await run(w); assert.equal(at(), 'ddn--'); await buy(w, 'o1'); await run(w); assert.equal(at(), 'dddn-'); await ready(w, 'o1'); assert.equal(at(), 'ddddn'); await pay(w, 'o1'); await run(w); assert.equal(at(), 'ddddd'); w.close();
+  const w = await setup(), at = () => trackOf(w.order('o1')).map((s) => s.at[0] ?? '-').join(''); await w.request('o1'); assert.equal(at(), 'dn----'); await w.steven.store.append('fulfil', 'o1', { total: 500, rev: 0 }); await w.settle(); await run(w); assert.equal(at(), 'dddn--'); await buy(w, 'o1'); await run(w); assert.equal(at(), 'ddddn-'); await ready(w, 'o1'); assert.equal(at(), 'dddddn'); await pay(w, 'o1'); await run(w); assert.equal(at(), 'dddddd'); w.close();
 });
 for (const seed of [11, 12, 13, 14]) test(`random: everyone clicks everything, two GMs, dying browsers (seed ${seed}). Money, hours and goods always add up`, async () => {
   let x = seed; const rnd = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, quiet = (p) => p.catch(() => {}), ends = {};

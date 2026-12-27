@@ -31,8 +31,8 @@ export function waitsOn(o, { who, me, online = true }) {
     if (at === 'ready') return o.npc ? (o.bid ? on(`${fixer} to answer`) : on(buyer)) : on(`${buyer} to pay`);
     return online ? 'Going through' : 'Waiting for the GM';
   }
-  if (o.state === STATE.REQUESTED) return on(o.fixerActorId ? `${fixer} to accept` : 'the GM');
-  if (o.state === STATE.ACCEPTED) return on(`${fixer} to source it`);
+  if (o.state === STATE.REQUESTED) return on(o.fixerActorId ? `${fixer} to negotiate` : 'the GM'); // the Negotiation (0.18.0): it ends when he locks it in
+  if (o.state === STATE.ACCEPTED) return on(`${fixer} to lock it in`);
   if (o.state === STATE.REVISED) return on(`${buyer} to answer`);
   if (o.state === STATE.APPROVAL || WITH_GM.has(o.state)) return 'Waiting for the GM';
   if (waits(o)) { const left = handsLeft(o); return left.length ? on(left.map((s) => (s === 'npc' ? 'the GM' : s === 'fixer' ? fixer : buyer)).join(' and ')) : 'Waiting for the GM'; }
@@ -73,8 +73,8 @@ function forPerson(o, { userId, who, eb, world }) {
   }
   if (fixer) {
     if (can.has('take')) return row('fixer', 'needs', `${who.buyer} has a new requisition for you: ${item(o)}`, `Pays ${eb(o.authorizedTotal)}.`, 'See the job');
-    if (can.has('handover')) return row('fixer', 'needs', `Get ${item(o)} for ${who.buyer}`, `You took the job for ${eb(o.authorizedTotal)}.`, 'Source it');
-    if (can.has('fulfil')) return row('fixer', 'needs', `${who.buyer} wants ${item(o)}`, `Up to ${eb(o.authorizedTotal)}.`, 'Source it');
+    if (can.has('handover')) return row('fixer', 'needs', `Get ${item(o)} for ${who.buyer}`, `You took the job for ${eb(o.authorizedTotal)}. Lock it in to start the sourcing.`, 'Negotiate');
+    if (can.has('fulfil')) return row('fixer', 'needs', `${who.buyer} wants ${item(o)}`, `Up to ${eb(o.authorizedTotal)}.`, 'Negotiate');
     if (can.has('give')) return row('fixer', 'needs', `${item(o)} for ${who.buyer}`, o.sides.includes('customer') && !left.includes('customer') ? `${who.buyer} is ready and pays ${due}. Waiting for you.` : `You are holding it. ${due} changes hands when you both accept.`, 'Hand Off');
   }
   if (mine) {

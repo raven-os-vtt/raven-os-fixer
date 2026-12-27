@@ -1,10 +1,11 @@
 /**
- * RAVEN//OS — Fixer 0.17.1 — entry point.
+ * RAVEN//OS — Fixer — entry point.
  * Settings, the public API, the executor's triggers, live refresh and the ways in (Crew HUD, sheet menu).
  */
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
 import { products, clearCatalogue, priceTiers } from './foundry/catalogue.js';
-import { groups, fixersFor, fixerCandidates, identity } from './foundry/crew.js';
+import { groups, fixersFor, fixerCandidates, identity, myFixers } from './foundry/crew.js';
+import { explainHours } from './ui/hours-help.js';
 import { isOurs, allOrders, visibleOrders, provision } from './foundry/store.js';
 import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, gmStand, gmKeep, gmCallOff, arrivals } from './foundry/executor.js';
 import { registry } from './foundry/registry.js';
@@ -23,7 +24,7 @@ import { gigForm } from './ui/gig-form.js';
 import { visibleGigs, postGig, payoutApplied } from './foundry/gigs.js';
 
 Hooks.once('init', () => {
-  foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxAccount: `modules/${MOD}/templates/account.hbs`, rfxShelf: `modules/${MOD}/templates/shelf.hbs`, rfxGig: `modules/${MOD}/templates/gig.hbs`, rfxDealBtn: `modules/${MOD}/templates/deal-btn.hbs` });
+  foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxShelf: `modules/${MOD}/templates/shelf.hbs`, rfxGig: `modules/${MOD}/templates/gig.hbs`, rfxDealBtn: `modules/${MOD}/templates/deal-btn.hbs` });
   registerSettings(() => { clearCatalogue(); refreshFixer(); scheduleReconcile('settings'); if (game.ready) syncSoon(); });
 });
 
@@ -59,7 +60,7 @@ Hooks.once('ready', async () => {
   catchUp(openFixer); // and one line about what was already waiting
   watchNews(openFixer, 3000); // what happened while this player was away
   addHudButton();
-  try { const hub = game.modules.get('raven-os-interface-core'); if (hub?.active) joinConsole(hub.api?.console, { open: openFixer, offerForm: gmOnly(postFromForm), gigNew: gmOnly(async () => { const g = await gigForm(); return g ? `${g.title} is out.` : null; }), showing: fixerTab }); } catch (e) { warn('console', e); }
+  try { const hub = game.modules.get('raven-os-interface-core'); if (hub?.active) joinConsole(hub.api?.console, { open: openFixer, offerForm: gmOnly(postFromForm), gigNew: gmOnly(async () => { const g = await gigForm(); return g ? `${g.title} is out.` : null; }), showing: fixerTab, hours: async (actor) => { if (await explainHours(actor)) openFixer({ actorId: actor?.id, tab: myFixers().length ? 'desk' : 'shop' }); } }); } catch (e) { warn('console', e); }
   try { joinContacts(openFixer); } catch (e) { warn('Contacts', e); }
   Hooks.callAll(`${MOD}.ready`, game.modules.get(MOD).api);
   // Waits clear by themselves (downtime awarded, combat over, GM came back): look again once a minute while anything is open.

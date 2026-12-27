@@ -11,7 +11,7 @@ export const DAY_HOURS = 8;
 export const DEFAULT_ACTIVITIES = Object.freeze({
   onlineRetail: 0.5, buyStocked: 0.5, localTrip: 1, specialistTrip: 2, collectOrder: 1,
   source: Object.freeze({ free: 0.5, dirtCheap: 0.5, cheap: 0.5, everyday: 0.5, costly: 1, premium: 2, expensive: 4, veryExpensive: 6, luxury: 8, superLuxury: 16 }),
-  contactSupplier: 0.5, arrangeDelivery: 0.5, haggle: 0.5, locateSupplier: 2, establishSupplier: 10, fulfilFromStock: 0.5,
+  contactSupplier: 0.5, arrangeDelivery: 0.5, haggle: 0.5, locateSupplier: 2, establishSupplier: 6, fulfilFromStock: 0.5,
 });
 
 /** One search finds up to this many units (Lawless, 2026-12-23). It measures the work: it is not a limit on stock or on an order. */
@@ -70,3 +70,10 @@ export const hoursLabel = (h) => `${h}h`;
  * For display only. The days are not converted and stay whole until spendHours draws one.
  */
 export const potentialHours = ({ days = 0, bank = 0 } = {}, dayHours = DAY_HOURS) => Math.round((Math.max(0, days) * dayHours + bank) * 100) / 100;
+/** What a character has to spend, in words (0.18.0). `t` is the downtime status: { kind: 'ok' | 'off' | …, days, bank, reserved }. */
+export function hoursLine(name, t, dayHours = DAY_HOURS) {
+  const days = (n) => `${n} downtime day${n === 1 ? '' : 's'}`;
+  if (t?.kind === 'ok') return `${potentialHours(t, dayHours)} hours ${name} can spend: ${days(t.days)}${t.days ? ` (${t.days * dayHours} hours)` : ''} and ${t.bank}h left over from a day already started.${t.reserved ? ` ${t.reserved} more is kept for Medtech work.` : ''}`;
+  if (t?.kind === 'off') return 'Purchases cost no time in this world.';
+  return `${name} has no Crew Tools downtime account yet. It is made with the first payout.`;
+}

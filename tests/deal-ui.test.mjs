@@ -17,9 +17,9 @@ const post = async (w, npc = {}) => { await w.gm.store.append('npcoffer', 'n1', 
 
 test('a deal between two players, read and clicked from all three chairs', async () => {
   const w = await setup(); await w.request('o1'); const P = eye(w, 'peon'), S = eye(w, 'steven'), G = eye(w, 'gm'), all = () => [P(), S(), G()], v = (who) => see(w, who, 'o1');
-  assert.deepEqual((await v('buyer')).steps, ['Ordered:now', 'Sourcing', 'The dealer', "Order's ready", 'Paid']);
+  assert.deepEqual((await v('buyer')).steps, ['Ordered:done', 'Negotiation:now', 'Sourcing', 'The dealer', "Order's ready", 'Paid']);
   assert.match(await click(w, 'fixer', 'fulfil', { id: 'o1' }), /^Sourcing Assault Rifle for Ronin at 500eb/);
-  let f = await v('fixer'), b = await v('buyer'), g = await v('gm'); assert.deepEqual(f.steps, ['Ordered:done', 'Sourcing:done', 'The dealer:now', "Order's ready", 'Paid']);
+  let f = await v('fixer'), b = await v('buyer'), g = await v('gm'); assert.deepEqual(f.steps, ['Ordered:done', 'Negotiation:done', 'Sourcing:done', 'The dealer:now', "Order's ready", 'Paid']);
   assert.equal(f.label, 'The dealer is waiting'); assert.match(f.note, /They want 500eb, out of your own pocket\. Ronin pays you 500eb\./); assert.deepEqual(f.texts, ['Pay the dealer 500eb', 'Ask Ronin for more…', 'Walk away…']);
   assert.deepEqual([b.label, b.texts], ['Found it', ['I want out…']]); assert.doesNotMatch(b.note, /eb/); assert.deepEqual(g.texts, ["Dealer's price: 500eb…", "I'll play the dealer", 'Undo everything…']);
   assert.deepEqual(all(), [[], ['found: The dealer has Assault Rifle: 500eb.'], []]);

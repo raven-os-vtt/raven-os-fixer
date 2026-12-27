@@ -9,41 +9,64 @@
   {{#if way}}<div class="rfx-arrives"><b>{{way.text}}</b>{{#if way.word}} <span>“{{way.word}}”</span>{{/if}}<div class="rfx-bar"><i style="width:{{way.pct}}%"></i></div></div>{{/if}}
   {{#if note}}<div class="over note">{{note}}</div>{{/if}}
   {{#if from}}<div class="over note">{{from}}</div>{{/if}}
-  {{#if sources}}<div class="rfx-deal rfx-from" role="radiogroup" aria-label="Where to get it"><b>Get it from</b>{{#each sources.options}}<label title="{{title}}"><input type="radio" name="from-{{../sources.id}}" value="{{key}}" data-from="{{../sources.id}}" {{#if on}}checked{{/if}}> <span>{{text}} <i>{{hours}}, {{lead}}</i>{{#if says}}<em>“{{says}}”</em>{{/if}}</span></label>{{/each}}</div>{{/if}}
-  {{#if job}}<div class="over note">{{job}}</div>{{/if}}
+  {{#unless nego}}{{#if sources}}<div class="rfx-deal rfx-from" role="radiogroup" aria-label="Where to get it"><b>Get it from</b>{{#each sources.options}}<label title="{{title}}"><input type="radio" name="from-{{../sources.id}}" value="{{key}}" data-from="{{../sources.id}}" {{#if on}}checked{{/if}}> <span>{{text}} <i>{{hours}}, {{lead}}</i>{{#if says}}<em>“{{says}}”</em>{{/if}}</span></label>{{/each}}</div>{{/if}}
+  {{#if job}}<div class="over note">{{job}}</div>{{/if}}{{/unless}}
   {{#if (eq side "gm")}}{{#if priv}}<details class="rfx-priv"><summary>Private GM note</summary>{{#each priv}}<p>{{text}} <i>({{by}})</i></p>{{/each}}</details>{{/if}}{{/if}}
   {{#if gmDetail}}<div class="over note">Log: {{gmDetail}}</div>{{/if}}
-  {{#each haggle.lines}}<div class="rfx-haggled {{#if won}}won{{/if}}">{{text}}</div>{{/each}}
+  {{#unless nego}}{{#each haggle.lines}}<div class="rfx-haggled {{#if won}}won{{/if}}">{{text}}</div>{{/each}}
   {{#if haggle.pick}}<div class="rfx-deal" role="radiogroup" aria-label="Your deal"><label><input type="radio" name="deal-{{haggle.pick.id}}" value="off" data-deal="{{haggle.pick.id}}" {{#unless haggle.pick.extra}}checked{{/unless}}> {{haggle.pick.off}}</label>
-    <label><input type="radio" name="deal-{{haggle.pick.id}}" value="extra" data-deal="{{haggle.pick.id}}" {{#if haggle.pick.extra}}checked{{/if}}> {{haggle.pick.one}}</label></div>{{/if}}
+    <label><input type="radio" name="deal-{{haggle.pick.id}}" value="extra" data-deal="{{haggle.pick.id}}" {{#if haggle.pick.extra}}checked{{/if}}> {{haggle.pick.one}}</label></div>{{/if}}{{/unless}}
   {{#if offer}}
   {{#if offer.notes}}<div class="rfx-notes"><b>Special notes</b>{{offer.notes}}</div>{{/if}}
   {{#if offer.promise}}<div class="over note">Bonus: {{offer.promise}} if the special condition is met.</div>{{/if}}
   {{#if offer.tick}}<label class="rfx-met"><input type="checkbox" data-met="{{id}}" {{#if offer.tick.on}}checked{{/if}}> Special condition met (+{{offer.tick.amount}})</label>{{/if}}
-  <div class="rfx-terms">{{#each offer.rows}}
+  {{#unless nego}}<div class="rfx-terms">{{#each offer.rows}}
     <div class="rfx-term"><b>{{label}}</b><span>{{total}}{{#if bonus}} <i>with {{bonus}} bonus</i>{{/if}}{{#if fee}} <i>with {{fee}} for the delivery</i>{{/if}}</span><span>− {{cost}} {{../payee}}</span><span>{{hours}} work hours</span><span class="{{#if good}}good{{else}}bad{{/if}}">{{result}}</span>
       {{#if job}}<small>{{job}}</small>{{/if}}
       {{#if go}}<button type="button" class="ros-btn small {{#if first}}rfx-go{{else}}set{{/if}}" data-action="handover" data-handoff="{{kind}}" data-total="{{sum}}" data-id="{{../id}}">{{button}} · {{total}}</button>{{/if}}</div>
-  {{/each}}</div>
+  {{/each}}</div>{{/unless}}
+  {{/if}}
+  {{#if nego}}
+  <div class="rfx-nego" role="group" aria-label="Negotiation">
+    <div class="rfx-nrow"><b>The client</b><span>{{nego.client.text}}</span>
+      {{#if nego.client.haggle}}<button type="button" class="ros-btn small rfx-amber" data-action="haggle" data-side="sale" data-id="{{id}}" title="{{nego.client.haggle.title}}">{{nego.client.haggle.text}}</button>{{/if}}
+      {{#if nego.client.reprice}}<button type="button" class="ros-mini cyan" data-action="reprice" data-id="{{id}}" title="Ask {{nego.client.name}} for another price before you start. More than they approved comes back to them first.">Ask for another price…</button>{{/if}}
+      {{#if nego.client.said}}<div class="rfx-haggled {{#if nego.client.said.won}}won{{/if}}">{{nego.client.said.text}}</div>{{/if}}</div>
+    <div class="rfx-nrow"><b>{{nego.dealer.head}}</b><span>{{nego.dealer.text}}</span>
+      {{#if nego.dealer.haggle}}<button type="button" class="ros-btn small rfx-amber" data-action="haggle" data-side="buy" data-id="{{id}}" title="{{nego.dealer.haggle.title}}">{{nego.dealer.haggle.text}}</button>{{/if}}
+      {{#if nego.dealer.said}}<div class="rfx-haggled {{#if nego.dealer.said.won}}won{{/if}}">{{nego.dealer.said.text}}</div>{{/if}}
+      {{#if sources}}<div class="rfx-deal rfx-from" role="radiogroup" aria-label="Where to get it"><b>Get it from</b>{{#each sources.options}}<label title="{{title}}"><input type="radio" name="from-{{../sources.id}}" value="{{key}}" data-from="{{../sources.id}}" {{#if on}}checked{{/if}}> <span>{{text}} <i>{{hours}}, {{lead}}</i>{{#if says}}<em>“{{says}}”</em>{{/if}}</span></label>{{/each}}</div>{{/if}}
+      {{#if haggle.pick}}<div class="rfx-deal" role="radiogroup" aria-label="Your deal"><label><input type="radio" name="deal-{{haggle.pick.id}}" value="off" data-deal="{{haggle.pick.id}}" {{#unless haggle.pick.extra}}checked{{/unless}}> {{haggle.pick.off}}</label>
+    <label><input type="radio" name="deal-{{haggle.pick.id}}" value="extra" data-deal="{{haggle.pick.id}}" {{#if haggle.pick.extra}}checked{{/if}}> {{haggle.pick.one}}</label></div>{{/if}}</div>
+    {{#if nego.ways}}<div class="rfx-nrow"><b>Delivery</b><span class="rfx-kinds" role="group" aria-label="How it is handed over">{{#each nego.ways}}<button type="button" class="rfx-kind {{#if on}}on{{/if}}" data-action="way" data-kind="{{kind}}" data-id="{{../id}}" aria-pressed="{{on}}" {{#if only}}disabled title="The only way this client takes it."{{/if}}>{{label}}</button>{{/each}}</span>
+      {{#if nego.rate}}<button type="button" class="ros-mini amber" data-action="jobRate" data-id="{{id}}" title="Your delivery price for this job alone. Your usual rate stays as it is.">{{nego.rate.text}}</button>{{/if}}</div>{{/if}}
+    <div class="rfx-ntiles"><div><small>They pay you</small><b>{{nego.sum.pay}}</b>{{#if nego.sum.payNote}}<i>{{nego.sum.payNote}}</i>{{/if}}</div>
+      <div><small>It costs you</small><b>{{nego.sum.cost}}</b>{{#if nego.sum.hours}}<i>and {{nego.sum.hours}} work hours</i>{{/if}}</div>
+      <div class="{{#if nego.sum.good}}good{{else}}bad{{/if}}"><small>{{#if nego.sum.lost}}You lose{{else}}You make{{/if}}</small><b>{{nego.sum.make}}</b>{{#if nego.sum.keeps}}<i>{{nego.sum.keeps}}</i>{{/if}}</div></div>
+    {{#if nego.job}}<div class="over note">{{nego.job}}</div>{{/if}}
+    <div class="rfx-acts"><button type="button" class="ros-btn rfx-go" data-action="lock" data-id="{{id}}" {{#if nego.lock.handoff}}data-handoff="{{nego.lock.handoff}}" data-total="{{nego.lock.total}}"{{/if}} title="The Negotiation ends here: these terms are sent, the hours are spent and the sourcing starts.">{{nego.lock.text}}</button>
+      {{#if can.refuse}}<button type="button" class="ros-mini bad" data-action="refuse" data-id="{{id}}">{{nego.drop}}</button>{{/if}}
+      <span class="ros-note">Until you lock it in, only a Haggle costs you anything.</span></div>
+  </div>
   {{/if}}
   {{#if deal}}<div class="rfx-acts">{{#each deal.first}}{{> rfxDealBtn this id=../id}}{{/each}}{{#each haggle.open}}<button type="button" class="ros-btn small rfx-amber" data-action="haggle" data-side="{{side}}" data-id="{{../id}}" title="{{title}}">{{text}}</button>{{/each}}{{#each deal.rest}}{{> rfxDealBtn this id=../id}}{{/each}}
     {{#if can.resolve}}<button type="button" class="ros-btn small rfx-go" data-action="resolve" data-id="{{id}}">Resolve…</button>{{/if}}</div>
   {{else}}<div class="rfx-acts">
-    {{#if can.take}}<button type="button" class="ros-btn small rfx-go" data-action="take" data-id="{{id}}" title="You take the job. Nothing is spent yet.">Accept</button>{{/if}}
-    {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" data-action="fulfil" data-id="{{id}}" title="You take the order: these hours are spent and the search starts.">{{fulfilText}}</button>{{/if}}
+    {{#unless nego}}{{#if can.take}}<button type="button" class="ros-btn small rfx-go" data-action="take" data-id="{{id}}" title="You take the job. Nothing is spent yet.">Accept</button>{{/if}}
+    {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" data-action="fulfil" data-id="{{id}}" title="You take the order: these hours are spent and the search starts.">{{fulfilText}}</button>{{/if}}{{/unless}}
     {{#if can.receive}}<button type="button" class="ros-btn small rfx-go" data-action="receive" data-id="{{id}}">{{hand.receive}}</button>{{/if}}
     {{#if can.give}}<button type="button" class="ros-btn small rfx-go" data-action="give" data-id="{{id}}">{{hand.give}}</button>{{/if}}
-    {{#each haggle.open}}<button type="button" class="ros-btn small rfx-amber" data-action="haggle" data-side="{{side}}" data-id="{{../id}}" title="{{title}}">{{text}}</button>{{/each}}
+    {{#unless nego}}{{#each haggle.open}}<button type="button" class="ros-btn small rfx-amber" data-action="haggle" data-side="{{side}}" data-id="{{../id}}" title="{{title}}">{{text}}</button>{{/each}}{{/unless}}
     {{#if can.accept}}<button type="button" class="ros-btn small rfx-go" data-action="accept" data-id="{{id}}">Accept {{pend.now}}</button>{{/if}}
     {{#if can.decline}}<button type="button" class="ros-mini" data-action="decline" data-id="{{id}}">Decline</button>{{/if}}
-    {{#if can.revise}}<button type="button" class="ros-mini cyan" data-action="reprice" data-id="{{id}}" title="Ask for another price before you take it.">Change price…</button>{{/if}}
-    {{#if can.refuse}}<button type="button" class="ros-mini bad" data-action="refuse" data-id="{{id}}">{{#if npc}}{{#if can.take}}Decline{{else}}Drop the job{{/if}}{{else}}Turn down{{/if}}</button>{{/if}}
+    {{#unless nego}}{{#if can.revise}}<button type="button" class="ros-mini cyan" data-action="reprice" data-id="{{id}}" title="Ask for another price before you take it.">Change price…</button>{{/if}}
+    {{#if can.refuse}}<button type="button" class="ros-mini bad" data-action="refuse" data-id="{{id}}">{{#if npc}}{{#if can.take}}Decline{{else}}Drop the job{{/if}}{{else}}Turn down{{/if}}</button>{{/if}}{{/unless}}
     {{#if can.cancel}}<button type="button" class="ros-mini bad" data-action="cancel" data-id="{{id}}">Cancel order</button>{{/if}}
     {{#if can.approve}}<button type="button" class="ros-btn small rfx-go" data-action="approve" data-id="{{id}}">Approve</button>{{/if}}
     {{#if can.reject}}<button type="button" class="ros-mini bad" data-action="reject" data-id="{{id}}">Don't approve</button>{{/if}}
     {{#if (eq side "gm")}}{{#unless panel}}
     {{#each hand.stand}}<button type="button" class="ros-btn small {{#if main}}rfx-go{{else}}set{{/if}}" data-action="stand" data-side="{{side}}" data-id="{{../id}}">{{text}}</button>{{/each}}
-    {{#if can.arrive}}<button type="button" class="ros-btn small rfx-green" data-action="arrive" data-id="{{id}}" title="Ends the wait for this order only. The campaign date doesn't change.">It arrives now</button>{{/if}}{{#if can.delay}}<button type="button" class="ros-mini cyan" data-action="delay" data-id="{{id}}" title="Pick a later date, with a reason if you like.">Delay…</button>{{/if}}
+    {{#if can.arrive}}<button type="button" class="ros-btn small rfx-go" data-action="arrive" data-id="{{id}}" title="Ends the wait for this order only. The campaign date doesn't change.">It arrives now</button>{{/if}}{{#if can.delay}}<button type="button" class="ros-mini cyan" data-action="delay" data-id="{{id}}" title="Pick a later date, with a reason if you like.">Delay…</button>{{/if}}
     {{#if can.letgo}}<button type="button" class="ros-btn small set" data-action="letgo" data-id="{{id}}" title="The deal goes on by itself again.">Let it go on</button>{{/if}}
     {{#if keepText}}<button type="button" class="ros-mini cyan" data-action="keep" data-id="{{id}}" title="The deal waits for you before anything is paid or handed over.">{{keepText}}</button>{{/if}}
     {{#if can.stop}}<button type="button" class="ros-mini bad" data-action="stop" data-id="{{id}}" title="Ends it: nothing arrives and nothing is paid.">It never arrives…</button>{{/if}}

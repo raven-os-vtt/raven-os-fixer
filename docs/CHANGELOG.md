@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.0 (2026-12-27)
+After Kieran's pass on 0.17.2. Rules and the Desk change; records, settlement and money handling do not.
+- **Negotiation, a new step before Sourcing.** A job that waits for the Fixer is one card: what the client pays, what the dealer asks, how it is handed over, and what that leaves. Both Haggles happen here, with the client and with the dealer, for goods of any price. "Lock it in · start sourcing" sends the terms: on an NPC's job that is also the yes. Until then only a Haggle costs anything.
+- **No Haggle at the dealer any more.** What was won in the Negotiation still counts there, also when a GM changes the dealer's price: the Fixer pays it, passes it on to the buyer or walks away. A deal already standing at the dealer from 0.17 keeps a Haggle it made; one that had not haggled yet no longer can.
+- **Another delivery price for one job**, set in the Negotiation. The standing delivery rate stays as it is.
+- **A contact takes 8 work hours** (was 12).
+- **The Desk is cleaner.** The work-hours panel is gone from the Shop, the Desk and Merchants: the hours stay in the header, and a click on them (or on "Hours to spend" on the console's Home) explains them once. The delivery rate is a button beside "Needs you", "Live" is a chip in the header, and finished deals are folded away.
+- **GM: "Requisitions"** is the name of the GM's tab, in the window and on the console. A search reads "… is looking to make contact with …", "They meet now" and "It arrives now" are yellow, and a GM gets a note when a Fixer starts looking for a contact.
+- **One notification when a job is paid**, not two: the "Handed over" card stays, the extra note is gone.
+- Chips for goods that wait with the Fixer ("You have it", "Meeting …") are amber.
+- Fixed: the line at the bottom of the window stayed when the console opened another tab.
+- Not in this release, because they are the console's (Interface Core): the search for a contact on the phone's Contacts page, the amber "waiting" chip on Home's rows, the picker without its dropdown, ringtones and sounds.
+
 ## 0.17.2 (2026-12-26)
 For the first public release. Nothing changes in how deals, gigs or merchants play.
 - **Live settlement covers every character.** A GM turns on "Live settlement" in the module's settings and new orders move eurobucks, items and downtime for real. Characters no longer have to be on a GM test list. Off, as before: every settlement is a preview and nothing moves. An order made as a preview stays a preview.

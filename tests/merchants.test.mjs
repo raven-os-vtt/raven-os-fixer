@@ -23,7 +23,7 @@ test('hours: groups of five, the longest first; a shelf needs no search; asking 
   assert.deepEqual([mixed(2), mixed(6)], [6, 6.5]); // the worked example: five rifles, two pistols, a Light Armorjack and beer
   const h = (c, source) => fixerSourcingHours(c, { source });
   assert.deepEqual(['costly', 'premium', 'expensive'].map((c) => [h(c, 'open'), h(c, 'ask'), h(c, 'shelf')]), [[2, 1.5, 1], [3, 2, 1], [5, 3, 1]]);
-  assert.equal(fixerSourcingHours('expensive', { source: 'shelf', qty: 13, delivery: false }), 0.5); assert.equal(contactHours(), 12);
+  assert.equal(fixerSourcingHours('expensive', { source: 'shelf', qty: 13, delivery: false }), 0.5); assert.equal(contactHours(), 8);
   assert.deepEqual(['everyday', 'costly'].map((c) => askSaves(c)), [false, true]); assert.throws(() => s(0));
 });
 test('the ten starters: two in every trade, sound, and with approved levels', () => {
@@ -88,26 +88,26 @@ const setWeek = async (w, week) => { await w.gm.send({ op: 'world', key: 'time',
 const send = async (w, id, source, x = {}) => { const o = w.order(id); await w.steven.store.append('fulfil', id, { total: x.total ?? o.authorizedTotal, rev: fulfilRev(o), source, ...x }, fulfilRev(o)); await w.settle(); };
 const from = (w, kind = 'shelf', m = TACKS) => ({ kind, merchantId: m.id, week: w.week });
 
-test('making a contact: 12 hours, once, with two GM clients; two trades are two contacts', async () => {
+test('making a contact: 8 hours, once, with two GM clients; two trades are two contacts', async () => {
   const w = await setup(); const gm2 = await w.join('gm2');
   const m = await w.steven.merchants.lookFor('IVARS', 'weapons', true); await w.settle(); assert.equal(m.trade, 'weapons'); assert.equal(w.gm.executor.hasOpenWork(), true);
-  await Promise.all([run(w), run(w, gm2)]); await run(w); assert.equal(spent(w), 12); assert.equal(w.gm.executor.hasOpenWork(), false);
+  await Promise.all([run(w), run(w, gm2)]); await run(w); assert.equal(spent(w), 8); assert.equal(w.gm.executor.hasOpenWork(), false);
   const c = w.steven.merchants.contacts().find((x) => x.merchantId === m.id); assert.equal(knows(c, true), true); assert.deepEqual([w.eb('IVARS'), w.gm.store.allOrders().length], [20000, 0]);
   const m2 = await w.steven.merchants.lookFor('IVARS', 'weapons', true); assert.notEqual(m2.id, m.id); await w.settle(); await assert.rejects(w.steven.merchants.lookFor('IVARS', 'weapons', true), /nobody new/);
-  await run(w); assert.equal(spent(w), 24); w.close();
+  await run(w); assert.equal(spent(w), 16); w.close();
 });
 test('the GM\'s browser dies while the hours are charged: another one finishes it, no second charge', async () => {
   const w = await setup(); const gm2 = await w.join('gm2'); await w.steven.merchants.lookFor('IVARS', 'net', true); await w.settle();
-  const nap = w.gm.hold((op) => op.op === 'updateActors'); void w.gm.executor.reconcile(); await nap.arrived; w.gm.close(); nap.release(); await w.takeOver(gm2); await run(w, gm2); assert.equal(spent(w), 12); assert.equal(pendingOf(gm2.merchants.contacts()).length, 0); w.close();
+  const nap = w.gm.hold((op) => op.op === 'updateActors'); void w.gm.executor.reconcile(); await nap.arrived; w.gm.close(); nap.release(); await w.takeOver(gm2); await run(w, gm2); assert.equal(spent(w), 8); assert.equal(pendingOf(gm2.merchants.contacts()).length, 0); w.close();
   const v = await setup(); const g2 = await v.join('gm2'); await v.steven.merchants.lookFor('IVARS', 'net', true); await v.settle();
   const n2 = v.gm.hold((op) => op.op === 'createPage' && op.data.flags[MOD].evt?.type === 'met'); void v.gm.executor.reconcile(); await n2.arrived; v.gm.close(); n2.release(); await v.takeOver(g2); await run(v, g2);
-  assert.equal(spent(v), 12); assert.equal(knows(g2.merchants.contacts()[0], true), true); v.close();
+  assert.equal(spent(v), 8); assert.equal(knows(g2.merchants.contacts()[0], true), true); v.close();
 });
 test('too few hours: it waits and moves nothing, can be called off, or finishes when days come', async () => {
-  const w = await setup({ days: 1 }); const m = await w.steven.merchants.lookFor('IVARS', 'gear', true); await w.settle(); await run(w); assert.equal(spent(w, 1), 0); const [p] = pendingOf(w.steven.merchants.contacts());
+  const w = await setup({ days: 0 }); const m = await w.steven.merchants.lookFor('IVARS', 'gear', true); await w.settle(); await run(w); assert.equal(spent(w, 0), 0); const [p] = pendingOf(w.steven.merchants.contacts());
   await w.steven.merchants.callOff(p.id, true); await w.settle(); assert.equal(pendingOf(w.gm.merchants.contacts()).length, 0);
   await w.steven.store.append('contact', p.id, { fixerActorId: 'IVARS', merchantId: m.id, live: true }, 1); await w.settle(); await w.gm.send({ op: 'crewSet', actor: 'IVARS', data: { ...w.s.world.crew.IVARS, events: [{ id: 'x', actorId: 'IVARS', kind: 'award', days: 2 }] } });
-  await run(w); assert.equal(spent(w, 2), 12); await assert.rejects(w.steven.merchants.callOff(p.id, true), /settled already/); w.close();
+  await run(w); assert.equal(spent(w, 2), 8); await assert.rejects(w.steven.merchants.callOff(p.id, true), /settled already/); w.close();
 });
 test('granted by the GM: no hours, also while he is still looking; taking it back; players cannot grant', async () => {
   const w = await setup({ days: 0 }); const m = await w.steven.merchants.lookFor('IVARS', 'weapons', true); await w.settle(); await w.gm.merchants.grantContact('IVARS', m.id); await w.settle(); await run(w);

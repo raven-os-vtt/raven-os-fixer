@@ -66,10 +66,10 @@ test('the console lists a Fixer\'s own order and a retail one for the GM while t
 const look = async (w, live = true) => { const m = await w.steven.merchants.lookFor('IVARS', 'weapons', live); await w.settle(); return m; };
 const known = (w, m) => w.gm.merchants.contacts().find((c) => c.merchantId === m);
 test('a contact: hours at once, a day to meet, then a contact; the Fixer is not told who it will be', async () => {
-  const w = await world(RICH), m = await look(w); await run(w); assert.equal(w.daysOf('IVARS'), 3); assert.equal(w.bank('IVARS'), 4); assert.equal(known(w, m.id).met.live, false);
+  const w = await world(RICH), m = await look(w); await run(w); assert.equal(w.daysOf('IVARS'), 4); assert.equal(w.bank('IVARS'), 0); assert.equal(known(w, m.id).met.live, false);
   const v = await view(w.steven, 'contacts'); assert.equal(v.fixers[0].waits.length, 1); assert.match(v.fixers[0].waits[0].why, /wants to meet you 9 Aug/); assert.ok(!v.fixers[0].waits[0].off); assert.ok(!v.fixers[0].waits[0].why.includes(m.name));
   await assert.rejects(w.steven.merchants.callOff(known(w, m.id).id, true), /hours already/);
-  await w.pass(24); assert.equal(known(w, m.id).met.live, true); assert.equal(w.daysOf('IVARS'), 3); w.close();
+  await w.pass(24); assert.equal(known(w, m.id).met.live, true); assert.equal(w.daysOf('IVARS'), 4); w.close();
 });
 test('GM and a search: now, someone else, nobody; a second try costs no hours twice', async () => {
   const w = await world({ ...RICH, days: 9 }); let m = await look(w); await run(w); const other = m.id === 'rfxBrassTacks' ? 'rfxSwitchback' : 'rfxBrassTacks';

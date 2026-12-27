@@ -44,12 +44,12 @@ export function dealView(o, can, x) {
     const at = on === 'fixer' ? 'on' : on === 'place' ? 'place' : on === 'buyer' ? 'buyer' : 'none';
     if (o.hands.fixer) {
       const paid = o.hands.customer || o.hands.npc;
-      label = o.bid ? (his ? 'Take it or leave it' : 'Waiting for an answer') : paid ? (o.kept ? 'The GM is holding it' : online ? 'Changing hands' : 'Waiting for a GM to connect') : o.npc ? `Meeting ${buyer}` : hers ? 'Ready for you' : `Waiting for ${buyer} to pay`; cls = hers && !paid ? 'handoff' : 'waiting';
+      label = o.bid ? (his ? 'Take it or leave it' : 'Waiting for an answer') : paid ? (o.kept ? 'The GM is holding it' : online ? 'Changing hands' : 'Waiting for a GM to connect') : o.npc ? `Meeting ${buyer}` : hers ? 'Ready for you' : `Waiting for ${buyer} to pay`; cls = hers && !paid ? 'handoff' : o.npc && !paid && !o.bid ? 'holding' : 'waiting'; // amber while the goods wait with the Fixer (Kieran, 2026-12-27)
       note = o.bid ? (his ? `${bidSays} ${buyer} pays ${eb(o.bid.total)}, not ${due}. Take it, or keep the goods.` : `You offered ${eb(o.bid.total)} instead of ${due}. ${bidSays} ${fixer} takes it or keeps the goods.`) : paid ? (hers ? `You said yes to ${due}.${later}` : `${buyer} pays ${due}.${later}`) : o.npc ? (gm ? `You are ${buyer}. ${fixer} is standing there with your ${item} and asks ${asks}.` : `${said || `You are there and ask ${asks}. ${buyer} looks it over. `}${later}`.trim())
         : hers ? { on: `${fixer} is carrying it. Pay, and it's yours.`, place: `It's ${where?.how ?? 'in'} ${where?.name}. Pay to close it; it stays there for you.`, buyer: 'You have it already. Pay to close it.', none: `${fixer} says you have it already. Pay to close it.` }[at]
           : `${buyer} has to pay ${due}. Only their own click does that.`;
     } else {
-      label = his ? (on === 'place' ? 'In the stash' : 'You have it') : `${fixer} has it`;
+      label = his ? (on === 'place' ? 'In the stash' : 'You have it') : `${fixer} has it`; if (his) cls = 'holding';
       note = hers ? `${fixer} tells you when it's ready.` : his ? { on: `It's on your sheet, marked “for ${buyer}”.${o.npc ? '' : ' Drop it in a stash if that is easier.'} ${o.npc ? `You ask ${buyer} ${asks}. ${part.fee ? 'They say yes or no to that when you meet.' : 'They pay when you meet.'}` : 'Then tell them it is ready.'}`, place: `It's ${where?.how ?? 'in'} ${where?.name}, marked “for ${buyer}”.`, buyer: `${buyer} has it already.`, none: o.npc ? "You don't have it on you any more." : "It isn't on you or in a stash any more. If you handed it over, say it's ready." }[at] : `${fixer} ${o.took ? 'took it from the dealer without paying' : 'paid the dealer'} and carries it for ${buyer}.${o.took?.note ? ` “${o.took.note}”` : ''}`;
     }
   } else if (o.state === 'settling') note = online ? 'One moment.' : 'It goes on when a GM is connected.';

@@ -1,9 +1,0 @@
-<div class="rfx-account">
-  {{#if unknown}}<span><b>{{name}}</b> No Crew Tools downtime account yet. A GM opens Downtime once to make it.</span>
-  {{else}}
-  <div class="rfx-hours"><b>{{potential}} hours</b><span>{{name}} can spend</span></div>
-  <div class="rfx-sums"><span><b>{{days}}</b> downtime {{dayWord}}{{#if days}} <i>= {{dayPart}} hours</i>{{/if}}</span><span class="plus">+</span><span><b>{{bank}}h</b> left over from days already started</span>{{#if reserved}}<span><i>({{reserved}} more reserved for Medtech work)</i></span>{{/if}}</div>
-  <p><b>1 downtime day = {{dayHours}} work hours.</b> A small job costs a few hours instead of a whole day, and what is left of the day stays yours for the next one.</p>
-  <details><summary>What are work hours?</summary><p>They are your own legwork: calling around, meeting people, haggling. Your GM's payouts give you downtime days. The first time a job needs one, that day is opened and becomes {{dayHours}} hours.</p><p>Arrival dates are something else: that is how long the city needs, on the campaign calendar. Waiting costs you no work hours.</p></details>
-  {{/if}}
-</div>

@@ -26,10 +26,10 @@ const world = () => Number(game.time?.worldTime) || 0;
 const list = (l) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 /** A Fixer looking for a contact, as a line: he knows only the trade, a GM knows who it will be. */
 const searching = (user) => pendingOf(contacts()).filter((p) => user.isGM || p.userId === user.id).map((p) => { const m = merchantById(p.merchantId), trade = TRADES[m?.trade]?.label.toLowerCase() ?? 'some trade', when = p.eta ? etaText(p.eta, world()) : null;
-  return { id: `search-${p.id}`, tab: user.isGM ? 'gm' : 'contacts', search: p, state: user.isGM ? 'deal' : 'waiting', title: user.isGM ? `${first(p.actorId, 'A Fixer')} is about to find ${m?.name ?? 'someone'}` : `A contact in ${trade}`, detail: when ? `${user.isGM ? 'They meet' : 'Someone wants to meet you'} ${when}.` : user.isGM ? 'Waiting for the work hours.' : 'Starts when a GM is connected.', action: 'Open', icon: 'fa-solid fa-magnifying-glass', actorId: user.isGM ? null : p.actorId, hold: null, arrive: false, waitsOn: when ? 'Word is out' : 'Waiting for the work hours', ...(p.eta?.at > p.eta?.from ? { bar: { from: p.eta.from, to: p.eta.at } } : {}) }; });
+  return { id: `search-${p.id}`, tab: user.isGM ? 'gm' : 'contacts', search: p, state: user.isGM ? 'deal' : 'waiting', title: user.isGM ? `${first(p.actorId, 'A Fixer')} is looking to make contact with ${m?.name ?? 'someone'}` : `A contact in ${trade}`, detail: when ? `${user.isGM ? 'They meet' : 'Someone wants to meet you'} ${when}.` : user.isGM ? 'Waiting for the work hours.' : 'Starts when a GM is connected.', action: 'Open', icon: 'fa-solid fa-magnifying-glass', actorId: user.isGM ? null : p.actorId, hold: null, arrive: false, waitsOn: when ? 'Word is out' : 'Waiting for the work hours', ...(p.eta?.at > p.eta?.from ? { bar: { from: p.eta.from, to: p.eta.at } } : {}) }; });
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 
-export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null }) {
+export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null, hours = () => open({ tab: 'desk' }) }) {
   if (!hub?.register) return;
   /** Lines for the console: a click opens the right place, and a GM's quickest way to step in is a button of its own. */
   const rows = (l) => l.map((t) => ({...t, open: () => open({ tab: t.tab, orderId: t.gigId ? `gig-${t.gigId}` : t.orderId }),
@@ -38,14 +38,14 @@ export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null
   const extras = (t) => [
     ...(t.meet ? [{ label: `Pay ${eb(t.meet.pay)}`, tone: 'green', run: async () => { await gmStand(t.orderId, 'npc'); return 'Paid. It changes hands.'; } },
       ...(t.meet.noFee === undefined ? [] : [{ label: `Not for the delivery: ${eb(t.meet.noFee)}`, tone: 'amber', run: async () => { await gmBid(t.orderId, t.meet.noFee, ''); return `Offered ${eb(t.meet.noFee)}. They take it, or keep the goods.`; } }])] : []),
-    ...(t.search?.eta ? [{ label: 'They meet now', tone: 'green', run: async () => { await gmMeet(t.search.id, t.search.live); return 'They meet now.'; } }] : []),
-    ...(t.arrive ? [{ label: 'It arrives now', tone: 'green', run: async () => { await gmArrive(t.orderId); return 'It is here.'; } }] : []),
+    ...(t.search?.eta ? [{ label: 'They meet now', tone: 'yellow', run: async () => { await gmMeet(t.search.id, t.search.live); return 'They meet now.'; } }] : []),
+    ...(t.arrive ? [{ label: 'It arrives now', tone: 'yellow', run: async () => { await gmArrive(t.orderId); return 'It is here.'; } }] : []),
     ...(t.dealer ? [{ label: "I'll play the dealer", tone: 'yellow', run: async () => { await gmDealer(t.orderId, true); return 'You play the dealer. Once the money is down, it waits for you.'; } }] : []),
     ...(t.close ? [{ label: 'Close gig', tone: 'yellow', run: async () => { const g = await setGig(t.gigId, 'done'); return `${g.title} is closed. Now pay the crew.`; } }] : []),
     ...(t.hold && !t.arrive && !t.dealer ? [{ label: t.hold === 'keep' ? 'Hold' : 'Let it go on', tone: t.hold === 'keep' ? 'purple' : 'cyan', run: async () => { await gmKeep(t.orderId, t.hold === 'keep'); return t.hold === 'keep' ? 'You are holding this deal. Nothing changes hands until you let it go on.' : 'The deal goes on.'; } }] : []),
   ];
   hub.register({
-    id: MOD, dock: 'raven-os-fixer', showing: () => !['merchants', 'gigs'].includes(showing()), label: game.user.isGM ? 'Deals' : 'Fixer', icon: 'fa-solid fa-handshake', order: 10,
+    id: MOD, dock: 'raven-os-fixer', showing: () => !['merchants', 'gigs'].includes(showing()), label: game.user.isGM ? 'Requisitions' : 'Fixer', icon: 'fa-solid fa-handshake', order: 10,
     open: ({ isGM, actor }) => open(isGM ? { tab: 'gm' } : { actorId: actor?.id, ...(['gigs', null].includes(showing()) ? { tab: 'shop' } : {}) }),
     news: ({ isGM }) => (isGM ? [] : news().map((n) => ({ id: n.id, icon: { contact: 'fa-solid fa-handshake-angle', arrived: 'fa-solid fa-box-open', sold: 'fa-solid fa-coins', lost: 'fa-solid fa-truck-fast', ready: 'fa-solid fa-hand-holding-dollar', found: 'fa-solid fa-user-secret' }[n.kind], title: n.kind === 'contact' ? `${n.title} is your contact now` : n.kind === 'arrived' ? `${n.title} arrived` : n.kind === 'ready' ? `${n.title} is ready` : n.kind === 'found' ? `The dealer has ${n.title}` : n.kind === 'sold' ? `${n.title} handed over` : `${n.title} fell through`, detail: n.kind === 'contact' ? `“${n.text}”` : n.text, open: () => { open({ tab: n.tab, ...(n.orderId ? { orderId: n.orderId } : {}) }); } }))),
     putAway,
@@ -56,12 +56,12 @@ export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null
     tasks: () => rows(tasks().filter((t) => !t.gigId)),
     tiles: ({ actor, isGM }) => {
       if (isGM) { const all = tasks().filter((t) => t.state === 'deal' || t.state === 'needs'), g = all.filter((t) => t.gigId).length, n = all.length - g; // gigs have a page of their own
-        return [{ id: 'deals', order: 20, label: 'Open deals', value: String(n), tone: n ? '' : 'dim', run: () => { open({ tab: 'gm' }); } }, { id: 'gigs', order: 25, label: 'Open gigs', value: String(g), tone: g ? '' : 'dim', run: () => { open({ tab: 'gigs' }); } }]; }
+        return [{ id: 'deals', order: 20, label: 'Open requisitions', value: String(n), tone: n ? '' : 'dim', run: () => { open({ tab: 'gm' }); } }, { id: 'gigs', order: 25, label: 'Open gigs', value: String(g), tone: g ? '' : 'dim', run: () => { open({ tab: 'gigs' }); } }]; }
       const t = actor ? downtimeStatus(actor) : null, n = t?.kind === 'ok' ? potentialHours(t) : 0;
-      return t?.kind === 'ok' ? [{ id: 'hours', order: 20, label: 'Hours to spend', value: `${n} h`, tone: n ? 'good' : 'dim', note: `${days(t.days)} and ${t.bank} h left over`, run: () => { open({ tab: myFixers().length ? 'desk' : 'shop' }); } }] : [];
+      return t?.kind === 'ok' ? [{ id: 'hours', order: 20, label: 'Hours to spend', value: `${n} h`, tone: n ? 'good' : 'dim', note: `${days(t.days)} and ${t.bank} h left over`, run: () => hours(actor) }] : [];
     },
     spend: () => [...(charactersOf().length ? [{ id: 'shop', order: 10, label: 'Buy gear', hint: 'Retail, or ask your Fixer', run: () => { open({ tab: 'shop' }); } }] : []),
-      ...(myFixers().length ? [{ id: 'contacts', order: 20, label: 'Ask around', hint: 'Find a new contact', run: () => { open({ tab: 'contacts' }); } }] : [])],
+      ...(myFixers().length ? [{ id: 'contacts', order: 20, label: 'Find a contact', hint: 'Someone new who sells', run: () => { open({ tab: 'contacts' }); } }] : [])],
     actions: () => [{ id: 'gig', order: 5, icon: 'fa-solid fa-bolt', label: 'Send a gig', run: gigNew }, { id: 'npc', order: 10, icon: 'fa-solid fa-box-open', label: 'NPC requisition', run: offerForm }],
     about: ({ user, actor }) => {
       const mine = tasks(user).filter((t) => t.actorId === actor.id || t.gigId), need = mine.filter((t) => t.state === 'needs').length, wait = mine.length - need, t = downtimeStatus(actor), out = [];
