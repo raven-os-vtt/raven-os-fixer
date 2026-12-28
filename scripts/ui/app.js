@@ -47,10 +47,10 @@ let app = null;
 /** Is the Deck interface running (Interface Core 0.21+)? Classic keeps templates/*.hbs; Deck draws templates/deck/*.hbs with the same data-actions. */
 const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
 /** Bumped with every change to styles/fixer-deck.css, so no browser keeps an old copy. */
-const DECK_BUILD = '7';
+const DECK_BUILD = '8';
 let deckParts = false;
 /** Deck's stylesheet for this module: only asked for while Deck runs, and every rule in it sits under html.ros-deck. */
-function deckStyle(doc = globalThis.document) {
+export function deckStyle(doc = globalThis.document) {
   const file = 'styles/fixer-deck.css'; if (!doc?.head?.querySelector || doc.head.querySelector(`link[data-raven-os-fixer="${file}"]`)) return;
   const link = doc.createElement('link'); link.rel = 'stylesheet'; link.dataset.ravenOsFixer = file; link.href = `${foundry.utils.getRoute(`modules/${MOD}/${file}`)}?v=${game.modules.get(MOD).version}-${DECK_BUILD}`; doc.head.append(link);
 }
@@ -104,7 +104,7 @@ export function refreshFixer() {
 
 /** GM: the NPC offer form. Answers with a line saying what happened, or null when it was closed. */
 export async function postFromForm() {
-  const r = await npcOfferForm();
+  const r = await npcOfferForm(); if (r?.orderId && app?.rendered && app.tab === 'gm' && deckOn()) app.jumpTo = r.orderId; // Deck: the one just sent is the one in view
   return r ? `Requisition sent to ${r.target.name}. ${r.live ? 'It really moves money and hours.' : 'It is a preview: nothing will move.'}` : null;
 }
 

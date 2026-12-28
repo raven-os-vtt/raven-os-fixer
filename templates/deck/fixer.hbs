@@ -30,7 +30,7 @@
         {{#each rows}}{{> rfxDeckRow}}{{/each}}
         {{/each}}
         {{#unless deck.groups.length}}<p class="rfd-empty">{{deck.empty}}</p>{{/unless}}
-        {{#if deck.hidden}}<p class="rfd-gnote rfx-hid">{{deck.hidden}} cleared. <button type="button" class="ros-mini purple" data-action="showDone" data-on="true">Show them</button></p>{{/if}}
+        {{#if deck.hidden}}<p class="rfd-gnote rfx-hid">{{deck.hidden}} cleared. <button type="button" class="ros-mini cyan" data-action="showDone" data-on="true">Show them</button></p>{{/if}}
         {{#if deck.foot}}<p class="rfd-gnote">{{deck.foot}}</p>{{/if}}
       </div>
       {{#if deck.tools.length}}<div class="rfd-lfoot rfd-tools">{{#each deck.tools}}<button type="button" class="rfd-tool" data-action="{{action}}" {{#if id}}data-id="{{id}}"{{/if}} {{#if list}}data-list="{{list}}"{{/if}} {{#if on}}data-on="{{on}}"{{/if}} title="{{tip}}"><i class="{{icon}}" aria-hidden="true"></i><span>{{text}}</span></button>{{/each}}</div>{{/if}}

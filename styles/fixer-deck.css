@@ -38,7 +38,6 @@ html.ros-deck .ros.ros.rfx .rfd-facts { display: flex; flex-wrap: wrap; gap: 5px
 /* the buttons that do something: one height, one shape; the colour says what kind of step it is */
 html.ros-deck .ros.ros.rfx .rfd-root :is(.rfd-step, .rfd-acts .ros-btn, .rfd-acts .ros-mini, .rfd-bar .ros-btn, .rfx-acts .ros-btn, .rfx-acts .ros-mini) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; width: auto; height: auto; min-height: 36px; margin: 0; padding: 7px 14px; font: 600 13px/1.25 var(--ros-body); text-align: center; white-space: normal; }
 html.ros-deck .ros.ros.rfx .rfd-root :is(.rfd-acts, .rfd-bar, .rfx-acts) .ros-btn.rfx-go { padding-inline: 16px 20px; font-weight: 700; }
-html.ros-deck .ros.ros.rfx .rfd-root .ros-btn.rfx-go:disabled { background: #343741 !important; color: #a7abbd !important; opacity: 1; filter: none; cursor: default; }
 html.ros-deck .ros.ros.rfx .rfd-root .rfd-step i { font-size: 12px; }
 html.ros-deck .ros.ros.rfx .rfd-root :is(.rfd-step.purple.on, .rfd-step.purple[aria-pressed="true"]) { background: #3b2d55; border-color: #c79bff; color: #fff; }
 html.ros-deck .ros.ros.rfx .rfd-root .rfd-step:is(.red, .t-red) { --btn-hover: #42191f; background: #2a151a; border-color: #ff465570; color: #ff8a95; }
@@ -67,7 +66,7 @@ html.ros-deck .ros.ros.rfx .rfd-empty { margin: 0; padding: 30px 18px; text-alig
 html.ros-deck .ros.ros.rfx .rfd-empty.big { display: grid; justify-items: center; gap: 14px; max-width: 420px; margin: auto; padding: 64px 20px; } html.ros-deck .ros.ros.rfx .rfd-empty.big i { font-size: 30px; color: var(--ros-dim); }
 
 /* nothing in the list and nothing picked: one page says so, not two */
-html.ros-deck .ros.ros.rfx .rfd.rfd-none { grid-template-columns: minmax(0, 1fr); } html.ros-deck .ros.ros.rfx .rfd.rfd-none > .rfd-pane { display: none; } html.ros-deck .ros.ros.rfx .rfd.rfd-none .rfd-empty { padding: 70px 20px; }
+html.ros-deck .ros.ros.rfx .rfd.rfd-none { grid-template-columns: minmax(0, 1fr); } html.ros-deck .ros.ros.rfx .rfd.rfd-none > .rfd-pane { display: none; } html.ros-deck .ros.ros.rfx .rfd.rfd-none .rfd-empty { padding: 70px 20px; } html.ros-deck .ros.ros.rfx .rfd.rfd-none .rfd-seg { width: min(100%, 360px); box-sizing: border-box; }
 
 /* a row of the queue: what it is, whose it is, how far it is, and what it waits for */
 html.ros-deck .ros.ros.rfx .rfd-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: start; gap: 6px 12px; width: 100%; padding: 12px 16px 13px; border-top: 1px solid var(--deck-line); border-radius: 0; color: var(--tone); font-weight: 400; --btn-hover: #1f222d; }
@@ -133,7 +132,7 @@ html.ros-deck .ros.ros.rfx .rfd-deal .rfd-nego { margin: 0; padding: 0; border: 
 html.ros-deck .ros.ros.rfx .rfd-deal .rfx-nrow { align-items: center; gap: 8px 14px; padding: 11px 0; border-bottom: 1px solid var(--deck-line); font-size: 13.5px; } html.ros-deck .ros.ros.rfx .rfd-deal .rfd-nego .rfx-nrow:first-child { padding-top: 0; }
 html.ros-deck .ros.ros.rfx .rfd-deal .rfx-nrow > b { font: 600 13px/1.35 var(--ros-body); letter-spacing: 0; text-transform: none; color: var(--ros-muted); }
 html.ros-deck .ros.ros.rfx .rfd-deal .rfx-nrow > .rfx-met { flex: 1 1 190px; } html.ros-deck .ros.ros.rfx .rfd-deal .rfd-nego > .rfd-note { margin-top: 11px; }
-html.ros-deck .ros.ros.rfx .rfd-deal .rfx-kinds .rfx-kind { height: auto; min-height: 36px; padding: 6px 14px; border: 1px solid #ffffff30; border-radius: 6px; background: #181b25; color: var(--ros-soft); font: 600 13px/1.2 var(--ros-body); --btn-on: #17343c; } html.ros-deck .ros.ros.rfx .rfd-deal .rfx-kinds .rfx-kind.on { border-color: var(--ros-cyan) !important; background: #17343c !important; color: #fff !important; box-shadow: none !important; }
+html.ros-deck .ros.ros.rfx .rfd-deal .rfx-kinds .rfx-kind { height: auto; min-height: 36px; padding: 6px 14px; border: 1px solid #ffffff30; border-radius: 6px; background: #181b25; color: var(--ros-soft); font: 600 13px/1.2 var(--ros-body); --btn-on: #17343c; }
 html.ros-deck .ros.ros.rfx .rfd-deal .rfx-panel { border-color: #5ef6ff55; } html.ros-deck .ros.ros.rfx .rfd-deal .rfx-panel .ros-hd { margin: 0; } html.ros-deck .ros.ros.rfx .rfd-deal .rfx-choice { gap: 8px 16px; }
 html.ros-deck .ros.ros.rfx .rfd-deal .rfx-choice > button { min-height: 36px; padding: 7px 14px; font: 600 13px/1.25 var(--ros-body); }
 html.ros-deck .ros.ros.rfx .rfd-deal details.rfd-card { display: block; } html.ros-deck .ros.ros.rfx .rfd-deal details.rfd-card > summary { cursor: pointer; font-size: 13px; color: var(--ros-muted); }
@@ -199,3 +198,20 @@ html.ros-deck .ros.ros.rfx .rfx-hits { border-color: #424651; border-radius: 8px
   html.ros-deck .ros.ros.rfx .rfd-foot { padding-bottom: 6px; } html.ros-deck .ros.ros.rfx .rfd-foot:has(.ros-status:not(:empty)) .rfd-fact { display: none; } html.ros-deck .ros.ros.rfx .rfd-foot .ros-status:not(:empty) { text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) { html.ros-deck .ros.ros.rfx .rfd * { transition: none !important; } }
+
+/* Foundry puts a module's own stylesheet (fixer.css) in the layer "modules", and there its !important wins over anything outside. So what Deck
+ * colours differently from those rules is said in the same layer. */
+@layer modules {
+  html.ros-deck .ros.ros.rfx .rfd-deal .rfx-kinds .rfx-kind.on { border-color: var(--ros-cyan) !important; background: #17343c !important; color: #fff !important; box-shadow: none !important; }
+  html.ros-deck .ros.ros.rfx .rfd-root .ros-btn.rfx-go:disabled { border-color: #343741 !important; background: #343741 !important; color: #a7abbd !important; opacity: 1; cursor: default; }
+  html.ros-deck .ros.ros.ros.rfx .form-footer button.rfx-bad { border-color: #ff465570 !important; background: #2a151a !important; color: #ff8a95 !important; }
+}
+
+/* ---- What comes up over the map: a notice at the top, and somebody standing in front of you. Graphite like the rest. ---- */
+html.ros-deck #rfx-pings .rfx-ping { border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent); border-radius: 14px; background: linear-gradient(150deg, color-mix(in srgb, var(--tone) 8%, #1d202b), #14161f 65%); box-shadow: 0 14px 36px #000b; }
+html.ros-deck #rfx-pings .top b { font: 700 16px/1.25 var(--ros-head); letter-spacing: 0; } html.ros-deck #rfx-pings .top small, html.ros-deck #rfx-pings .shut { color: var(--ros-muted); } html.ros-deck #rfx-pings .msg { color: var(--ros-soft); } html.ros-deck #rfx-pings .go { font-family: var(--ros-body); }
+html.ros-deck #rfx-pings button:focus-visible { outline: 2px solid var(--ros-cyan); outline-offset: -2px; }
+html.ros-deck #rfx-face { border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent); border-radius: 14px; clip-path: none; overflow: hidden; background: linear-gradient(150deg, color-mix(in srgb, var(--tone) 8%, #1b1d27), #12141c 60%); color: var(--ros-text); font-family: var(--ros-body); box-shadow: 0 20px 54px #000c; }
+html.ros-deck #rfx-face .who { border-right-color: var(--deck-line); background: #0d0f17; } html.ros-deck #rfx-face header small, html.ros-deck #rfx-face .shut { color: var(--ros-muted); } html.ros-deck #rfx-face p { color: var(--ros-muted); } html.ros-deck #rfx-face p.now { color: #fff; }
+html.ros-deck #rfx-face p.ask { border-left: 3px solid var(--ros-amber); border-radius: 0 6px 6px 0; background: #0d0f17; color: var(--ros-text); }
+html.ros-deck #rfx-face [data-open] { min-height: 34px; padding: 6px 14px; border: 1px solid #5ef6ff66; border-radius: 6px; background: #12242c; color: var(--ros-cyan); font: 600 13px/1.2 var(--ros-body); } html.ros-deck #rfx-face [data-open]:hover { border-color: var(--ros-cyan); background: #17343c; }

@@ -17,7 +17,7 @@ import { merchants, merchantById, campaignWeek, shelf, contacts, grantContact, s
 import { contactHours } from './core/hours.js';
 import { joinContacts, syncSoon } from './foundry/people.js';
 import { STATUSES } from './core/overrides.js';
-import { openFixer, refreshFixer, postFromForm, fixerTab } from './ui/app.js';
+import { deckStyle, openFixer, refreshFixer, postFromForm, fixerTab } from './ui/app.js';
 import { joinConsole, tasks } from './foundry/console.js';
 import { look, watchPings, catchUp } from './ui/pings.js';
 import { watchNews } from './ui/news.js';
@@ -64,7 +64,7 @@ Hooks.once('ready', async () => {
   try { const hub = game.modules.get('raven-os-interface-core'); if (hub?.active) joinConsole(hub.api?.console, { open: openFixer, offerForm: gmOnly(postFromForm), gigNew: gmOnly(async () => { const g = await gigForm(); return g ? `${g.title} is out.` : null; }), showing: fixerTab, hours: async (actor) => { if (await explainHours(actor)) openFixer({ actorId: actor?.id, tab: myFixers().length ? 'desk' : 'shop' }); } }); } catch (e) { warn('console', e); }
   try { joinContacts(openFixer); } catch (e) { warn('Contacts', e); }
   // Deck (Interface Core 0.22+): the hours window knows this module's balance, and a Fixer looks for new contacts on the phone's Contacts page.
-  try { const api = game.modules.get('raven-os-interface-core')?.api; if (api?.interface?.() === 'deck') { api.hours?.provide(MOD, hoursNow); api.contacts?.sections?.register(MOD, ({ actor }) => lookSection(actor)); } } catch (e) { warn('Deck', e); }
+  try { const api = game.modules.get('raven-os-interface-core')?.api; if (api?.interface?.() === 'deck') { deckStyle(); api.hours?.provide(MOD, hoursNow); api.contacts?.sections?.register(MOD, ({ actor }) => lookSection(actor)); } } catch (e) { warn('Deck', e); }
   Hooks.callAll(`${MOD}.ready`, game.modules.get(MOD).api);
   // Waits clear by themselves (downtime awarded, combat over, GM came back): look again once a minute while anything is open.
   if (game.user.isGM) setInterval(() => { if (hasOpenWork()) scheduleReconcile('timer'); }, 60000);
