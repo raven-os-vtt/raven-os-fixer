@@ -1,0 +1,49 @@
+<div class="rfd rfd-gigs{{#if gigDeck.open}} rfd-open{{/if}}">
+  <aside class="rfd-list" aria-label="Gigs">
+    <div class="rfd-queue ros-scroll">
+      {{#each gigDeck.rows}}<button type="button" class="rfd-row t-{{tone}}{{#if sel}} sel{{/if}}" data-action="gigPick" data-id="{{id}}" {{#if sel}}aria-current="true"{{/if}}>
+        <span class="rfd-rico"><i class="fa-solid fa-bolt" aria-hidden="true"></i>{{#if img}}<img src="{{img}}" alt="" loading="lazy" onerror="this.remove()">{{/if}}</span>
+        <span class="rfd-rtx"><b>{{title}}</b><small>{{client}}</small></span><span class="rfd-rside"><b class="pay">{{pay}}</b><small>each</small></span>
+        <span class="rfd-rfoot{{#if calls}} you{{/if}}"><i class="rfd-dot" aria-hidden="true"></i>{{label}}{{#if when}} · {{when}}{{/if}}</span></button>
+      {{else}}<p class="rfd-empty">{{gigDeck.empty}}</p>{{/each}}
+    </div>
+  </aside>
+  <section class="rfd-pane ros-scroll" aria-label="The gig you picked">
+    {{#if gigDeck.one}}{{#with gigDeck.one}}
+    <article class="rfd-deal t-{{tone}}">
+      <button type="button" class="rfd-back" data-action="deckBack"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Gigs</button>
+      <header class="rfd-head">
+        <span class="rfd-art"><i class="fa-solid fa-bolt" aria-hidden="true"></i>{{#if img}}<img src="{{img}}" alt="" onerror="this.remove()">{{/if}}</span>
+        <div class="rfd-title"><p>{{client}} is hiring</p><h2>{{title}}</h2></div>
+        <div class="rfd-sum" title="What everyone who is in gets paid."><b class="pay">{{pay}}</b><small>each</small></div>
+      </header>
+      <p class="rfd-facts"><span class="rfd-fact tone" title="{{tip}}"><i class="rfd-dot" aria-hidden="true"></i>{{label}}</span><span class="rfd-fact{{#if hot}} red{{/if}}" title="{{dangerTip}}">{{danger}}</span>{{#if answer}}<span class="rfd-fact">Answer by {{answer}}</span>{{/if}}{{#if finish}}<span class="rfd-fact{{#if late}} amber{{/if}}">Finish by {{finish}}</span>{{/if}}</p>
+      {{#if pitch}}<p class="rfd-pitch">{{pitch}}</p>{{/if}}
+      {{#if note}}<p class="rfd-note">“{{note}}”</p>{{/if}}
+      <section class="rfd-who"><h3 class="rfd-ch">Who is going</h3><p class="rfd-facts">{{#each in}}<span class="rfd-fact green" title="{{who}} said yes and gets paid."><i class="rfd-dot" aria-hidden="true"></i>{{who}}: in</span>{{else}}<span class="rfd-fact">Nobody has said yes yet.</span>{{/each}}{{#each out}}<span class="rfd-fact" title="{{who}} passed on this one.">{{who}}: out</span>{{/each}}{{#each quiet}}<span class="rfd-fact" title="{{who}} has heard about it and hasn't said yes or no.">{{who}}: no answer</span>{{/each}}</p>
+        {{#if reach}}<p class="rfd-note dim">{{reach}}</p>{{/if}}</section>
+      {{#unless private}}{{#if haggle}}<p class="rfd-note">{{haggle.text}}</p>{{/if}}{{/unless}}
+      {{#if private}}<section class="rfd-private" aria-label="Private terms"><h3 class="rfd-ch"><i class="fa-solid fa-lock" aria-hidden="true"></i> Private: {{#if @root.isGM}}only the haggler and the GMs see this{{else}}only you and the GM see this{{/if}}</h3>
+        {{#if haggle}}<p class="rfd-note{{#if haggle.won}} won{{/if}}">{{haggle.text}}</p>{{/if}}
+        {{#if split.text}}<p class="rfd-note">{{split.text}}</p>{{#if split.ask}}<div class="rfd-acts" role="group" aria-label="The extra pay"><button type="button" class="ros-btn rfd-step purple{{#if (eq split.how "keep")}} on{{/if}}" data-action="gigSplit" data-how="keep" data-id="{{id}}" aria-pressed="{{eq split.how "keep"}}" title="The extra {{split.all}} is yours. The others get what the client offered.">Keep it</button><button type="button" class="ros-btn rfd-step purple{{#if (eq split.how "share")}} on{{/if}}" data-action="gigSplit" data-how="share" data-id="{{id}}" aria-pressed="{{eq split.how "share"}}" title="{{split.each}} extra for everyone who was in.">Share it equally</button>{{#if split.some}}<button type="button" class="ros-btn rfd-step purple{{#if (eq split.how "some")}} on{{/if}}" data-action="gigSplit" data-how="some" data-id="{{id}}" aria-pressed="{{eq split.how "some"}}" title="You say what each of the others gets. The rest is yours.">Give them some…</button>{{/if}}</div>{{/if}}{{/if}}
+        {{#if tryIt}}<div class="rfd-acts"><button type="button" class="ros-btn rfd-step purple" data-action="gigHaggle" data-id="{{id}}" title="{{tryIt.title}}">{{tryIt.text}}</button></div>{{/if}}</section>{{/if}}
+      {{#if priv.length}}<details class="rfd-private"><summary class="rfd-ch"><i class="fa-solid fa-lock" aria-hidden="true"></i> Private GM note</summary>{{#each priv}}<p class="rfd-note">{{this}}</p>{{/each}}</details>{{/if}}
+      <div class="rfd-acts end">
+        {{#if can.in}}<button type="button" class="ros-btn rfx-go" data-action="gigIn" data-id="{{id}}" title="You take the job. You can still drop out.">I'm in</button>{{/if}}
+        {{#if can.pay}}<button type="button" class="ros-btn rfx-go" data-action="gigPay" data-id="{{id}}" title="Opens Crew Tools' payout with everyone's pay filled in. Nothing is paid until you apply it.">Pay the crew…</button>{{/if}}
+        {{#if can.done}}<button type="button" class="ros-btn {{#if calls}}rfx-go{{else}}rfd-step green{{/if}}" data-action="gigSet" data-to="done" data-id="{{id}}" title="The job is over. Next you pay everyone who was in.">Close gig</button>{{/if}}
+        {{#if can.paid}}<button type="button" class="ros-btn rfd-step green" data-action="gigSet" data-to="paid" data-id="{{id}}" title="Close it without a payout, for example when you paid them another way.">Already paid</button>{{/if}}
+        {{#if can.reopen}}<button type="button" class="ros-btn rfd-step cyan" data-action="gigSet" data-to="open" data-id="{{id}}" title="Opens the gig again as it was, with the same people in. Money that was paid stays paid.">Reopen gig</button>{{/if}}
+        {{#if tellCrew}}<button type="button" class="ros-btn rfd-step cyan" data-action="gigShare" data-id="{{id}}" title="They see the whole pitch and answer for themselves.">Tell the Crew</button>{{/if}}{{#if tellOther}}<button type="button" class="ros-btn rfd-step cyan" data-action="gigShare" data-id="{{id}}" title="Your crew knows already. This is for anyone else.">Tell someone else…</button>{{/if}}
+        {{#if can.add}}<button type="button" class="ros-btn rfd-step cyan" data-action="gigAdd" data-id="{{id}}" title="For whoever was there but never pressed I'm in.">Add people…</button>{{/if}}
+        {{#if can.edit}}<button type="button" class="ros-btn rfd-step cyan" data-action="gigEdit" data-id="{{id}}" title="Change what they get or when it has to be done. They are told.">Pay and dates…</button>{{/if}}
+      </div>
+      <div class="rfd-acts apart">
+        {{#if can.out}}<button type="button" class="ros-btn rfd-step red" data-action="gigOut" data-id="{{id}}" title="{{#if can.in}}Not for you. The others can still go.{{else}}You are no longer in, and won't be paid for it.{{/if}}">{{#if can.in}}Pass{{else}}Drop out{{/if}}</button>{{/if}}
+        {{#if can.failed}}<button type="button" class="ros-btn rfd-step red" data-action="gigSet" data-to="failed" data-id="{{id}}" title="Closes the gig without pay. They hear what you write.">It failed…</button>{{/if}}
+        {{#if can.withdraw}}<button type="button" class="ros-btn rfd-step red" data-action="gigSet" data-to="withdrawn" data-id="{{id}}" title="The client no longer wants it. Closes the gig without pay.">Call it off…</button>{{/if}}
+      </div>
+    </article>{{/with}}
+    {{else}}<p class="rfd-empty big"><i class="fa-solid fa-bolt" aria-hidden="true"></i>{{gigDeck.pick}}</p>{{/if}}
+  </section>
+</div>

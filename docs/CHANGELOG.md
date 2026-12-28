@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.20.0 (2026-12-28, Deck 03, branch `deck`, not released)
+Only while a player's interface is Deck; Classic is as it was. No rule, price, hour or record changed.
+- **One window, four apps in the console.** The **Fixer** (Desk, My orders, Shop, Merchants), the **Shop** (for a player without a Fixer in the family it is the app itself, with My orders; a Fixer has it in the dock as well), **Gigs** (Offers, Active, History), and a GM's **Requisitions** and **Merchants**. A Fixer starts at the Desk, everybody else in the Shop.
+- **Shop and Gigs are a list beside one thing.** In Compact it is the list, then that one thing with a way back; the search, the kind and the place in the list are kept.
+- **What it comes to stays in reach:** the total and the order button in the Shop, and in a Negotiation the profit, the hours and "Lock it in".
+- **A GM steps in with buttons of one size:** green does it now, cyan is price and dealer, amber waits, red takes it back and stands apart. Yellow only when the deal waits for the GM.
+- Private terms are purple and say so. Labels are plain words, never boxes.
+- **Work hours** open the console's own window, and a Fixer looks for new contacts on the phone's Contacts page (Interface Core 0.22; with an older one both stay here).
+- Tests: `tests/deck-pages.test.mjs`, also that no action of the Classic pages is missing on Deck.
+
 ## 0.19.2 (2026-12-28, Deck, not released)
 - The fix of 0.18.2 (a Fixer's order for himself is paid for). Nothing in the look changes.
 

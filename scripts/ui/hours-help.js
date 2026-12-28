@@ -3,11 +3,15 @@
  * Home and from the hours in the Fixer's own header; the pages themselves only show the number (Lawless, 2026-12-27).
  */
 import { downtimeStatus } from '../foundry/downtime.js';
-import { DAY_HOURS, hoursLine } from '../core/hours.js';
+import { DAY_HOURS, hoursLine, potentialHours } from '../core/hours.js';
 
 const esc = (t) => foundry.utils.escapeHTML(String(t ?? ''));
+/** Deck (Interface Core 0.22+) explains work hours in one window for every module: this says how many a character has. */
+export const hoursNow = (actor) => { const t = actor?.isOwner ? downtimeStatus(actor) : null; return !t || t.kind === 'off' ? null : t.kind !== 'ok' ? { text: hoursLine(actor.name, t) } : { hours: potentialHours(t), days: t.days, bank: t.bank, dayHours: DAY_HOURS, ...(t.reserved ? { note: `${t.reserved} more downtime day${t.reserved === 1 ? ' is' : 's are'} kept for Medtech work.` } : {}) }; };
+const shared = () => { const api = game.modules.get('raven-os-interface-core')?.api; return api?.deck?.on ? api.hours ?? null : null; };
 /** Resolves to true when the player wants the Fixer opened. From the Fixer's own window (`fromFixer`) there is only Close. */
 export async function explainHours(actor, { fromFixer = false } = {}) {
+  if (shared()) { let go = false; await shared().open(actor, fromFixer ? {} : { more: [{ label: 'Open the Fixer', icon: 'fas fa-handshake', run: () => { go = true; } }] }); return go; }
   const { DialogV2 } = foundry.applications.api, t = actor ? downtimeStatus(actor) : null;
   const frame = { window: { title: 'Work hours', icon: 'fas fa-hourglass-half' }, classes: ['ros', 'rfx'], position: { width: 460 }, rejectClose: false,
     content: `<div class="ros-root ros-pad rfx-form"><p><b>${esc(hoursLine(actor?.name ?? 'This character', t))}</b></p>

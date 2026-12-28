@@ -5,7 +5,8 @@
 import { MOD, registerSettings, setting, liveAllowed, log, warn } from './foundry/config.js';
 import { products, clearCatalogue, priceTiers } from './foundry/catalogue.js';
 import { groups, fixersFor, fixerCandidates, identity, myFixers } from './foundry/crew.js';
-import { explainHours } from './ui/hours-help.js';
+import { explainHours, hoursNow } from './ui/hours-help.js';
+import { lookSection } from './ui/look.js';
 import { isOurs, allOrders, visibleOrders, provision } from './foundry/store.js';
 import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, gmStand, gmKeep, gmCallOff, arrivals } from './foundry/executor.js';
 import { registry } from './foundry/registry.js';
@@ -62,6 +63,8 @@ Hooks.once('ready', async () => {
   addHudButton();
   try { const hub = game.modules.get('raven-os-interface-core'); if (hub?.active) joinConsole(hub.api?.console, { open: openFixer, offerForm: gmOnly(postFromForm), gigNew: gmOnly(async () => { const g = await gigForm(); return g ? `${g.title} is out.` : null; }), showing: fixerTab, hours: async (actor) => { if (await explainHours(actor)) openFixer({ actorId: actor?.id, tab: myFixers().length ? 'desk' : 'shop' }); } }); } catch (e) { warn('console', e); }
   try { joinContacts(openFixer); } catch (e) { warn('Contacts', e); }
+  // Deck (Interface Core 0.22+): the hours window knows this module's balance, and a Fixer looks for new contacts on the phone's Contacts page.
+  try { const api = game.modules.get('raven-os-interface-core')?.api; if (api?.interface?.() === 'deck') { api.hours?.provide(MOD, hoursNow); api.contacts?.sections?.register(MOD, ({ actor }) => lookSection(actor)); } } catch (e) { warn('Deck', e); }
   Hooks.callAll(`${MOD}.ready`, game.modules.get(MOD).api);
   // Waits clear by themselves (downtime awarded, combat over, GM came back): look again once a minute while anything is open.
   if (game.user.isGM) setInterval(() => { if (hasOpenWork()) scheduleReconcile('timer'); }, 60000);

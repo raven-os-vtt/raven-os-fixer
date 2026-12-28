@@ -1,0 +1,46 @@
+<div class="rfd rfd-shop{{#if shopOpen}} rfd-open{{/if}}">
+  <aside class="rfd-list" aria-label="What is for sale">
+    <div class="rfd-lhead">
+      <div class="rfd-find"><input type="search" class="rfx-search" placeholder="Search gear…" value="{{search}}" aria-label="Search gear"><select class="rfx-type" aria-label="Kind">{{#each types}}<option value="{{id}}" {{#if sel}}selected{{/if}}>{{label}}</option>{{/each}}</select></div>
+      <span class="rfd-count rfx-count" role="status"></span>
+    </div>
+    <div class="rfd-shoplist rfx-list ros-scroll">
+      {{#each rows}}<button type="button" class="ros-row rfx-item rfd-item{{#if sel}} sel{{/if}}" data-action="pick" data-uuid="{{uuid}}" data-key="{{key}}" {{#if sel}}aria-current="true"{{/if}}>
+        <span class="rfd-rico"><i class="fa-solid fa-box" aria-hidden="true"></i><img src="{{img}}" alt="" loading="lazy" onerror="this.remove()"></span>
+        <span class="rfd-rtx"><b>{{name}}</b><small>{{type}}{{#if unit}} · {{unit}}{{/if}} · <span class="rfd-way {{chip.cls}}" title="{{chip.tip}}">{{chip.text}}</span></small></span><span class="rfd-price">{{price}}</span></button>
+      {{else}}<p class="rfd-empty">Nothing to show. No item compendiums are switched on.</p>{{/each}}
+    </div>
+  </aside>
+  <section class="rfd-pane ros-scroll" aria-label="The item you picked">
+    {{#if detail}}{{#with detail}}
+    <article class="rfd-deal">
+      <button type="button" class="rfd-back" data-action="deckBack"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Back to results</button>
+      <header class="rfd-head">
+        <span class="rfd-art"><i class="fa-solid fa-box" aria-hidden="true"></i><img src="{{img}}" alt="" onerror="this.remove()"></span>
+        <div class="rfd-title"><small class="rfd-label">{{kind}} · <span class="rfd-way {{chip.cls}}">{{chip.text}}</span></small><h2>{{name}}</h2>
+          <p>{{#if category}}{{category}} · {{/if}}{{unit}}{{#if source}} · {{source}}{{/if}}</p></div>
+        <div class="rfd-sum"><b>{{price}}</b><button type="button" class="rfd-link" data-action="openItem" data-uuid="{{uuid}}" title="Opens the item's own card, with everything about it.">View item <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button></div>
+      </header>
+      {{#if @root.noShopper}}<p class="rfd-note">Just looking. You can't order this until one of your characters is set up to shop: ask your GM.</p>
+      {{else if routes.length}}
+      <div class="rfd-ways" role="group" aria-label="How to get it"><h3 class="rfd-ch">{{#if choose}}How do you want to get it?{{else}}How you get it{{/if}}</h3>
+        {{#each routes}}<button type="button" class="rfd-wayc{{#if on}} on{{/if}}" data-action="route" data-route="{{id}}" aria-pressed="{{on}}"><i class="mark" aria-hidden="true"></i><b>{{label}}</b><span>{{price}}</span><small>{{how}} Costs {{cost}}.</small></button>{{/each}}</div>
+      <div class="rfd-lines">
+        <div><span>Quantity</span><span class="rfx-qty"><button type="button" class="ros-step" data-action="qty" data-d="-1" aria-label="One less">−</button><b>{{qty}}</b><button type="button" class="ros-step" data-action="qty" data-d="1" aria-label="One more">+</button></span></div>
+        <div><span>You get</span><b>{{gets}} × {{name}}</b></div>
+        {{#if @root.actor}}<div><span>For</span><b>{{@root.actor.name}}</b></div><div><span>Your eurobucks</span><b>{{@root.actor.wealth}}</b></div>{{/if}}
+      </div>
+      {{#if time}}<p class="rfd-note">{{time}}.{{#if job}} {{job}}{{/if}}{{#if lead}} <b>{{lead}}</b>{{#if fixerName}} Faster if {{fixerName}} knows someone.{{/if}}{{/if}}</p>{{/if}}
+      {{#if account.unknown}}<p class="rfd-note">{{account.name}} has no Crew Tools downtime account yet. A GM opens Downtime once to make it.</p>{{/if}}
+      {{#if needsApproval}}<p class="rfd-note warn">Restricted: this order waits for the GM's approval before anything moves.</p>{{/if}}
+      {{#if fixerName}}<p class="rfd-note dim">One click approves exactly this item and quantity, up to this total. {{fixerName}} can deliver at this price or less without asking you again. A higher price comes back to you first.</p>{{/if}}
+      <div class="rfd-bar"><div class="rfd-net">{{#if total}}<b>{{total}}</b><small>Total, all in</small>{{else}}<small>More than one way to get it.</small>{{/if}}</div>
+        {{#if button}}<button type="button" class="ros-btn rfx-go" data-action="request" {{#if @root.noRecord}}disabled{{/if}} {{#if @root.busy}}disabled{{/if}}>{{button}}</button>{{else if choose}}<button type="button" class="ros-btn rfx-go" disabled>Choose how to get it</button>{{/if}}</div>
+      {{else}}
+      {{#if broken}}<p class="rfd-note warn" role="alert"><b>Can't be sold yet.</b> {{broken}}. The GM has to look at this item first.</p>{{else}}<p class="rfd-note warn">{{reason}}</p>
+      <p class="rfd-note dim">{{#if @root.needsPairing}}You're in a crew, but your GM hasn't said which of your characters is in it, so this character can't reach its Fixer yet.{{else if @root.noFixers}}No Fixer is set up for your crew.{{else}}Nobody you can reach sells this yet.{{/if}} This isn't a ban: another route (a market, a contact, the GM) can still supply it.</p>{{/if}}
+      {{/if}}
+    </article>{{/with}}
+    {{else}}<p class="rfd-empty big"><i class="fa-solid fa-store" aria-hidden="true"></i>{{hint}}</p>{{/if}}
+  </section>
+</div>
