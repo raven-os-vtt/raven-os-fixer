@@ -629,7 +629,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.held = null;
     if (queue) { if (this._selShown !== this.sel) { this._selShown = this.sel; const pane = root.querySelector('.rfd-pane'); if (pane) pane.scrollTop = 0; } if (this.jumpTo) queue.querySelector('.rfd-row.sel')?.scrollIntoView({ block: 'nearest' }); }
     if (this.jumpTo) { const el = root.querySelector('.rfx-order.jump'); this.jumpTo = null; el?.scrollIntoView({ block: 'center' }); }
-    if (this.showMerchant) { const el = root.querySelector(`.rfx-merchant [data-shelf="${CSS.escape(this.showMerchant)}"]`)?.closest('.rfx-merchant'); this.showMerchant = null; el?.scrollIntoView({ block: 'center' }); }
+    if (this.showMerchant) { const el = root.querySelector(`.rfx-merchant [data-shelf="${CSS.escape(this.showMerchant)}"]`)?.closest('.rfx-merchant'); this.showMerchant = null; el?.scrollIntoView({ block: deckOn() ? 'start' : 'center' }); }
     const input = root.querySelector('.rfx-search');
     if (input) {
       const apply = () => { const q = input.value.trim().toLowerCase(); this.search = input.value; let n = 0;
