@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.1 (2026-12-28, Deck 03, branch `deck`, not released)
+- **A Fixer's Merchants tab is gone on Deck** (Kieran, 2026-12-27): a merchant is a contact with "See the shelf", which opens that one shelf with a way back to their card. Someone new is looked for on the phone's Contacts page. News of a new merchant leads to their shelf. Needs Interface Core 0.22 and the shared Contacts; without them the tab stays. A GM's Merchants page is as it was.
+- If Deck stops in the middle of a session, an open Fixer window goes to its Classic page at once (Interface Core 0.22.1); it stayed as a page without its style until the next click.
+- A shelf in a narrow window puts the item and its price on one line and what is left under it.
+
 ## 0.20.0 (2026-12-28, Deck 03, branch `deck`, not released)
 Only while a player's interface is Deck; Classic is as it was. No rule, price, hour or record changed.
 - **One window, four apps in the console.** The **Fixer** (Desk, My orders, Shop, Merchants), the **Shop** (for a player without a Fixer in the family it is the app itself, with My orders; a Fixer has it in the dock as well), **Gigs** (Offers, Active, History), and a GM's **Requisitions** and **Merchants**. A Fixer starts at the Desk, everybody else in the Shop.

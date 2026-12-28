@@ -12,7 +12,7 @@ import { gigTasks, gigDone, knowsGig } from '../core/gigs.js';
 import { pendingOf, TRADES } from '../core/merchants.js';
 import { inTransit } from '../core/orders.js';
 import { etaText } from '../core/transit.js';
-import { news, putAway } from '../ui/news.js';
+import { news, putAway, newsAt } from '../ui/news.js';
 import { downtimeStatus } from './downtime.js';
 import { charactersOf, myFixers } from './crew.js';
 import { book } from './people.js';
@@ -55,7 +55,7 @@ export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null
   const main = () => { was = fixer(); hub.register({
     id: MOD, dock: 'raven-os-fixer', showing: () => !away().includes(showing()), label: game.user.isGM ? 'Requisitions' : deck && !was ? 'Shop' : 'Fixer', icon: deck && !was && !game.user.isGM ? 'fa-solid fa-store' : 'fa-solid fa-handshake', order: 10,
     open: ({ isGM, actor }) => open(isGM ? { tab: 'gm' } : { actorId: actor?.id, ...(deck ? (['gigs', 'shop', null].includes(showing()) ? { tab: myFixers().length ? 'desk' : 'shop' } : {}) : ['gigs', null].includes(showing()) ? { tab: 'shop' } : {}) }),
-    news: ({ isGM }) => (isGM ? [] : news().map((n) => ({ id: n.id, icon: { contact: 'fa-solid fa-handshake-angle', arrived: 'fa-solid fa-box-open', sold: 'fa-solid fa-coins', lost: 'fa-solid fa-truck-fast', ready: 'fa-solid fa-hand-holding-dollar', found: 'fa-solid fa-user-secret' }[n.kind], title: n.kind === 'contact' ? `${n.title} is your contact now` : n.kind === 'arrived' ? `${n.title} arrived` : n.kind === 'ready' ? `${n.title} is ready` : n.kind === 'found' ? `The dealer has ${n.title}` : n.kind === 'sold' ? `${n.title} handed over` : `${n.title} fell through`, detail: n.kind === 'contact' ? `“${n.text}”` : n.text, open: () => { open({ tab: n.tab, ...(n.orderId ? { orderId: n.orderId } : {}) }); } }))),
+    news: ({ isGM }) => (isGM ? [] : news().map((n) => ({ id: n.id, icon: { contact: 'fa-solid fa-handshake-angle', arrived: 'fa-solid fa-box-open', sold: 'fa-solid fa-coins', lost: 'fa-solid fa-truck-fast', ready: 'fa-solid fa-hand-holding-dollar', found: 'fa-solid fa-user-secret' }[n.kind], title: n.kind === 'contact' ? `${n.title} is your contact now` : n.kind === 'arrived' ? `${n.title} arrived` : n.kind === 'ready' ? `${n.title} is ready` : n.kind === 'found' ? `The dealer has ${n.title}` : n.kind === 'sold' ? `${n.title} handed over` : `${n.title} fell through`, detail: n.kind === 'contact' ? `“${n.text}”` : n.text, open: () => { open(newsAt(n)); } }))),
     putAway,
     /* What falls on a campaign date, for the calendar: goods on their way, contacts, and the dates of gigs. */
     dates: ({ isGM, user }) => [...visibleOrders().filter((o) => inTransit(o) && o.eta?.at).map((o) => ({ id: `o-${o.id}`, at: o.eta.at, name: `${o.line.name} arrives`, open: () => { open({ tab: isGM ? 'gm' : o.customerUserId === user.id ? 'orders' : 'desk', orderId: o.id }); } })),

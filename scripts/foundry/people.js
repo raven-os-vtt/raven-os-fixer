@@ -23,6 +23,8 @@ export function onPhones(list) {
 }
 /** Which merchant this person is, or null. */
 export const merchantOf = (personId) => { const id = Object.entries(ties()).find(([, t]) => t.p && t.p === personId)?.[0]; return id ? merchantById(id) : null; };
+/** And the other way round: who that merchant is in Contacts, or null. */
+export const personOf = (merchantId) => ties()[merchantId]?.p ?? null;
 
 const person = (m) => ({ name: m.name, about: `Deals in ${TRADES[m.trade].label.toLowerCase()}. ${SIZES[m.size].label}.`, hello: helloOf(m), labels: ['Merchant', TRADES[m.trade].label, ...(m.fixerRank ? ['Fixer'] : [])] });
 let line = Promise.resolve(), soon = null;

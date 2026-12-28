@@ -23,7 +23,7 @@ import { gigForm, gigEditForm, shareForm, addForm, someForm, unaware } from './g
 import { fillGigPayout } from '../foundry/payout.js';
 import { delayForm, timesForm } from './dates.js';
 import { operatorCap } from '../core/reach.js';
-import { book } from '../foundry/people.js';
+import { book, personOf } from '../foundry/people.js';
 import { merchantForm } from './merchant-form.js';
 import { downtimeStatus } from '../foundry/downtime.js';
 import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, canWithdraw, gmQueue, legacyCommitted, openOffers, npcTotal, goodsPay, bonusFor, feeFor, haggledPay, handoffsOf, stepsDone, fulfilRev, inHand, inTransit, atHand, handsLeft, payParts } from '../core/orders.js';
@@ -47,7 +47,7 @@ let app = null;
 /** Is the Deck interface running (Interface Core 0.21+)? Classic keeps templates/*.hbs; Deck draws templates/deck/*.hbs with the same data-actions. */
 const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
 /** Bumped with every change to styles/fixer-deck.css, so no browser keeps an old copy. */
-const DECK_BUILD = '12';
+const DECK_BUILD = '14';
 let deckParts = false;
 /** Deck's stylesheet for this module: only asked for while Deck runs, and every rule in it sits under html.ros-deck. */
 export function deckStyle(doc = globalThis.document) {
@@ -80,13 +80,14 @@ const over0 = (o) => o.state === STATE.DELIVERED && !o.result?.simulated;
 
 export function openFixer(opts = {}) {
   app ??= new FixerApp(); let warned = false;
+  if (opts.tab === 'contacts' && !opts.merchantId && !game.user.isGM && phoneLook()) { book().open(); return app; } // Deck: whom a Fixer knows is on the phone
   if (opts.actorId) {
     app.actorId = opts.actorId;
     // Never quietly shop as someone else than the sheet it was opened from.
     if (!game.user.isGM && !identity(game.user.id, opts.actorId).ok) { warned = true; app.status = `You can't trade as ${game.actors.get(opts.actorId)?.name ?? 'that character'}: it has to be your assigned character, or be paired with you in the crew editor.`; }
   }
   if (opts.tab) { if (app.tab && app.tab !== opts.tab) { if (!warned) app.status = ''; app.deckOpen = false; } app.tab = opts.tab; } // what the last tab said is not about this one
-  if (opts.merchantId) { app.unfolded.add(opts.merchantId); app.showMerchant = opts.merchantId; app.find = { text: '', trade: '', who: '', retired: false }; }
+  if (opts.merchantId) { app.unfolded.add(opts.merchantId); app.showMerchant = app.shelfOf = opts.merchantId; app.find = { text: '', trade: '', who: '', retired: false }; }
   if (opts.orderId) app.jumpTo = opts.orderId; // shown and marked once it is drawn
   if (deckOn()) deckStyle();
   app.render({ force: true });
@@ -176,6 +177,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   gigAt = { part: null, sel: null, lost: false }; shopTop = 0; backTo = false;
   /** Deck: the order just placed in the Shop (its page has a way back there), and what had the keyboard before a redraw. */
   fromShop = null; held = null;
+  /** Deck: the merchant whose shelf is shown, by id (the page behind "See the shelf" on their card in Contacts). */
+  shelfOf = null;
   /** A merchant to bring into view on the next redraw, by id. */
   showMerchant = null;
   /** What the window needs to know about merchants right now: { week, list, contacts, orders, shelves }. */
@@ -196,6 +199,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     tabs.push({ id: 'gigs', label: 'Gigs' });
     if (isGM) tabs.unshift({ id: 'gm', label: 'Requisitions' }); if (isGM) tabs.push({ id: 'merchants', label: 'Merchants' });
     if (!tabs.some((t) => t.id === this.tab)) this.tab = (deckOn() && fixerChars.length ? 'desk' : tabs[0]?.id) ?? 'shop'; // Deck: a Fixer starts at the Desk, everybody else in the Shop
+    if (this.tab === 'contacts' && phoneLook() && !this.shelfOf) this.tab = 'desk'; // no list of merchants here on Deck: they are in Contacts
     const orders = visibleOrders();
     if (this.sayFor && DONE.has(orders.find((o) => o.id === this.sayFor)?.state)) { this.status = ''; this.sayFor = null; } // "still has to accept" is over
     const online = executorOnline();
@@ -232,16 +236,17 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Deck (0.20.0): the app this tab belongs to, its heading, and the page under it. */
   #deckPage(ctx) {
-    const { isGM } = ctx, place = ctx.place = placeOf(this.tab, ctx.tabs, { isGM }), tool = (action, icon, text, tip, id) => ({ action, icon, text, tip, id });
+    const { isGM } = ctx, place = ctx.place = placeOf(this.tab, ctx.tabs, { isGM, phone: phoneLook() }), tool = (action, icon, text, tip, id) => ({ action, icon, text, tip, id });
     if (['desk', 'orders', 'gm'].includes(this.tab)) ctx.deck = this.#deckView(ctx);
     if (this.tab === 'gigs') { ctx.gigDeck = gigDeck([...ctx.gigs.open, ...ctx.gigs.done], this.gigAt, { isGM, jump: this.jumpTo?.startsWith('gig-') ? this.jumpTo.slice(4) : null, open: this.deckOpen }); if (ctx.gigDeck.one?.jump) ctx.gigDeck.open = this.deckOpen = true; else if (!ctx.gigDeck.one) ctx.gigDeck.open = false; }
+    if (this.tab === 'contacts' && phoneLook()) ctx.shelfPage = { id: this.shelfOf, known: ctx.fixers.flatMap((f) => f.known.map((m) => ({ ...m, open: true }))).filter((m, i, l) => m.id === this.shelfOf && l.findIndex((x) => x.id === m.id) === i) };
     if (this.tab === 'shop') ctx.shopOpen = this.deckOpen && !!ctx.detail;
     place.head = !isGM ? [] : this.tab === 'gm' ? [tool('npcOffer', 'fa-solid fa-plus', 'New NPC requisition…', 'Send a Fixer a job from someone in Night City.')] : this.tab === 'gigs' ? [tool('gigNew', 'fa-solid fa-plus', 'Send a gig…', 'A job for one player, a crew or everyone.')] : this.tab === 'merchants' ? [tool('merchantEdit', 'fa-solid fa-plus', 'Add merchant…', 'Someone new who sells.', '')] : [];
     place.seg = this.tab === 'gm' ? ctx.deck.seg.map((s) => ({ ...s, action: 'deckSeg' })) : this.tab === 'gigs' ? ctx.gigDeck.seg.map((s) => ({ ...s, action: 'gigPart' })) : null;
     // What the bottom line said is about the deal as it was: once that has moved on, and there was time to read it, it goes.
     const now = ctx.deck?.one ? `${ctx.deck.one.id} ${ctx.deck.one.label}` : ctx.gigDeck?.one ? `${ctx.gigDeck.one.id} ${ctx.gigDeck.one.label}` : this.tab;
     if (this.told.text !== this.status) this.told = { text: this.status, now, at: Date.now() }; else if (this.status && now !== this.told.now && Date.now() - this.told.at > 5000) { ctx.status = this.status = ''; this.told = { text: '', now, at: 0 }; }
-    place.open = !!(ctx.deck?.open || ctx.gigDeck?.open || ctx.shopOpen); ctx.phoneLook = phoneLook();
+    place.open = !!(ctx.deck?.open || ctx.gigDeck?.open || ctx.shopOpen);
   }
 
   /**
@@ -755,8 +760,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static #deckBack() { this.deckOpen = false; this.backTo = true; this.render(); }
   static #gigPick(ev, el) { Object.assign(this.gigAt, { sel: el.dataset.id, lost: false }); this.deckOpen = true; this.status = ''; this.render(); }
   static #gigPart(ev, el) { Object.assign(this.gigAt, { part: el.dataset.on, sel: null, lost: false }); this.deckOpen = false; this.status = ''; this.render(); }
-  /** Deck: the phone's Contacts page, where a Fixer looks for someone new. */
-  static #toContacts() { book()?.open?.(); }
+  /** Deck: back to that merchant's card on the phone's Contacts page. This window is at the Desk again, or the next click on Fixer would land on the shelf. */
+  static async #toContacts(ev, el) { const who = personOf(el.dataset.id); this.shelfOf = null; this.tab = 'desk'; await this.render(); book()?.open?.(who); }
   /** One side of a Hand Off: this player's own. Money and goods move once every side has accepted. */
   static async #hand(ev, el) {
     const o = this.#order(el.dataset.id), type = el.dataset.action;

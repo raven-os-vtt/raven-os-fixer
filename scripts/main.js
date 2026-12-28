@@ -76,6 +76,7 @@ const onPage = (page) => { if (isOurs(page?.parent)) { refreshFixer(); scheduleR
 for (const h of ['createJournalEntryPage', 'updateJournalEntryPage', 'deleteJournalEntryPage']) Hooks.on(h, onPage);
 // The goods of a deal were dropped in a stash, or taken out of one: the button says where they are.
 for (const h of ['createItem', 'updateItem', 'deleteItem']) Hooks.on(h, (i) => { if (i?.flags?.[MOD]?.hold && i.parent) { refreshFixer(); scheduleReconcile('goods', 1500); } });
+Hooks.on('raven-os-interface-core.deckStopped', () => refreshFixer()); // Deck gave up in the middle of a session: the Classic page, at once
 Hooks.on(`${MOD}.people`, () => refreshFixer()); // somebody added a contact, or a GM changed who knows whom
 Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });
 // The campaign date moves on: only a new week changes anything here. Combat rounds move it by seconds, so the week is compared.

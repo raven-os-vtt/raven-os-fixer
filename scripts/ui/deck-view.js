@@ -5,12 +5,12 @@
 
 /**
  * On Deck the one window is four apps: the Fixer (for a buyer without a Fixer in the family: the Shop), Gigs, and a GM's Requisitions
- * and Merchants. `tabs` are the window's own; this says which of them belong together with the one on screen, and what they are called.
+ * and Merchants. `phone`: the shared Contacts keep a Fixer's merchants, so they are no tab here (Kieran, 2026-12-27). `tabs` are the window's own; this says which of them belong together with the one on screen, and what they are called.
  */
-export function placeOf(tab, tabs, { isGM = false } = {}) {
+export function placeOf(tab, tabs, { isGM = false, phone = false } = {}) {
   const has = (id) => tabs.some((t) => t.id === id), fixer = has('desk') || has('contacts');
   const [id, title, icon, ids] = tab === 'gigs' ? ['gigs', 'Gigs', 'fa-solid fa-bolt', ['gigs']] : tab === 'merchants' ? ['merchants', 'Merchants', 'fa-solid fa-store', ['merchants']] : isGM ? ['gm', 'Requisitions', 'fa-solid fa-handshake', ['gm']]
-    : fixer ? ['fixer', 'Fixer', 'fa-solid fa-handshake', ['desk', 'orders', 'shop', 'contacts']] : ['shop', 'Shop', 'fa-solid fa-store', ['shop', 'orders']];
+    : fixer ? ['fixer', 'Fixer', 'fa-solid fa-handshake', ['desk', 'orders', 'shop', ...(phone ? [] : ['contacts'])]] : ['shop', 'Shop', 'fa-solid fa-store', ['shop', 'orders']];
   const name = { desk: 'Desk' }, mine = ids.map((x) => tabs.find((t) => t.id === x)).filter(Boolean).map((t) => ({ ...t, label: name[t.id] ?? t.label }));
   return { id, title, icon, tabs: mine.length > 1 ? mine : [] };
 }

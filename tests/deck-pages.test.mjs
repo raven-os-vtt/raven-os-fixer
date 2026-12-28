@@ -14,6 +14,7 @@ const words = (list) => list.map((b) => [b.text, b.tone]);
 test('one window, four apps: each page has its own heading and only its own tabs', () => {
   const all = T('shop', 'orders', 'desk', 'contacts', 'gigs');
   assert.deepEqual([placeOf('desk', all).title, placeOf('desk', all).tabs.map((t) => t.label)], ['Fixer', ['Desk', 'orders', 'shop', 'contacts']]);
+  assert.deepEqual(placeOf('desk', all, { phone: true }).tabs.map((t) => t.id), ['desk', 'orders', 'shop'], 'with the shared Contacts, merchants are people there and no tab here');
   assert.deepEqual([placeOf('gigs', all).title, placeOf('gigs', all).tabs], ['Gigs', []]);
   const buyer = T('shop', 'orders', 'gigs'); assert.deepEqual([placeOf('shop', buyer).title, placeOf('shop', buyer).tabs.map((t) => t.id)], ['Shop', ['shop', 'orders']], 'without a Fixer in the family the app is the Shop');
   const gm = T('gm', 'gigs', 'merchants'); assert.deepEqual(['gm', 'gigs', 'merchants'].map((t) => placeOf(t, gm, { isGM: true })).map((p) => [p.title, p.tabs.length]), [['Requisitions', 0], ['Gigs', 0], ['Merchants', 0]]);
