@@ -47,7 +47,7 @@ let app = null;
 /** Is the Deck interface running (Interface Core 0.21+)? Classic keeps templates/*.hbs; Deck draws templates/deck/*.hbs with the same data-actions. */
 const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
 /** Bumped with every change to styles/fixer-deck.css, so no browser keeps an old copy. */
-const DECK_BUILD = '8';
+const DECK_BUILD = '9';
 let deckParts = false;
 /** Deck's stylesheet for this module: only asked for while Deck runs, and every rule in it sits under html.ros-deck. */
 export function deckStyle(doc = globalThis.document) {
@@ -171,6 +171,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Deck: the tab the selection belongs to, and whether the selected deal is gone altogether (then nothing is selected until the player picks). */
   selTab = null; lost = false;
   /** Deck: the gig in view and the part of the list it is in, how far the Shop's list was scrolled, and whether the way back has just been pressed (then the row gets the keyboard). */
+  told = { text: '', now: '', at: 0 };
   gigAt = { part: null, sel: null, lost: false }; shopTop = 0; backTo = false;
   /** A merchant to bring into view on the next redraw, by id. */
   showMerchant = null;
@@ -234,6 +235,9 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.tab === 'shop') ctx.shopOpen = this.deckOpen && !!ctx.detail;
     place.head = !isGM ? [] : this.tab === 'gm' ? [tool('npcOffer', 'fa-solid fa-plus', 'New NPC requisition…', 'Send a Fixer a job from someone in Night City.')] : this.tab === 'gigs' ? [tool('gigNew', 'fa-solid fa-plus', 'Send a gig…', 'A job for one player, a crew or everyone.')] : this.tab === 'merchants' ? [tool('merchantEdit', 'fa-solid fa-plus', 'Add merchant…', 'Someone new who sells.', '')] : [];
     place.seg = this.tab === 'gm' ? ctx.deck.seg.map((s) => ({ ...s, action: 'deckSeg' })) : this.tab === 'gigs' ? ctx.gigDeck.seg.map((s) => ({ ...s, action: 'gigPart' })) : null;
+    // What the bottom line said is about the deal as it was: once that has moved on, and there was time to read it, it goes.
+    const now = ctx.deck?.one ? `${ctx.deck.one.id} ${ctx.deck.one.label}` : ctx.gigDeck?.one ? `${ctx.gigDeck.one.id} ${ctx.gigDeck.one.label}` : this.tab;
+    if (this.told.text !== this.status) this.told = { text: this.status, now, at: Date.now() }; else if (this.status && now !== this.told.now && Date.now() - this.told.at > 5000) { ctx.status = this.status = ''; this.told = { text: '', now, at: 0 }; }
     place.open = !!(ctx.deck?.open || ctx.gigDeck?.open || ctx.shopOpen); ctx.phoneLook = phoneLook();
   }
 
