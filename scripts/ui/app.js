@@ -47,7 +47,7 @@ let app = null;
 /** Is the Deck interface running (Interface Core 0.21+)? Classic keeps templates/*.hbs; Deck draws templates/deck/*.hbs with the same data-actions. */
 const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
 /** Bumped with every change to styles/fixer-deck.css, so no browser keeps an old copy. */
-const DECK_BUILD = '10';
+const DECK_BUILD = '11';
 let deckParts = false;
 /** Deck's stylesheet for this module: only asked for while Deck runs, and every rule in it sits under html.ros-deck. */
 export function deckStyle(doc = globalThis.document) {
@@ -138,6 +138,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Deck's partials are asked for once, before the first Deck draw: Classic never loads them. */
   async _preRender(context, options) {
     if (deckOn() && !deckParts) { await foundry.applications.handlebars.loadTemplates(Object.fromEntries(['deal', 'row', 'step', 'shop', 'gigs'].map((n) => [`rfxDeck${n[0].toUpperCase()}${n.slice(1)}`, `modules/${MOD}/templates/deck/${n}.hbs`]))); deckParts = true; }
+    const el = deckOn() ? this.element?.ownerDocument?.activeElement : null; this.held = el && this.element.contains(el) && el.dataset?.action ? Object.entries(el.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`).join('') : null;
     return super._preRender?.(context, options);
   }
 
@@ -173,6 +174,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Deck: the gig in view and the part of the list it is in, how far the Shop's list was scrolled, and whether the way back has just been pressed (then the row gets the keyboard). */
   told = { text: '', now: '', at: 0 };
   gigAt = { part: null, sel: null, lost: false }; shopTop = 0; backTo = false;
+  /** Deck: the order just placed in the Shop (its page has a way back there), and what had the keyboard before a redraw. */
+  fromShop = null; held = null;
   /** A merchant to bring into view on the next redraw, by id. */
   showMerchant = null;
   /** What the window needs to know about merchants right now: { week, list, contacts, orders, shelves }. */
@@ -273,7 +276,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const r of rows) r.sel = r.key === this.sel;
     const pick = rows.find((r) => r.sel) ?? null, v = pick?.view ?? null;
     if (pick?.needs === 'See the job') pick.needs = 'Set terms'; // it is in view now: say what there is to do
-    const one = v ? { ...v, side, tone: pick.tone, gm: side === 'gm' && !v.panel ? gmStep(v, !!pick.needs) : side === 'gm' ? gmStep({ ...v, deal: null, can: { approve: v.can.approve, reject: v.can.reject, close: v.can.close } }) : null, needs: pick.needs ? 'Needs you' : null, waits: pick.waits, stepK: pick.stepK, stepN: pick.stepN, backText: name,
+    const one = v ? { ...v, side, tone: pick.tone, gm: side === 'gm' && !v.panel ? gmStep(v, !!pick.needs) : side === 'gm' ? gmStep({ ...v, deal: null, can: { approve: v.can.approve, reject: v.can.reject, close: v.can.close } }) : null, needs: pick.needs ? 'Needs you' : null, waits: pick.waits, stepK: pick.stepK, stepN: pick.stepN, backText: name, shop: v.id === this.fromShop,
       kicker: side === 'customer' ? 'My order' : v.npc ? 'NPC requisition' : v.fixer === 'Retail' ? 'Retail order' : 'Requisition' } : null;
     const tools = [];
     if (tab === 'gm') tools.push({ action: 'times', icon: 'fa-solid fa-clock', text: 'How long things take…', tip: 'Days on the campaign calendar until sourced goods and contacts are there.' });
@@ -620,7 +623,10 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const root = this.element; if (this._tabShown !== this.tab) { this._tabShown = this.tab; Hooks.callAll(`${MOD}.changed`); } // the console marks where you are
     const queue = root.querySelector('.rfd-queue');
     if (root.querySelector('.rfd-root')) deckStyle(root.ownerDocument);
-    if (this.backTo) { this.backTo = false; root.querySelector(':is(.rfd-row, .rfd-item).sel')?.focus({ preventScroll: true }); }
+    // Deck: the keyboard stays on what was pressed. When that is out of sight (Compact shows the picked thing instead of the list), it goes to the way back.
+    const seen = (el) => !!el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden', take = (el) => seen(el) && (el.focus({ preventScroll: true }), true);
+    if (this.backTo) { this.backTo = false; take(root.querySelector(':is(.rfd-row, .rfd-item).sel')); } else if (this.held) take(root.querySelector(this.held)) || take(root.querySelector('.rfd-pane .rfd-back'));
+    this.held = null;
     if (queue) { if (this._selShown !== this.sel) { this._selShown = this.sel; const pane = root.querySelector('.rfd-pane'); if (pane) pane.scrollTop = 0; } if (this.jumpTo) queue.querySelector('.rfd-row.sel')?.scrollIntoView({ block: 'nearest' }); }
     if (this.jumpTo) { const el = root.querySelector('.rfx-order.jump'); this.jumpTo = null; el?.scrollIntoView({ block: 'center' }); }
     if (this.showMerchant) { const el = root.querySelector(`.rfx-merchant [data-shelf="${CSS.escape(this.showMerchant)}"]`)?.closest('.rfx-merchant'); this.showMerchant = null; el?.scrollIntoView({ block: 'center' }); }
@@ -688,7 +694,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /* ---------------- actions ---------------- */
   /** One way to run a GM's or player's click: once at a time, and whatever comes of it ends up in the status line. */
   async #do(work) { if (this.busy) return; this.busy = true; try { const said = await work(); if (typeof said === 'string') this.status = said; } catch (e) { this.status = e.message; } finally { this.busy = false; this.render(); } }
-  static #goTo(ev, el) { this.tab = el.dataset.tab; this.status = ''; this.render(); }
+  static #goTo(ev, el) { this.tab = el.dataset.tab; this.status = ''; this.deckOpen = false; this.render(); }
   static #arrive(ev, el) { return this.#do(async () => { const o = this.#order(el.dataset.id); await gmArrive(el.dataset.id); return `${o?.line.name ?? 'It'} is here.`; }); }
   static #delay(ev, el) { return this.#do(async () => { const o = this.#order(el.dataset.id); if (!o) throw new Error('That order no longer exists.'); const d = await delayForm({ title: `Delay · ${o.line.name}`, eta: o.eta }); if (!d) return; await gmArrive(o.id, d.at, d.note); return `${o.line.name} now arrives ${etaText(d, world())}.`; }); }
   static #stop(ev, el) { return this.#do(async () => { const o = this.#order(el.dataset.id); if (!o) throw new Error('That order no longer exists.');
@@ -726,7 +732,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     try { this.unclear = false; await clearOrders(ids); this.#say('Cleared from your view. The records are kept.'); } catch (e) { this.#say(e.message); }
   }
   static async #showDone(ev, el) { this.unclear = el.dataset.on === 'true'; this.status = ''; this.render(); }
-  static #newOrder() { this.tab = 'shop'; this.status = ''; this.render(); }
+  static #newOrder() { this.tab = 'shop'; this.status = ''; this.deckOpen = false; this.backTo = true; this.render(); }
   static #foldAll(ev, el) { const on = el.dataset.on === 'true'; for (const m of merchants()) if (on) this.unfolded.add(m.id); else this.unfolded.delete(m.id); this.render(); }
   /* ---- a merchant's shelf by hand (GM) ---- */
   static async #stock(ev, el) {
@@ -845,7 +851,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
         line: { uuid: row.p.uuid, name: row.p.name, img: row.p.img, type: row.p.type, unitPrice: offer.unitPrice, qty: this.qty, unitSize: unit.size }, total, delivery: { kind: 'inventory' }, live: liveAllowed([actor.id, fixer?.actorId]) },
       0, `${actor.name} requests ${row.p.name} ×${this.qty} ${who}, up to ${eb(total)} all in.`);
       this.tab = 'orders';
-      if (deckOn()) this.jumpTo = orderId; // Deck: the order just placed is the one in view, not whatever was first in the list
+      if (deckOn()) this.jumpTo = this.fromShop = orderId; // Deck: the order just placed is the one in view, not whatever was first in the list
       this.status = fixer ? `Asked ${fixer.name} for ${row.p.name} at up to ${eb(total)}. You pay nothing until you click Pay yourself.` : `Ordered ${row.p.name} for ${eb(total)}. ${executorOnline() ? this.#leadLine(offer.unitPrice) || 'It arrives right away.' : 'It goes on when a GM is connected.'}`;
     } catch (e) { this.status = e.message; } finally { this.busy = false; this.render(); }
   }

@@ -38,7 +38,7 @@ html.ros-deck .ros.ros.rfx .rfd-facts { display: flex; flex-wrap: wrap; gap: 5px
 /* the buttons that do something: one height, one shape; the colour says what kind of step it is */
 html.ros-deck .ros.ros.rfx .rfd-root :is(.rfd-step, .rfd-acts .ros-btn, .rfd-acts .ros-mini, .rfd-bar .ros-btn, .rfx-acts .ros-btn, .rfx-acts .ros-mini) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; width: auto; height: auto; min-height: 36px; margin: 0; padding: 7px 14px; font: 600 13px/1.25 var(--ros-body); text-align: center; white-space: normal; }
 html.ros-deck .ros.ros.rfx .rfd-root :is(.rfd-acts, .rfd-bar, .rfx-acts) .ros-btn.rfx-go { padding-inline: 16px 20px; font-weight: 700; }
-html.ros-deck .ros.ros.rfx .rfd-root .rfd-step i { font-size: 12px; }
+html.ros-deck .ros.ros.rfx .rfd-root .rfd-step i { font-size: 12px; } html.ros-deck .ros.ros.rfx .rfd-root .ros-btn:disabled { opacity: 1; } html.ros-deck .ros.ros.rfx .rfd-root .rfd-step:disabled { color: #7f8395; border-color: #ffffff1f; background: #1a1d26; }
 html.ros-deck .ros.ros.rfx .rfd-root :is(.rfd-step.purple.on, .rfd-step.purple[aria-pressed="true"]) { background: #3b2d55; border-color: #c79bff; color: #fff; }
 html.ros-deck .ros.ros.rfx .rfd-root .rfd-step:is(.red, .t-red) { --btn-hover: #42191f; background: #2a151a; border-color: #ff465570; color: #ff8a95; }
 html.ros-deck .ros.ros.rfx .rfd-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin: 0; } html.ros-deck .ros.ros.rfx .rfd-acts:not(:has(button)) { display: none; }
@@ -89,7 +89,7 @@ html.ros-deck .ros.ros.rfx .rfd-rfoot .rfd-dot { background: var(--tone); } html
 html.ros-deck .ros.ros.rfx .rfd-pane { min-width: 0; min-height: 0; overflow: hidden auto; border: 1px solid var(--deck-line2); border-radius: 10px; background: var(--deck-card); }
 html.ros-deck .ros.ros.rfx .rfd-deal { display: flex; flex-direction: column; gap: 15px; box-sizing: border-box; min-height: 100%; padding: 20px 22px; }
 html.ros-deck .ros.ros.rfx .rfd-back { display: none; align-self: flex-start; align-items: center; gap: 8px; min-height: 30px; color: var(--ros-cyan); } html.ros-deck .ros.ros.rfx .rfd-back:hover { text-decoration: underline; text-underline-offset: 3px; } html.ros-deck .ros.ros.rfx .rfd-back i { font-size: 11px; }
-html.ros-deck .ros.ros.rfx .rfd-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; } html.ros-deck .ros.ros.rfx .rfd-head > .rfd-back { grid-column: 1 / -1; justify-self: start; }
+html.ros-deck .ros.ros.rfx .rfd-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; } html.ros-deck .ros.ros.rfx .rfd-head > .rfd-back { grid-column: 1 / -1; justify-self: start; } html.ros-deck .ros.ros.rfx .rfd-backs { display: none; grid-column: 1 / -1; gap: 20px; }
 html.ros-deck .ros.ros.rfx .rfd-art { position: relative; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 10px; background: #ffffff0a; box-shadow: inset 0 0 0 1px #ffffff20; color: var(--tone); font-size: 23px; overflow: hidden; }
 html.ros-deck .ros.ros.rfx .rfd-art img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
 html.ros-deck .ros.ros.rfx .rfd-label { display: block; margin: 0; font: 600 12.5px/1.4 var(--ros-body); color: var(--tone); }
@@ -156,7 +156,7 @@ html.ros-deck .ros.ros.rfx .rfd-wayc:hover { border-color: #5ef6ff88; } html.ros
 html.ros-deck .ros.ros.rfx .rfd-wayc .mark { grid-row: span 2; width: 16px; height: 16px; box-sizing: border-box; border: 2px solid #7f8395; border-radius: 50%; } html.ros-deck .ros.ros.rfx .rfd-wayc.on .mark { border: 5px solid var(--ros-cyan); }
 html.ros-deck .ros.ros.rfx .rfd-wayc b { font: 600 14px var(--ros-body); color: #fff; } html.ros-deck .ros.ros.rfx .rfd-wayc span { font-weight: 600; color: var(--ros-amber); } html.ros-deck .ros.ros.rfx .rfd-wayc small { grid-column: 2 / -1; margin: 0; font-size: 12.5px; font-weight: 400; line-height: 1.4; color: var(--ros-muted); }
 html.ros-deck .ros.ros.rfx .rfd-lines { border: 1px solid var(--deck-line); border-radius: 10px; background: #0f1119; padding: 6px 17px; } html.ros-deck .ros.ros.rfx .rfd-lines > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 36px; font-size: 13.5px; } html.ros-deck .ros.ros.rfx .rfd-lines > div > span:first-child { color: var(--ros-muted); } html.ros-deck .ros.ros.rfx .rfd-lines b { font-weight: 600; color: #fff; text-align: right; }
-html.ros-deck .ros.ros.rfx .rfd-lines .rfx-qty { display: inline-flex; align-items: center; gap: 4px; } html.ros-deck .ros.ros.rfx .rfd-lines .rfx-qty b { min-width: 28px; text-align: center; } html.ros-deck .ros.ros.rfx .rfd-lines .ros-step { width: 32px; height: 32px; border: 1px solid #ffffff30; border-radius: 6px; background: #222733; color: #fff; font: 600 16px/1 var(--ros-body); }
+html.ros-deck .ros.ros.rfx .rfd-lines .rfx-qty { display: inline-flex; align-items: center; gap: 4px; } html.ros-deck .ros.ros.rfx .rfd-lines .rfx-qty b { min-width: 28px; text-align: center; } html.ros-deck .ros.ros.rfx .rfd-lines .ros-step { width: 32px; height: 32px; border: 1px solid #ffffff30; border-radius: 6px; background: #222733; color: #fff; font: 600 16px/1 var(--ros-body); --btn-hover: #2c3341; } html.ros-deck .ros.ros.rfx .rfd-lines .ros-step:hover { border-color: #ffffff70; color: #fff; }
 
 /* ---- Gigs ---- */
 html.ros-deck .ros.ros.rfx .rfd-pitch { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--ros-text); white-space: pre-line; overflow-wrap: anywhere; } html.ros-deck .ros.ros.rfx .rfd-who { display: grid; gap: 7px; } html.ros-deck .ros.ros.rfx .rfd-gigs .rfd-title p { margin: 0; } html.ros-deck .ros.ros.rfx .rfd-acts.end { margin-top: 2px; }
@@ -188,7 +188,7 @@ html.ros-deck .ros.ros.rfx .rfx-hits { border-color: #424651; border-radius: 8px
   html.ros-deck .ros.ros.rfx .rfd:not(.rfd-open) > .rfd-pane { display: none; }
   /* Out of sight, not out of the page: it keeps its place, so the way back lands where you were. */
   html.ros-deck .ros.ros.rfx .rfd.rfd-open > .rfd-list { position: absolute; inset: 10px 10px 4px; visibility: hidden; pointer-events: none; }
-  html.ros-deck .ros.ros.rfx .rfd-back { display: inline-flex; }
+  html.ros-deck .ros.ros.rfx .rfd-back { display: inline-flex; } html.ros-deck .ros.ros.rfx .rfd-backs { display: flex; }
   html.ros-deck .ros.ros.rfx .rfd-deal { gap: 13px; padding: 12px 14px 15px; } html.ros-deck .ros.ros.rfx .rfd-bar { margin: auto -14px -15px; padding: 11px 14px 13px; }
   html.ros-deck .ros.ros.rfx .rfd-art { width: 48px; height: 48px; font-size: 18px; } html.ros-deck .ros.ros.rfx .rfd-head { gap: 6px 12px; } html.ros-deck .ros.ros.rfx .rfd-title h2 { font-size: 21px; } html.ros-deck .ros.ros.rfx .rfd-sum > b { font-size: 20px; }
   html.ros-deck .ros.ros.rfx .rfd-track li span { font-size: 11px; } html.ros-deck .ros.ros.rfx .rfd-track:has(li:nth-child(5)) li span { display: none; } /* six names do not fit: the heading under it says where it is */

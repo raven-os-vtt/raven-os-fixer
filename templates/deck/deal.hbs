@@ -1,11 +1,11 @@
 <article class="rfd-deal t-{{tone}} {{cls}}" data-order="{{id}}">
   <header class="rfd-head">
-    <button type="button" class="rfd-back" data-action="deckBack"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> {{backText}}</button>
+    <span class="rfd-backs"><button type="button" class="rfd-back" data-action="deckBack"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> {{backText}}</button>{{#if shop}}<button type="button" class="rfd-back" data-action="newOrder"><i class="fa-solid fa-store" aria-hidden="true"></i> Back to the Shop</button>{{/if}}</span>
     <span class="rfd-art"><i class="fa-solid fa-box" aria-hidden="true"></i><img src="{{img}}" alt="" onerror="this.remove()"></span>
     <div class="rfd-title">
       <small class="rfd-label">{{kicker}}</small>
       <h2><a data-action="openItem" data-uuid="{{uuid}}" title="Opens the item's own card.">{{name}}</a> <span>×{{qty}}</span></h2>
-      <p>{{#if npc}}{{customer}} offers {{total}} for the goods{{#if (eq side "gm")}} · {{fixer}}{{/if}}{{else}}{{#if (eq side "customer")}}From {{fixer}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}}{{#unless hand}} · approved up to {{total}}{{/unless}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}{{/if}}</p>
+      <p>{{#if npc}}{{customer}} offers {{total}} for the goods{{#if (eq side "gm")}} · {{fixer}}{{/if}}{{else}}{{#if (eq side "customer")}}{{#if (eq fixer "Retail")}}Bought retail{{else}}From {{fixer}}{{/if}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}}{{#unless hand}} · approved up to {{total}}{{/unless}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}{{/if}}</p>
     </div>
     <div class="rfd-sum"><b>{{#if charge}}{{charge}}{{else}}{{total}}{{/if}}</b>
       {{#if npc}}<span class="rfd-fact" title="Someone in Night City wants this, not a player.">NPC client</span>{{/if}}{{#unless live}}<span class="rfd-fact" title="A try-out, made while live settlement was off for this character. No eurobucks, items or hours moved.">Preview</span>{{/unless}}</div>
