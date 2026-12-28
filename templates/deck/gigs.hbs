@@ -1,4 +1,4 @@
-<div class="rfd rfd-gigs{{#if gigDeck.open}} rfd-open{{/if}}">
+<div class="rfd rfd-gigs{{#if gigDeck.open}} rfd-open{{/if}}{{#unless gigDeck.rows.length}}{{#unless gigDeck.one}} rfd-none{{/unless}}{{/unless}}">
   <aside class="rfd-list" aria-label="Gigs">
     <div class="rfd-queue ros-scroll">
       {{#each gigDeck.rows}}<button type="button" class="rfd-row t-{{tone}}{{#if sel}} sel{{/if}}" data-action="gigPick" data-id="{{id}}" {{#if sel}}aria-current="true"{{/if}}>

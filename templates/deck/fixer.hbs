@@ -18,7 +18,7 @@
   {{/if}}
 
   {{#if deck}}
-  <div class="rfd{{#if deck.open}} rfd-open{{/if}}" data-side="{{deck.side}}">
+  <div class="rfd{{#if deck.open}} rfd-open{{/if}}{{#unless deck.groups.length}} rfd-none{{/unless}}" data-side="{{deck.side}}">
     <aside class="rfd-list" aria-label="{{deck.name}}">
       {{#if place.tabs.length}}<div class="rfd-lhead"><div class="rfd-seg" role="group" aria-label="Open or finished">{{#each deck.seg}}<button type="button" class="{{#if on}}on{{/if}}" aria-pressed="{{on}}" data-action="deckSeg" data-on="{{value}}">{{label}}{{#if n}} <em>{{n}}</em>{{/if}}</button>{{/each}}</div></div>{{/if}}
       {{#if deck.listTools.length}}<div class="rfd-lhead rfd-tools">{{#each deck.listTools}}<button type="button" class="rfd-tool" data-action="{{action}}" {{#if id}}data-id="{{id}}"{{/if}} {{#if list}}data-list="{{list}}"{{/if}} {{#if on}}data-on="{{on}}"{{/if}} title="{{tip}}"><i class="{{icon}}" aria-hidden="true"></i><span>{{text}}</span></button>{{/each}}</div>{{/if}}
