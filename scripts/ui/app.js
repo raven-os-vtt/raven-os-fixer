@@ -418,17 +418,18 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const fixer = offer?.fixerActorId ? fixers.find((f) => f.actorId === offer.fixerActorId) : null;
       const hours = offer ? (fixer ? fixerSourcingHours(cat, { qty: this.qty, delivery: !(dealTrack() && liveAllowed([actor.id, fixer.actorId])) }) : retailHours()) : null;
       const named = (o) => fixers.find((f) => f.actorId === o.fixerActorId)?.name ?? o.label, own = retailHours(), handOff = liveAllowed([actor?.id]) && setting('handOff') !== false;
-      detail = { kind: row.type, chip: row.chip, name: p.name, price: row.price, img: p.img, uuid: p.uuid, broken: row.av.review?.length ? row.av.review.join(', ') : null, source: p.source, pack: p.packLabel, category: cat ? TIER_LABELS[cat] : null,
+      const mineOf = (o) => deckOn() && !!actor && o?.fixerActorId === actor.id, self = mineOf(offer); // Deck: a Fixer who gets something for himself asks nobody
+      detail = { kind: row.type, chip: row.chip, self, name: p.name, price: row.price, img: p.img, uuid: p.uuid, broken: row.av.review?.length ? row.av.review.join(', ') : null, source: p.source, pack: p.packLabel, category: cat ? TIER_LABELS[cat] : null,
         unit: unit.size > 1 ? `Sold as a ${unit.label}` : 'Sold singly', gets: this.qty * unit.size, qty: this.qty, reason: row.av.reason,
         choose: offers.length > 1 && !offer,
-        routes: offers.map((o) => { const retail = o.kind === 'retail', price = eb(lineTotal(o.unitPrice, this.qty)); return { id: o.routeId, on: o.routeId === offer?.routeId, retail, label: retail ? 'Buy retail' : `Ask ${named(o)}`, price: retail ? price : `up to ${price}`,
-          cost: retail ? `${own} of your own work hour${own === 1 ? '' : 's'}` : 'none of your work hours', how: retail ? 'You order it online yourself.' : handOff ? dealTrack() ? 'They find it for you. You pay last, with a click of your own.' : 'They find it for you. You pay when you both accept the Hand Off.' : 'They find it for you.' }; }),
+        routes: offers.map((o) => { const retail = o.kind === 'retail', price = eb(lineTotal(o.unitPrice, this.qty)); return { id: o.routeId, on: o.routeId === offer?.routeId, retail, label: retail ? 'Buy retail' : mineOf(o) ? 'Source it yourself' : `Ask ${named(o)}`, price: retail ? price : `up to ${price}`,
+          cost: retail ? `${own} of your own work hour${own === 1 ? '' : 's'}` : mineOf(o) ? 'your own work hours, as any job does' : 'none of your work hours', how: retail ? 'You order it online yourself.' : mineOf(o) ? 'You find a seller and settle the price, on My orders.' : handOff ? dealTrack() ? 'They find it for you. You pay last, with a click of your own.' : 'They find it for you. You pay when you both accept the Hand Off.' : 'They find it for you.' }; }),
         total: total === null ? null : eb(total), needsApproval: !!row.av.needsApproval,
-        time: offer ? (fixer ? `${fixer.name} spends up to ${hours} work hours on this` : `Takes ${hours} of your own work hours (online order)`) : null,
+        time: offer ? (self ? `You spend up to ${hours} work hours on this` : fixer ? `${fixer.name} spends up to ${hours} work hours on this` : `Takes ${hours} of your own work hours (online order)`) : null,
         lead: offer ? this.#leadLine(p.price) || null : null,
         account: offer && !fixer ? this.#account(actor) : null, job: offer && !fixer ? this.#jobLine(this.#account(actor), hours) : null,
-        button: offer && actor ? (fixer ? `Ask ${fixer.name.split(' ')[0]} · up to ${eb(total)}` : `Buy · ${eb(total)}`) : null,
-        fixerName: fixer?.name ?? null };
+        button: offer && actor ? (self ? `Start on it · up to ${eb(total)}` : fixer ? `Ask ${fixer.name.split(' ')[0]} · up to ${eb(total)}` : `Buy · ${eb(total)}`) : null,
+        fixerName: self ? null : fixer?.name ?? null };
     }
     this._rows = rows;
     const noFixers = !fixers.length, pairing = !!actor && noFixers && needsPairing(user.id, actor.id);

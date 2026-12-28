@@ -16,6 +16,7 @@ test('Deck: what a Fixer gets for himself is on My orders only, with every step 
   s = await open(w.steven, 'orders'); assert.deepEqual(ids(s.ctx), ['mine']); const one = s.ctx.deck.one;
   assert.equal(one.own, true); assert.equal(one.kicker, 'For yourself'); assert.ok(one.can.fulfil && one.nego, 'he can take it and settle where it comes from'); assert.equal(s.ctx.deck.groups[0].label, 'Needs you');
   assert.equal(s.ctx.tabs.find((t) => t.id === 'orders').count, 1); assert.equal(s.ctx.tabs.find((t) => t.id === 'desk').count, 1);
+  assert.ok(one.can.cancel, 'his way out is Cancel order');
   s = await open(w.steven, 'desk', { orderId: 'mine' }); assert.equal(s.ctx.tab, 'orders', 'a notice about his own order opens it where it is'); assert.equal(s.ctx.deck.one.id, 'mine');
   s = await open(w.peon, 'orders'); assert.deepEqual(ids(s.ctx), ['crew']); assert.equal(s.ctx.deck.one.own, false); w.close();
 });
