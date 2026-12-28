@@ -33,7 +33,7 @@ const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null, hours = () => open({ tab: 'desk' }) }) {
   if (!hub?.register) return;
   /** Deck (Interface Core 0.21+) shows these as apps in a dock, and there the colours say what a button does: green now, cyan price and dealer, amber wait. */
-  const deck = game.modules.get('raven-os-interface-core')?.api?.interface?.() === 'deck', fixer = () => myFixers().length > 0;
+  const deck = game.modules.get('raven-os-interface-core')?.api?.interface?.() === 'deck', fixer = () => myFixers().length > 0 || visibleOrders().some((o) => o.fixerUserId === game.user.id); // as the window itself: whoever has, or had, a job has a Desk
   /** A Fixer's search for a contact: on Deck it is on the phone's Contacts page. */
   const people = (or) => () => { if (deck && !game.user.isGM && book()?.sections) book().open(); else or(); };
   /** Lines for the console: a click opens the right place, and a GM's quickest way to step in is a button of its own. */
@@ -54,7 +54,7 @@ export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null
   let was = null;
   const main = () => { was = fixer(); hub.register({
     id: MOD, dock: 'raven-os-fixer', showing: () => !away().includes(showing()), label: game.user.isGM ? 'Requisitions' : deck && !was ? 'Shop' : 'Fixer', icon: deck && !was && !game.user.isGM ? 'fa-solid fa-store' : 'fa-solid fa-handshake', order: 10,
-    open: ({ isGM, actor }) => open(isGM ? { tab: 'gm' } : { actorId: actor?.id, ...(deck ? (['gigs', 'shop', null].includes(showing()) ? { tab: fixer() ? 'desk' : 'shop' } : {}) : ['gigs', null].includes(showing()) ? { tab: 'shop' } : {}) }),
+    open: ({ isGM, actor }) => open(isGM ? { tab: 'gm' } : { actorId: actor?.id, ...(deck ? (['gigs', 'shop', null].includes(showing()) ? { tab: myFixers().length ? 'desk' : 'shop' } : {}) : ['gigs', null].includes(showing()) ? { tab: 'shop' } : {}) }),
     news: ({ isGM }) => (isGM ? [] : news().map((n) => ({ id: n.id, icon: { contact: 'fa-solid fa-handshake-angle', arrived: 'fa-solid fa-box-open', sold: 'fa-solid fa-coins', lost: 'fa-solid fa-truck-fast', ready: 'fa-solid fa-hand-holding-dollar', found: 'fa-solid fa-user-secret' }[n.kind], title: n.kind === 'contact' ? `${n.title} is your contact now` : n.kind === 'arrived' ? `${n.title} arrived` : n.kind === 'ready' ? `${n.title} is ready` : n.kind === 'found' ? `The dealer has ${n.title}` : n.kind === 'sold' ? `${n.title} handed over` : `${n.title} fell through`, detail: n.kind === 'contact' ? `“${n.text}”` : n.text, open: () => { open({ tab: n.tab, ...(n.orderId ? { orderId: n.orderId } : {}) }); } }))),
     putAway,
     /* What falls on a campaign date, for the calendar: goods on their way, contacts, and the dates of gigs. */
