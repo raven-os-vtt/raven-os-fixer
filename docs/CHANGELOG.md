@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.0 (2026-12-28, Deck 04, branch `deck`, not released)
+Deck only, unless it says otherwise. Rules, prices, hours, permissions and records are unchanged.
+- The Desk holds the work a Fixer does for others. What he gets for himself is on My orders, once, with his own steps on it (take it, choose where from, Haggle).
+- Every Haggle (client, dealer, gig) is offered and told in the same purple private box: with whom, what you win, what you lose, what it takes, then how it went.
+- A page's own "new" button (New NPC requisition, Send a gig, Add merchant) is yellow.
+- Merchants: "Add to Ivars' contacts" and "In Ivars' contacts ×" instead of "Grant to".
+- A contact's shelf has "Order…" beside what is on it: the same thing in the Shop.
+- "Just in" and the pop-ups ask Interface Core's `signals` (0.23+) what may show and what it sounds like. By default a decision or a deal in trouble pops up, and the rest waits on Home. With an older Interface Core, and in Classic, as before.
+
 ## 0.20.1 (2026-12-28, Deck 03, branch `deck`, not released)
 - **A Fixer's Merchants tab is gone on Deck** (Kieran, 2026-12-27): a merchant is a contact with "See the shelf", which opens that one shelf with a way back to their card. Someone new is looked for on the phone's Contacts page. News of a new merchant leads to their shelf. Needs Interface Core 0.22 and the shared Contacts; without them the tab stays. A GM's Merchants page is as it was.
 - If Deck stops in the middle of a session, an open Fixer window goes to its Classic page at once (Interface Core 0.22.1); it stayed as a page without its style until the next click.

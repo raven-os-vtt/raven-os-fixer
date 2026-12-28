@@ -9,6 +9,7 @@ import { contacts, merchantById } from '../foundry/merchants.js';
 import { myFixers } from '../foundry/crew.js';
 import { helloOf, levelLabel, TRADES } from '../core/merchants.js';
 import { newsFor } from '../core/news.js';
+import { signals } from './pings.js';
 
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`, esc = (t) => foundry.utils.escapeHTML(String(t ?? ''));
 const HEAD = { ready: "Order's ready", found: 'Found it', arrived: 'Delivered', sold: 'Handed over', lost: 'It fell through', contact: 'New contact' };
@@ -39,7 +40,9 @@ export function watchNews(open, delay = 400) {
       session = [...fresh.toReversed(), ...session.filter((n) => !fresh.some((f) => f.id === n.id))].slice(0, 12);
       Hooks.callAll(`${MOD}.changed`);
       for (const n of fresh) if (n.kind === 'contact') Hooks.callAll(`${MOD}.ping`, { kind: 'contact', tab: 'contacts', orderId: n.id, text: `${n.title} is a contact now.`, open: () => open(newsAt(n)) });
-      if (setting('pings') !== false) fanfare(fresh, open, late);
+      // What is only good to know waits in Recent on Home; a card over the map is for a decision or a deal that fell through, unless the user wants them all.
+      const up = fresh.filter((n) => signals()?.shows(['ready', 'found', 'lost'].includes(n.kind)) ?? true); signals()?.play(fresh.some((n) => ['ready', 'found', 'lost'].includes(n.kind)) ? 'alert' : fresh.some((n) => n.kind === 'contact') ? 'message' : 'done');
+      if (setting('pings') !== false && up.length) fanfare(up, open, late);
     } catch (e) { warn('news', e); }
   }, delay);
 }
@@ -52,5 +55,5 @@ function fanfare(list, open, late) {
   for (const img of el.querySelectorAll('img')) img.addEventListener('error', () => img.remove());
   el.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; el.remove(); if (b.dataset.go) { const n = list[Number(b.dataset.go)]; open(newsAt(n)); } });
   document.body.append(el);
-  try { if (CONFIG.sounds?.notification) foundry.audio.AudioHelper.play({ src: CONFIG.sounds.notification, volume: 0.4, autoplay: true, loop: false }, false); } catch { /* a card without a sound is still a card */ }
+  if (!signals()) try { if (CONFIG.sounds?.notification) foundry.audio.AudioHelper.play({ src: CONFIG.sounds.notification, volume: 0.4, autoplay: true, loop: false }, false); } catch { /* a card without a sound is still a card */ }
 }

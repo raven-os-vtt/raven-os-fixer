@@ -5,7 +5,7 @@
  */
 import { MOD, setting } from '../foundry/config.js';
 import { visibleOrders } from '../foundry/store.js';
-import { snapshot, pingFor, waitingFor, searchPings } from '../core/pings.js';
+import { snapshot, pingFor, waitingFor, searchPings, needsYou, soundFor } from '../core/pings.js';
 import { gigShot, gigPing } from '../core/gigs.js';
 import { gigs, playerName } from '../foundry/gigs.js';
 import { showFace, dropFace } from './face.js';
@@ -13,6 +13,8 @@ import { contacts, merchantById } from '../foundry/merchants.js';
 import { pendingOf, TRADES } from '../core/merchants.js';
 
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
+/** Interface Core's one place for sounds and pop-ups (0.23), or nothing with an older one. */
+export const signals = () => game.modules.get('raven-os-interface-core')?.api?.signals ?? null;
 const KEEP = 4, STAY = 20000;
 let seen = null, soon = null, seenGigs = null, seenSearch = null;
 const first = (id, or) => (game.actors.get(id)?.name ?? or).split(' ')[0];
@@ -41,9 +43,10 @@ export function watchPings(open) {
 function announce(p, open) {
   const go = () => open({ tab: p.tab, orderId: p.orderId });
   Hooks.callAll(`${MOD}.ping`, { ...p, open: go });
+  if (document.documentElement.classList.contains('ros-deck')) signals()?.play(soundFor(p));
   if (p.face) { const o = visibleOrders().find((x) => x.id === p.orderId); if (o) showFace(o, { name: p.from, img: p.kind === 'bid' || o.meet?.as === 'client' ? o.npc?.img : null, place: `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}` }, go); return; } // part of the scene, whatever the setting for messages says
   // A finished deal comes with a card of its own (ui/news.js), for the buyer and since 0.18.0 for the Fixer too: one notification, not two.
-  if (setting('pings') !== false && p.kind !== 'delivered' && !['ready', 'found'].includes(p.kind) && !p.card) toast(p, go);
+  if (setting('pings') !== false && p.kind !== 'delivered' && !['ready', 'found'].includes(p.kind) && !p.card && (signals()?.shows(needsYou(p)) ?? true)) toast(p, go);
 }
 /** An order moved on: what was said about it before is no longer true ("Waiting for you"). */
 function drop(id) { for (const old of [...(document.getElementById('rfx-pings')?.querySelectorAll('.rfx-ping') ?? [])]) if (old.dataset.order === id) old.remove(); }

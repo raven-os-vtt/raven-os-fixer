@@ -1,0 +1,5 @@
+{{#each lines}}<p class="rfd-note rfd-result {{#if won}}won{{else}}lost{{/if}}"><i class="fa-solid {{#if won}}fa-circle-check{{else}}fa-circle-xmark{{/if}}" aria-hidden="true"></i><span>{{text}}</span></p>{{/each}}
+{{#each tries}}<div class="rfd-try"><div><b>Haggle with {{who}}</b><p><span class="win">Win:</span> {{win}}. <span class="lose">Lose:</span> {{lose}}.</p><small>{{rule}}</small></div>
+  <button type="button" class="ros-btn rfd-step purple" data-action="{{action}}" {{#if side}}data-side="{{side}}"{{/if}} data-id="{{id}}" title="{{title}}"><i class="fa-solid fa-dice-d10" aria-hidden="true"></i>{{button}}</button></div>{{/each}}
+{{#if pick}}<div class="rfx-deal" role="radiogroup" aria-label="Your deal"><b>You won: choose your deal</b><label><input type="radio" name="deal-{{pick.id}}" value="off" data-deal="{{pick.id}}" {{#unless pick.extra}}checked{{/unless}}> {{pick.off}}</label>
+  <label><input type="radio" name="deal-{{pick.id}}" value="extra" data-deal="{{pick.id}}" {{#if pick.extra}}checked{{/if}}> {{pick.one}}</label></div>{{/if}}

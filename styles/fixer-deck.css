@@ -226,3 +226,20 @@ html.ros-deck #rfx-fanfare small { font: 600 12.5px/1.4 var(--ros-body); letter-
 html.ros-deck #rfx-fanfare button { height: 34px; padding: 0 14px; border: 1px solid #5ef6ff66; border-radius: 6px; background: #12242c; color: var(--ros-cyan); font: 600 13px/1 var(--ros-body); letter-spacing: 0; text-transform: none; } html.ros-deck #rfx-fanfare button:hover { border-color: var(--ros-cyan); background: #17343c; } html.ros-deck #rfx-fanfare button:focus-visible { outline: 2px solid var(--ros-cyan); outline-offset: 2px; }
 html.ros-deck #rfx-fanfare button.main { padding: 0 20px 0 16px; border: 0; border-radius: 4px; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%); background: var(--ros-yellow); color: #101117; font-weight: 700; } html.ros-deck #rfx-fanfare button.main:hover { background: #fff799; }
 html.ros-deck #rfx-fanfare [data-shut] { width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--ros-muted); } html.ros-deck #rfx-fanfare [data-shut]:hover { background: #ffffff14; color: #fff; }
+
+/* ---- Deck 04: one look for a Haggle, wherever it can be tried: who, what is won or lost, the rule, the button; then how it went ---- */
+html.ros-deck .ros.ros.rfx .rfd-try { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 18px; }
+html.ros-deck .ros.ros.rfx .rfd-private > .rfd-try + .rfd-try { padding-top: 11px; border-top: 1px solid #c79bff33; }
+html.ros-deck .ros.ros.rfx .rfd-try b { font: 600 14.5px/1.35 var(--ros-body); color: #fff; } html.ros-deck .ros.ros.rfx .rfd-try p { margin: 2px 0; font-size: 13.5px; line-height: 1.45; color: var(--ros-text); }
+html.ros-deck .ros.ros.rfx .rfd-try .win { font-weight: 600; color: var(--ros-green); } html.ros-deck .ros.ros.rfx .rfd-try .lose { font-weight: 600; color: var(--ros-muted); } html.ros-deck .ros.ros.rfx .rfd-try small { display: block; font-size: 12px; line-height: 1.4; color: var(--ros-muted); }
+html.ros-deck .ros.ros.rfx .rfd-try .ros-btn { min-width: 116px; }
+html.ros-deck .ros.ros.rfx .rfd-result { display: flex; align-items: baseline; gap: 9px; } html.ros-deck .ros.ros.rfx .rfd-result > i { flex: none; color: var(--ros-muted); } html.ros-deck .ros.ros.rfx .rfd-result.won > i { color: var(--ros-green); }
+html.ros-deck .ros.ros.rfx .rfd-private .rfx-deal > b { flex-basis: 100%; font: 600 13px/1.35 var(--ros-body); letter-spacing: 0; text-transform: none; color: #d3b2ff; }
+html.ros-deck .ros.ros.rfx .rfd-nego + .rfd-private { margin-top: 4px; }
+/* what this list is for, in one line */
+html.ros-deck .ros.ros.rfx .rfd-purpose { margin: 0; padding: 11px 14px 0; font-size: 12.5px; line-height: 1.4; color: var(--ros-muted); }
+/* a page's own "new": the thing a GM comes here to do */
+html.ros-deck .ros.ros.rfx .rfd-top .rfd-new { width: auto; min-height: 36px; padding: 7px 16px; font: 700 13.5px/1.2 var(--ros-body); }
+html.ros-deck .ros.ros.rfx .rfx-stock .rfd-step { width: auto; min-height: 32px; padding: 4px 12px; font-size: 12.5px; }
+html.ros-deck .ros.ros.rfx .rfx-knows { gap: 8px 12px; } html.ros-deck .ros.ros.rfx .rfx-knows .rfd-step { width: auto; }
+@container rfd (max-width: 560px) { html.ros-deck .ros.ros.rfx .rfd-try { grid-template-columns: minmax(0, 1fr); } html.ros-deck .ros.ros.rfx .rfd-try .ros-btn { justify-self: stretch; width: 100%; } }

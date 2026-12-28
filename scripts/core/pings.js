@@ -100,3 +100,8 @@ export function searchPings(seen, pending, { fixer, merchant }) {
     return { kind: 'search', tab: 'gm', orderId: `search-${p.id}`, text: `${fixer(p.actorId)} is looking to make contact with ${m?.name ?? 'someone'}${m?.trade ? `, in ${m.trade}` : ''}. Step in if you like.` }; }) : [];
   return { keys, pings };
 }
+
+/** What a message is to the one who gets it: something that needs them (or went wrong), or routine; and which sound goes with it. */
+const ROUTINE = new Set(['news', 'accepted', 'delivered', 'delay', 'search', 'contact', 'cancelled', 'returned']);
+export const soundFor = (p) => (['order', 'offer', 'gig'].includes(p.kind) ? 'offer' : ['delivered'].includes(p.kind) ? 'done' : ROUTINE.has(p.kind) ? 'update' : 'alert');
+export const needsYou = (p) => !ROUTINE.has(p.kind);
