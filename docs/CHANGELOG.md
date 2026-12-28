@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.19.2 (2026-12-28, Deck, not released)
+- The fix of 0.18.2 (a Fixer's order for himself is paid for). Nothing in the look changes.
+
 ## 0.19.1 (2026-12-27, branch `deck`, not released)
 From Orrin's Fixer review 01 of the first cut.
 - **What a Fixer made on a small job was shown 5eb short** in "Just in", "While you were out" and Home's Recent when a won Haggle with the dealer met a purchase made for him (up to 100eb an item): the news counted the list price. It now counts the dealer's price after the Haggle, as the desk's figures always did. Money was never wrong, only this line. Classic too.
@@ -14,6 +17,9 @@ The first cut of the Fixer on Deck, the new RAVEN//OS interface (Interface Core 
 - **Active and History** take the place of the folded "Finished" list. A link from Home ("Show me", "See the job") selects that deal, also when it is finished.
 - In a narrow window (the console's Compact) it is the queue, or the deal with a way back.
 - Every button is the Classic one: the Deck pages are `templates/deck/*.hbs` with the same `data-action`s, so `scripts/ui/app.js` handles both. The shop, contacts, merchants and gigs pages are not redrawn yet.
+
+## 0.18.2 (2026-12-28)
+- **Fixed: a Fixer's order for himself was free.** When a Fixer picked himself in the Shop, the goods arrived and the hours were spent, but his eurobucks stayed as they were. He now pays the price (or what a won Haggle made of it), as one line in his ledger. An order like that which is already on its way is paid when it arrives. Orders that are finished are not changed. Buying retail, buying from another Fixer and NPC requisitions were always right.
 
 ## 0.18.1 (2026-12-27)
 - **An NPC client can be asked for more too.** From the moment the goods are found until the Fixer goes to meet them, "Ask … for more…" is on the deal, as on a crewmate's order. A GM answers for the client: "Fine" or "No". Until then the old price stands and the Fixer can still pay the dealer, but not hand it over. What a client agrees to on top is for the goods, not the delivery.

@@ -92,7 +92,18 @@ export function buildPlan(order, facts) {
   };
   if (viaFixer) plan.wallets.push({ actorId: order.fixerActorId, delta: finalCharge - supplierCost, private: true,
     lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [finalCharge, `Customer payment, order ${order.id}`]] });
+  plan.wallets = walletsOf(plan);
   return plan;
+}
+/**
+ * What each sheet pays or gets, one entry per sheet. A Fixer who orders for himself is buyer and Fixer at once: two entries for one
+ * wallet would be two writes, and the second undoes the first (0.1 to 0.18.1: his own orders were free). He pays what the supplier
+ * gets, in one line. Also asked when a plan is carried out, because one claimed by an older version still has two entries.
+ */
+export function walletsOf(plan) {
+  const by = new Map();
+  for (const w of plan?.wallets ?? []) { const had = by.get(w.actorId); by.set(w.actorId, had ? { actorId: w.actorId, delta: had.delta + w.delta, lines: [[had.delta + w.delta, had.lines[0][1]]] } : w); }
+  return [...by.values()];
 }
 
 /** What the supplier gets for this order's goods at this unit price. */
@@ -170,6 +181,7 @@ export const accountText = ({ days = 0, reserved = 0, bank = 0 }) => `${days} av
  * payment before the customer's money arrives. Returns null, or a wait result naming who is short.
  */
 export function fundsShort(order, wealth, { charge, supplierCost }) {
+  if (order.fixerActorId && order.customerActorId === order.fixerActorId) charge = supplierCost; // for himself: he only needs what the supplier gets
   if ((wealth.customer ?? 0) < charge) {
     const short = charge - (wealth.customer ?? 0);
     return { ok: false, wait: 'funds-customer', problems: ['Waiting for the customer to have the funds.'],

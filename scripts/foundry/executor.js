@@ -47,7 +47,7 @@ import { HOUR, leadHours, onTheWay, etaText } from '../core/transit.js';
 import { categoryOf } from '../core/prices.js';
 import { STATE, RECOVERY, termsOf, canWithdraw, handedOver, handsLeft, inHand, inTransit, actionsFor, HAND_SIDES, payParts } from '../core/orders.js';
 import { assess, refundPlan, signature, withdrawal, compensated, STEP_NAME } from '../core/recovery.js';
-import { buildPlan, publicPlan, fundsShort } from '../core/settlement.js';
+import { buildPlan, publicPlan, fundsShort, walletsOf } from '../core/settlement.js';
 import { resolveOverride } from '../core/overrides.js';
 import { DAY_HOURS, DEFAULT_ACTIVITIES, spendHours, contactHours } from '../core/hours.js';
 import { pendingOf, contactRev, contactId, knows } from '../core/merchants.js';
@@ -222,13 +222,13 @@ function unconfirmed(order) {
 }
 async function stepWallet(order, plan) {
   const updates = [];
-  for (const w of plan.wallets) {
+  for (const w of walletsOf(plan)) {
     const actor = game.actors.get(w.actorId);
     if (!actor) throw new Error('A character in this order is missing.');
     if (actor.flags?.[MOD]?.paid?.[order.id] !== undefined) continue; // this wallet was already settled for this order
     updates.push(walletUpdate(actor, w, order.id));
   }
-  if (updates.length) await Actor.updateDocuments(updates, { render: false }); // both wallets in one request
+  if (updates.length) await Actor.updateDocuments(updates, { render: false }); // all wallets in one request, one update per sheet
 }
 
 const stepItem = (order, plan) => give(plan.deliver, 'order', order.id, 'The buyer is missing.');
@@ -618,7 +618,7 @@ export function proofsOf(order) {
     charged: h && h.tx[order.id] !== undefined ? h.tx[order.id] : null, spendDays: ta ? (findSpend(ta.id, order.id)?.days ?? null) : null,
     refunded: h && h.rtx[order.id] !== undefined ? h.rtx[order.id] : null };
   const track = !!plan?.track, wallet = (actorId, key) => { const a = A(actorId), f = a?.flags?.[MOD]; return { actorId, key, exists: !!a, paid: f?.paid?.[key] ?? null, refunded: f?.refunded?.[key] ?? null, wealth: Number(a?.system?.wealth?.value) || 0 }; };
-  const wallets = track ? [...(order.npc ? [] : [wallet(order.customerActorId, order.id)]), wallet(order.fixerActorId, order.id)] : (plan?.wallets ?? []).map((w) => { const a = A(w.actorId), f = a?.flags?.[MOD];
+  const wallets = track ? [...(order.npc ? [] : [wallet(order.customerActorId, order.id)]), wallet(order.fixerActorId, order.id)] : walletsOf(plan).map((w) => { const a = A(w.actorId), f = a?.flags?.[MOD];
     return { actorId: w.actorId, exists: !!a, paid: f?.paid?.[order.id] ?? null, refunded: f?.refunded?.[order.id] ?? null, wealth: Number(a?.system?.wealth?.value) || 0 }; });
   const buyer = A(plan?.deliver?.to ?? order.customerActorId);
   const got = buyer ? buyer.items.filter((i) => i.flags?.[MOD]?.order === order.id) : [];
