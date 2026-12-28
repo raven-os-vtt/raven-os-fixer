@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.1 (2026-12-28, Deck polish, branch `deck`, not released)
+Deck only.
+- Requisitions and Gigs in Compact: with one job open, the button for a new one makes room for that job. It is on the list, one step back.
+- Requisitions: the line about commerce groups only shows when no crews are set up.
+
 ## 0.21.0 (2026-12-28, Deck 04, branch `deck`, not released)
 Deck only, unless it says otherwise. Rules, prices, hours, permissions and records are unchanged.
 - The Desk holds the work a Fixer does for others. What he gets for himself is on My orders, once, with his own steps on it (take it, choose where from, Haggle).

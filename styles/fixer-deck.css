@@ -183,6 +183,8 @@ html.ros-deck .ros.ros.rfx .rfx-hits { border-color: #424651; border-radius: 8px
 @container rfd (max-width: 720px) {
   html.ros-deck .ros.ros.rfx .rfd-root > * { --pad: 12px; }
   html.ros-deck .ros.ros.rfx .rfd-top { min-height: 48px; padding-top: 8px; } html.ros-deck .ros.ros.rfx .rfd-top h1 { font-size: 23px; } html.ros-deck .ros.ros.rfx .rfd-me { gap: 4px 13px; } html.ros-deck .ros.ros.rfx .rfd-me .who { font-size: 0; } html.ros-deck .ros.ros.rfx .rfd-me .who b { margin: 0; } html.ros-deck .ros.ros.rfx .rfd-me select { max-width: 150px; }
+  /* Making a new one belongs to the list. With one job open its room goes to that job. */
+  html.ros-deck .ros.ros.rfx .rfd-root.open > .rfd-top .rfd-new, html.ros-deck .ros.ros.rfx .rfd-root.gm.open > .rfd-top { display: none; }
   html.ros-deck .ros.ros.rfx .rfd-root.open > .rfd-tabs { display: none; } html.ros-deck .ros.ros.rfx .rfd-tabs { gap: 17px; }
   html.ros-deck .ros.ros.rfx .rfd { grid-template-columns: minmax(0, 1fr); padding: 10px 10px 4px; }
   html.ros-deck .ros.ros.rfx .rfd:not(.rfd-open) > .rfd-pane { display: none; }

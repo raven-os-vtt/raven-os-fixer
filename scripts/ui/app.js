@@ -229,7 +229,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       gigs: { open: gigViews.filter((g) => !g.done), done: gigViews.filter((g) => g.done), doneOpen: this.overOpen || gigViews.some((g) => g.done && g.jump), any: gigViews.length > 0 },
       hands: isGM ? orders.filter((o) => (atHand(o) || (!!o.track && o.state === STATE.SETTLING && !inTransit(o))) && !queue.some((q) => q.id === o.id)).map(view) : [],
       all: allViews, allView: split(allViews), offers: isGM ? openOffers(orders).map(view) : [], legacy: isGM ? legacyCommitted(orders).map(view) : [],
-      groupSource: { fixer: 'this module\'s commerce groups', 'interface-core': 'the shared crew registry', hq: 'HQ Extension crews', none: 'none set' }[groups().source] };
+      groupSource: { fixer: 'this module\'s commerce groups', 'interface-core': 'the shared crew registry', hq: 'HQ Extension crews', none: 'none set' }[groups().source], noCrews: groups().source === 'none' };
     if (this.tab === 'desk') { ctx.noAccount = fixerChars.map((f) => this.#account(game.actors.get(f.actorId))).filter((a) => a?.unknown); ctx.finOpen = this.finOpen || this.unclear || ctx.desk.view.done.some((v) => v.jump); ctx.rates = fixerChars.map((f) => ({ id: f.actorId, name: fixerChars.length > 1 ? f.name.split(' ')[0] : null, text: rateText(deliveryRate(game.actors.get(f.actorId)), eb) })); }
     if (this.tab === 'contacts') ctx.fixers = fixerChars.map((f) => this.#contactsView(f));
     if (this.tab === 'merchants') Object.assign(ctx, await this.#merchantsView());
@@ -300,7 +300,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return { side, name, purpose, open: this.deckOpen, hist: this.hist, groups, one, search: pick?.search ? { ...pick.search, step: seekStep(pick.search) } : null, tools, listTools, empty, hidden: this.hist ? src.v.hidden : 0,
       seg: [{ label: 'Active', value: 'false', on: !this.hist, n: flat(active).length }, { label: 'History', value: 'true', on: this.hist, n: done.length }],
       notes: tab === 'desk' ? (ctx.noAccount ?? []).map((a) => `${a.name} has no Crew Tools downtime account yet. A GM opens Downtime once to make it.`) : [],
-      foot: tab === 'gm' ? `Commerce groups: ${ctx.groupSource}.` : null, pick: rows.length ? (this.lost ? 'That deal is no longer here. Pick one on the left.' : 'Pick a deal on the left.') : empty };
+      foot: tab === 'gm' && ctx.noCrews ? 'No crews are set up yet, so players can only buy retail. Set them under Edit crews.' : null, pick: rows.length ? (this.lost ? 'That deal is no longer here. Pick one on the left.' : 'Pick a deal on the left.') : empty };
   }
 
   /** One character's two balances, kept apart: whole Crew Tools days, and banked Fixer work hours. Own characters only. */
