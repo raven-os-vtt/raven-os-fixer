@@ -37,7 +37,9 @@ export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null
   /** A Fixer's search for a contact: on Deck it is on the phone's Contacts page. */
   const people = (or) => () => { if (deck && !game.user.isGM && book()?.sections) book().open(); else or(); };
   /** Lines for the console: a click opens the right place, and a GM's quickest way to step in is a button of its own. */
-  const rows = (l) => l.map((t) => ({...t, open: t.search ? people(() => open({ tab: t.tab })) : () => open({ tab: t.tab, orderId: t.gigId ? `gig-${t.gigId}` : t.orderId }),
+  /** Deck: a Fixer who gets something for himself reads it as his own, not as somebody who wants something from him. */
+  const forHimself = (t) => { const o = deck && !game.user.isGM && t.orderId && !t.gigId ? visibleOrders().find((x) => x.id === t.orderId) : null; return o?.customerUserId === game.user.id && o.fixerUserId === game.user.id ? { title: `${o.line.name}, for yourself` } : {}; };
+  const rows = (l) => l.map((t) => ({...t, ...forHimself(t), open: t.search ? people(() => open({ tab: t.tab })) : () => open({ tab: t.tab, orderId: t.gigId ? `gig-${t.gigId}` : t.orderId }),
       extra: game.user.isGM ? extras(t) : [] }));
   /** Coloured as in the Deals window (ui/deal-view.js). */
   const extras = (t) => [
