@@ -24,6 +24,7 @@
 {{#if list.haggle}}<section class="rfd-private" aria-label="Haggle, private"><h3 class="rfd-ch"><i class="fa-solid fa-lock" aria-hidden="true"></i> Private: {{#if (eq side "gm")}}only the haggler and the GMs see this{{else}}only you and the GM see this{{/if}}</h3>
   {{#each list.haggle.lines}}<p class="rfd-note rfd-result {{#if won}}won{{else}}lost{{/if}}"><i class="fa-solid {{#if won}}fa-circle-check{{else}}fa-circle-xmark{{/if}}" aria-hidden="true"></i><span>{{text}}</span></p>{{/each}}
   {{#each list.haggle.picks}}{{> rfxDeckFree this}}{{/each}}
-  {{#each list.haggle.tries}}<div class="rfd-try"><div><b>{{who}}</b>{{#if about}} <span class="rfl-about">{{about}}</span>{{/if}}<p><span class="win">Win:</span> {{win}}. <span class="lose">Lose:</span> {{lose}}.</p><small>{{rule}}</small></div>
-    <button type="button" class="ros-btn rfd-step purple" data-action="{{action}}" {{#if side}}data-side="{{side}}"{{/if}} data-id="{{id}}" title="{{title}}"><i class="fa-solid fa-dice-d10" aria-hidden="true"></i>{{button}}</button></div>{{/each}}</section>{{/if}}
+  {{#each list.haggle.tries}}<div class="rfd-try"><div><b>{{who}}</b>{{#if about}} <span class="rfl-about">{{about}}</span>{{/if}}<p><span class="win">Win:</span> {{win}}.{{#if lose}} <span class="lose">Lose:</span> {{lose}}.{{/if}}</p>{{#if rule}}<small>{{rule}}</small>{{/if}}</div>
+    <button type="button" class="ros-btn rfd-step purple" data-action="{{action}}" {{#if side}}data-side="{{side}}"{{/if}} data-id="{{id}}" title="{{title}}"><i class="fa-solid fa-dice-d10" aria-hidden="true"></i>{{button}}</button></div>{{/each}}
+  {{#if list.haggle.rule}}<p class="rfl-about">{{list.haggle.rule}}</p>{{/if}}</section>{{/if}}
 {{#if list.job}}<p class="rfd-note dim">{{list.job}}</p>{{/if}}

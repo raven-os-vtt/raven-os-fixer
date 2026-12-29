@@ -37,7 +37,7 @@ import { rollHaggle } from '../foundry/haggle.js';
 import { saleAfter, buyAfter, buyDeal, extraAllowed, extraOpen, dealOf, dealHolds, coversOf, coversList, wonPrice, triedWith } from '../core/haggle.js';
 import { supplierOf, isList, withBuys, linesOf, lineText, linePrice, listTotal, isOpenSupplier, LIST_MAX } from '../core/requisition.js';
 import { buyOf, openLines, canChoose, termsFor, nextBuy } from '../core/job.js';
-import { draftOf, lockOf, bestShelf, sourceOf, lineState, supplierTalk, otherTries, sharesOf, sellerName, dealerOf, goodsText } from './list-view.js';
+import { draftOf, lockOf, bestShelf, sourceOf, lineState, supplierTalk, otherTries, sharesOf, sellerName, dealerOf, goodsText, goodsBrief } from './list-view.js';
 import { postList, noLists } from '../foundry/lists.js';
 import { supplierPays, beyondReach } from '../core/settlement.js';
 import { npcOfferForm } from './offer-form.js';
@@ -58,7 +58,7 @@ let app = null;
 /** Is the Deck interface running (Interface Core 0.21+)? Classic keeps templates/*.hbs; Deck draws templates/deck/*.hbs with the same data-actions. */
 const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
 /** Bumped with every change to styles/fixer-deck.css, so no browser keeps an old copy. */
-const DECK_BUILD = '18';
+const DECK_BUILD = '19';
 let deckParts = false;
 /** Deck's stylesheet for this module: only asked for while Deck runs, and every rule in it sits under html.ros-deck. */
 export function deckStyle(doc = globalThis.document) {
@@ -694,7 +694,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const st = over ? { text: '', tone: '', done: false, note: null } : me === 'customer' ? (o.have?.includes(l.id) ? { text: `${fixer} has it`, tone: 'green', done: true } : { text: o.claim ? 'Not there yet' : '', tone: 'dim', done: false }) : lineState(o, l, { me, fixer, shopOf, when, why, w, wayText: opens ? this.#wayText(o, l, w, ways) : null, spot: spots.find((x) => x.piece.line.id === l.id) });
       return { id: key, uuid: l.uuid, name: l.qty > 1 ? `${l.qty} × ${l.name}` : l.name, img: l.img, price: eb(shares.get(l.id)), ...st, opens, open: opens && this.itemOpen.has(key), sources: opens && this.itemOpen.has(key) ? this.#lineSources(o, l, ways, w) : null, exact: me === 'customer' ? this.#exactLine(o, l) : null };
     });
-    const list = { id: o.id, goods: goodsText(o.lines), items, talking, choose, buys: me === 'customer' ? [] : o.buys.map((b) => this.#buyCard(o, b, { me, isGM, online, why, fixer, shopOf })).filter(Boolean), haggle: null, bar: null };
+    const list = { id: o.id, goods: goodsBrief(o.lines), items, talking, choose, buys: me === 'customer' ? [] : o.buys.map((b) => this.#buyCard(o, b, { me, isGM, online, why, fixer, shopOf })).filter(Boolean), haggle: null, bar: null };
     if (isGM) { const lines = [...(o.haggle.sale ? [{ won: o.haggle.sale.won, text: `${fixer} haggled with ${o.npc.name}: ${o.haggle.sale.mine} against ${o.haggle.sale.theirs}. ${o.haggle.sale.won ? `Won: ${eb(haggledPay(o))} for the goods.` : 'No deal.'}` }] : []), ...Object.values(o.tries).map((t) => ({ won: t.won, text: `${fixer} haggled with ${sellerName(t.supplier, shopOf(t.supplier))}: ${t.mine} against ${t.theirs}. ${t.won ? 'Won.' : 'No deal.'}` }))]; if (lines.length) list.haggle = { lines, tries: [], picks: [] }; }
     list.needs = his && !over && (choose || list.buys.some((b) => b.hot || b.back));
     if (!choose) { if (his && (Object.keys(o.tries).length || o.haggle.sale)) list.haggle = { lines: [...(o.haggle.sale ? [this.#saleLine(o)] : []), ...Object.values(o.tries).map((t) => ({ won: t.won, text: `You haggled with ${sellerName(t.supplier, shopOf(t.supplier))}: ${t.mine} against ${t.theirs}. ${t.won ? 'You won.' : 'No deal.'}` }))], tries: [], picks: [] }; return list; }
@@ -713,7 +713,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.haggle.sale) lines.push(this.#saleLine(o));
     for (const b of D.draft.filter((x) => x.source.kind !== 'own')) { const m = isOpenSupplier(b.supplier) ? null : merchantById(b.supplier), t = supplierTalk(o, b, { eb, rank, shop: m?.name, level: m ? levelLabel(m).toLowerCase() : null, hours: h, shut: (x) => this.#extraShut({ ...x, track: null }) });
       if (t.open) tries.push(t.open); if (t.line) lines.push(t.line); if (t.pick) picks.push(t.pick); }
-    lines.push(...otherTries(o, D.draft, shopOf)); if (lines.length || tries.length) list.haggle = { lines, tries, picks };
+    lines.push(...otherTries(o, D.draft, shopOf)); if (lines.length || tries.length) list.haggle = { lines, tries, picks, rule: tries.some((t) => t.side === 'buy') ? `One try with each dealer on this job · ${h} of work each · COOL + Trading + Operator Rank. It counts for what you buy there now. Lose, and you pay the list price.` : null };
     const cost = D.draft.reduce((n, b) => n + b.quote.total, 0), trip = talking && terms.handoff === 'delivery' ? DEFAULT_ACTIVITIES.arrangeDelivery : 0, hours = Math.round((D.draft.reduce((n, b) => n + b.quote.hours, 0) + trip) * 100) / 100, n = D.draft.reduce((x, b) => x + b.lines.length, 0), left = D.open.filter((l) => !D.draft.some((b) => b.lines.some((y) => y.id === l.id)));
     const before = o.claim ? o.buys.filter((b) => b.claim && b.state !== STATE.REFUNDED && b.state !== STATE.ENDED).reduce((x, b) => x + (b.steps.buy ? paidDealer(b) : b.track ? dealerPrice(b) : 0), 0) + o.buys.filter((b) => b.state === STATE.ENDED && b.steps.buy).reduce((x, b) => x + paidDealer(b), 0) : 0, pay = talking ? terms.total : o.charge, net = pay - cost - before, extras = D.draft.filter((b) => b.deal === 'extra').length, gives = D.draft.filter((b) => b.source.kind === 'own').map((b) => ownText(b.source.items, b.lines[0].name));
     const gone = D.open.filter((l) => this.picks.has(`${o.id}/${l.id}`) && !D.picks.get(l.id)), shut = D.draft.map((b) => (b.deal === 'extra' ? this.#extraShut({ ...b, track: null }) : null)).find(Boolean);
@@ -723,7 +723,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const missing = left.length ? `${n ? `Not in this: ${left.map((l) => l.name).join(', ')}. ` : ''}${buyer} gets nothing and pays nothing until you have all of it.${carry}` : null, none = !n && left.every((l) => !(D.ways.get(l.id) ?? []).some((x) => !x.no));
     list.client = talking ? { name: buyer, text: o.npc ? `${buyer} pays ${eb(goodsPay(o))} for all of it, handed over together` : `${buyer} pays up to ${eb(terms.total)} for all of it, handed over together`, reprice: !o.npc && !!can.revise } : null;
     list.bar = { title: !n ? `Still to find: ${left.map((l) => l.name).join(', ')}` : left.length ? `${eb(cost)} for ${n} of ${D.open.length} things` : `You ${net < 0 ? 'lose' : 'make'} ${eb(Math.abs(net))}`, good: !left.length && (net > 0 || (net === 0 && extras > 0)), bad: !left.length && net < 0, keeps: extras ? `and keep ${extras} extra` : null,
-      text: left.length ? missing : `They pay ${eb(pay)}. It costs you ${eb(cost + before)}${hours ? ` and ${o.claim ? 'another ' : ''}${hours} work hours` : ''}.${gives.length ? ` You give up ${gives.join(' and ')}.` : ''}`, off: none ? null : off, shut: !n || !!off, lock: `${left.length && n ? `Lock in ${n} of ${D.open.length}` : 'Lock it in'}${hours ? ` · ${hours}h` : ''}`, drop: talking && can.refuse ? (!o.npc ? 'Turn down' : can.take ? 'Decline' : 'Drop the job') : null };
+      text: left.length ? missing : `They pay ${eb(pay)}. It costs you ${eb(cost + before)}${hours ? ` and ${o.claim ? 'another ' : ''}${hours} work hours` : ''}.${gives.length ? ` You give up ${gives.join(' and ')}.` : ''}`, off: none ? null : off, shut: !n || !!off, quiet: !talking && !n, lock: `${left.length && n ? `Lock in ${n} of ${D.open.length}` : 'Lock it in'}${hours ? ` · ${hours}h` : ''}`, drop: talking && can.refuse ? (!o.npc ? 'Turn down' : can.take ? 'Decline' : 'Drop the job') : null };
     list.job = this.#jobLine(this.#account(actor), hours); this.listShown.set(o.id, JSON.stringify(lockOf(D.draft, terms)));
     return list;
   }

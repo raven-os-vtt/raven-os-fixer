@@ -147,7 +147,7 @@
   {{#if list.bar}}
   <div class="rfd-bar"><div class="rfd-net {{#if list.bar.good}}good{{/if}}{{#if list.bar.bad}}bad{{/if}}"><b>{{list.bar.title}}{{#if list.bar.keeps}} <i>{{list.bar.keeps}}</i>{{/if}}</b><small>{{list.bar.text}}</small>{{#if list.bar.off}}<small class="rfx-off">{{list.bar.off}}</small>{{/if}}</div>
     <div class="rfd-acts">{{#if list.bar.drop}}<button type="button" class="ros-btn rfd-step red" data-action="refuse" data-id="{{id}}">{{list.bar.drop}}</button>{{/if}}
-      <button type="button" class="ros-btn rfx-go" data-action="lockList" data-id="{{id}}" {{#if list.bar.shut}}disabled{{/if}} title="These terms are sent, the hours are spent and the sourcing starts. Until then only a Haggle costs you anything.">{{list.bar.lock}}</button></div></div>
+      {{#unless list.bar.quiet}}<button type="button" class="ros-btn rfx-go" data-action="lockList" data-id="{{id}}" {{#if list.bar.shut}}disabled{{/if}} title="These terms are sent, the hours are spent and the sourcing starts. Until then only a Haggle costs you anything.">{{list.bar.lock}}</button>{{/unless}}</div></div>
   {{/if}}
   {{#if nego}}
   <div class="rfd-bar">

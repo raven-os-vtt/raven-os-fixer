@@ -106,7 +106,7 @@ export function choicesIn(product, need, list, opts = {}) {
   else if (single.length >= need) { const l = single.slice(0, need); out.push({ items: l.map((x) => pack(x, null)), label: null, parts: [...new Set(l.flatMap((x) => partsOf(x.i, list)))], sure: l.every((x) => x.sure) }); }
   if (out.length) return out;
   const have = good.reduce((n, x) => n + (x.n ?? 1), 0);
-  return [{ items: [], label: null, parts: [], sure: false, no: have ? `You have ${have} here and this needs ${need}. One order comes from one place.` : found[0].why ?? 'There is nothing left of it.' }];
+  return [{ items: [], label: null, parts: [], sure: false, no: have >= need ? `You have ${have} here, in separate stacks. Put them together first.` : have ? `You have ${have} here and this needs ${need}. One order comes from one place.` : found[0].why ?? 'There is nothing left of it.' }];
 }
 /** What changed since it was agreed, in words. null: nothing. `was` is the record from the plan. */
 export function changedText(was, item, list) {

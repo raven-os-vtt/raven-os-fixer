@@ -1,7 +1,7 @@
 /** 0.25.0: a list as each person reads and clicks it on Deck: the real window code, without a screen. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { start, run, askList, npcList, L, RIFLE, KEVLAR, PISTOL, KNIFE, TOOL, SNIPER, job, buy, has, money, spent, MOD } from './sim/list.mjs';
+import { start, run, askList, npcList, L, RIFLE, KEVLAR, PISTOL, KNIFE, TOOL, SNIPER, RADIO, payAll, job, buy, has, money, spent, MOD } from './sim/list.mjs';
 import { STARTERS } from '../scripts/core/merchants.js';
 import { snapshot, pingFor } from '../scripts/core/pings.js';
 import { newsFor } from '../scripts/core/news.js';
@@ -57,4 +57,11 @@ test('Home, messages and news: one line for the job, and what is told is what so
 });
 test('Classic still works for whoever only pays, and says where a list is worked on', async () => {
   const w = await start(); await askList(w, [L(RIFLE), L(KEVLAR)]); const app = w.steven.ui.openFixer({ tab: 'desk' }), ctx = await app._prepareContext(), v = ctx.desk.todo[0]; assert.deepEqual([v.name, v.list.goods, v.list.needs, ctx.deck], ['2 items', 'Assault Rifle, Kevlar', true, undefined]); await app.constructor.DEFAULT_OPTIONS.actions.fulfil.call(app, null, { dataset: { action: 'fulfil', id: 'j1' } }); await w.settle(); assert.equal(job(w).state, 'requested'); w.close();
+});
+test('several dealers with something for one job: one card, and a long job names its first things only', async () => {
+  const w = await deck({ products: [RADIO], lead: { expensive: 24 } }), eb = (n) => `${n}eb`, cards = () => newsFor({ orders: w.steven.store.visibleOrders() }, { userId: 'steven', actorIds: ['IVARS'], name: () => 'Ronin', merchant: () => null, eb });
+  await askList(w, [L(RIFLE), L(PISTOL, 5), L(KEVLAR), L(RADIO, 2), L(KNIFE)]); const s = chair(w, 'fixer'), c = await s.see(); assert.equal(c.deck.groups[0].rows[0].sub, 'Assault Rifle, 5 × Heavy Pistol, Kevlar and 2 more'); assert.match(c.deck.one.list.haggle.rule, /^One try with each dealer on this job/); assert.ok(c.deck.one.list.haggle.tries.every((t) => !t.lose && !t.rule));
+  await s.click('lockList', { id: 'j1' }); await w.pass(25); let n = cards(); assert.deepEqual(n.map((x) => [x.id, x.title, x.text, x.extra]), [['found-j1', '2 dealers have what you ordered', null, 'Assault Rifle, 5 × Heavy Pistol, Light Melee Weapon, 2 × Radio Scanner. 2050eb in all, from your own pocket. For Ronin.']]);
+  await payAll(w, { only: 'open_gear' }); n = cards(); assert.deepEqual([n.length, n[0].id, n[0].title, /^“.+”$/.test(n[0].text)], [1, 'found-j1', 'Assault Rifle, 5 × Heavy Pistol, Light Melee Weapon', true]);
+  const l = (await s.see()).deck.one.list; assert.equal(l.bar ?? null, null); w.close();
 });

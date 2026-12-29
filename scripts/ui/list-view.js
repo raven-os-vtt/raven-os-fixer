@@ -14,6 +14,8 @@ const KIND = { weapons: 'weapons', armor: 'armor', gear: 'gear', chrome: 'cyberw
 export const dealerOf = (supplier) => { const k = KIND[String(supplier).split('_')[1]]; return k ? `${k} dealer` : 'dealer'; };
 const a = (w) => `${/^[aeiou]/.test(w) ? 'an' : 'a'} ${w}`, cap = (t) => t[0].toUpperCase() + t.slice(1);
 export const goodsText = (lines) => lines.map(lineText).join(', ');
+/** The same for a row in a list: a long job names its first things and counts the rest. */
+export const goodsBrief = (lines) => (lines.length > 4 ? `${goodsText(lines.slice(0, 3))} and ${lines.length - 3} more` : goodsText(lines));
 /** "Brass Tacks", "the weapons dealer"; `first`: said for the first time, "a weapons dealer". */
 export const sellerName = (supplier, shop, first = false) => (isOpenSupplier(supplier) ? (first ? a(dealerOf(supplier)) : `the ${dealerOf(supplier)}`) : shop ?? 'a merchant who is gone');
 
@@ -58,8 +60,8 @@ export function lineState(o, line, { me, fixer, shopOf, when, why, w = null, way
 export function supplierTalk(o, b, { eb, rank, shop, level, hours, shut = () => null }) {
   const t = o.tries[b.supplier], who = sellerName(b.supplier, shop), list = b.quote.list;
   if (!t) { const less = list - buyAfter(list, 1, rank), five = b.lines.filter((l) => extraAllowed(l.qty, rank)); if (rank < 1 || !(less > 0 || five.length)) return {};
-    return { open: { side: 'buy', action: 'haggleList', id: `${o.id}/${b.supplier}`, who: cap(who), about: goodsText(b.lines), win: `${less > 0 ? `you pay ${eb(less)} less` : ''}${less > 0 && five.length ? ', or ' : ''}${five.length ? `you keep 1 extra ${five.map((l) => l.name).join(' or ')}` : ''}`, lose: `you pay the list price, ${eb(list)}`,
-      rule: `One try with them on this job · ${hours} of work · COOL + Trading + Operator Rank${level ? ` against ${level}` : ''} · counts for what you buy there now`, button: `Haggle · ${hours}`, title: 'Ctrl-click to add LUCK or a modifier.' } }; }
+    return { open: { side: 'buy', action: 'haggleList', id: `${o.id}/${b.supplier}`, who: cap(who), about: goodsText(b.lines), win: `${less > 0 ? `you pay ${eb(less)} less` : ''}${less > 0 && five.length ? ', or ' : ''}${five.length ? `you keep 1 extra ${five.map((l) => l.name).join(' or ')}` : ''}`,
+      rule: level ? `Against ${level}.` : null, button: `Haggle · ${hours}`, title: 'Ctrl-click to add LUCK or a modifier.' } }; }
   const on = coveredLines(b), all = coveredQty(b) === b.lines.reduce((n, l) => n + l.qty, 0), some = !dealHolds(b) ? null : all ? '' : ` It is about ${goodsText(on.map((x) => ({ ...x.line, qty: x.qty })))}; the rest costs the list price.`, parts = extraParts(b), won = dealHolds(b) ? wonPrice(b, list) : list;
   const line = { won: t.won, text: `You haggled with ${who}: ${t.mine} against ${t.theirs}. ${!t.won ? `${t.mine === t.theirs ? 'A tie is no deal' : 'No deal'}: the list price stands.` : some === null ? 'You won, but that was for something else than this.' : `Won: ${parts.length ? 'choose your deal.' : `${eb(won)} instead of ${eb(list)}.`}${some}`}` };
   return { line, pick: parts.length ? { id: `${o.id}/${b.supplier}`, who, off: { on: !b.extraPart, text: `${buyDeal(t.rank)}: pay ${eb(won)}` }, extra: parts.map((id) => { const l = b.lines.find((x) => x.id === id), no = shut({ ...b, deal: 'extra', extraPart: id }); return { part: id, on: b.extraPart === id, no, text: `Pay ${eb(list)} and keep 1 extra ${l.name}` }; }) } : null };

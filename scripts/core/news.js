@@ -4,8 +4,15 @@
  */
 import { STATE } from './orders.js';
 import { stage, dealerLine, dealerPrice, paidDealer } from './deal.js';
-import { withBuys, lineText } from './requisition.js';
+import { withBuys, isList, lineText } from './requisition.js';
 
+/** Dealers of one job who have what he ordered there: one card for all of them. */
+function foundAll(o, there, { name, eb }) {
+  const goods = there.flatMap((b) => b.lines), sum = there.reduce((n, b) => n + dealerPrice(b), 0), one = there.length === 1;
+  return { id: `found-${o.id}`, at: Math.max(...there.map((b) => b.foundAt)), kind: 'found', actorId: o.fixerActorId, tab: 'desk', orderId: o.id, img: there[0].line.img, uuid: there[0].line.uuid, preview: false, go: 'Go see them',
+    title: one ? goods.map(lineText).join(', ') : `${there.length} dealers have what you ordered`, text: one ? `“${dealerLine(there[0])}”` : null,
+    extra: `${one ? '' : `${goods.map(lineText).join(', ')}. `}${eb(sum)}${one ? '' : ' in all'}, from your own pocket. For ${o.npc ? o.npc.name : name(o.customerActorId)}.` };
+}
 /** Oldest first: [{ id, kind: 'arrived' | 'sold' | 'lost' | 'contact', at, title, text, img?, uuid?, orderId?, merchantId?, actorId, preview }]. `since`: only what is newer. */
 export function newsFor({ orders = [], contacts = [] }, { userId, actorIds = [], since = 0, name, merchant, eb }) {
   const out = [], mine = new Set(actorIds);
@@ -13,6 +20,8 @@ export function newsFor({ orders = [], contacts = [] }, { userId, actorIds = [],
     const item = o.of ? o.lines.map(lineText).join(', ') : `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}`, base = { id: `order-${o.id}`, at: o.updated, title: item, img: o.line.img, uuid: o.line.uuid, orderId: o.of ?? o.id, preview: !!o.result?.simulated };
     const buyer = o.customerUserId === userId, fixer = o.fixerUserId === userId;
     if (!buyer && !fixer) continue; if (o.of && (o.state === STATE.DELIVERED || ['stopped', 'walked'].includes(o.ended?.how))) continue; // told with the whole job
+    if (fixer && isList(o)) { const there = o.buys.filter((b) => stage(b) === 'found' && b.foundAt); if (there.length) out.push(foundAll(o, there, { name, eb })); } // one card for the job, however many dealers wait
+    if (o.of && stage(o) === 'found') continue;
     const at = stage(o), other = o.npc ? o.npc.name : name(buyer ? o.fixerActorId : o.customerActorId);
     if (at === 'ready' && buyer) { out.push({ ...base, id: `ready-${o.id}`, at: o.hands.fixer.at, kind: 'ready', actorId: o.customerActorId, tab: 'orders', go: `Pay ${eb(o.charge)}`, text: `${other} has ${o.lines ? 'all of it' : 'it'} for you.` }); continue; }
     if (at === 'found' && fixer && o.foundAt) { out.push({ ...base, id: `found-${o.id}`, at: o.foundAt, kind: 'found', actorId: o.fixerActorId, tab: 'desk', go: 'Go see them', text: `“${dealerLine(o)}”`, extra: `${eb(dealerPrice(o))}, from your own pocket. For ${other}.` }); continue; }
