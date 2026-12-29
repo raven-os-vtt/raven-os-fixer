@@ -205,3 +205,36 @@ test('random: shelves, favours, haggles, two GMs, dying clients. No unit is sold
   }
   assert.ok(ends.shelf > 15 && ends.ask > 5 && ends.open > 5 && ends.returned > 5, JSON.stringify(ends));
 });
+
+/* ---------------- 0.22.0: the extra one of a won Haggle comes off the same shelf; Trusted sells what is beyond his reach ---------------- */
+import { takenBefore as before, unitsOff } from '../scripts/core/merchants.js';
+const staple = (l) => l.kind === 'staple' && l.qty >= 7 && l.price <= 100 && l.type !== 'ammo';
+/** A shelf with exactly `left` on it, and a won Haggle at that supplier for five. */
+const nearly = async (left) => { const w = await setup(); await know(w); const m = STARTERS.find((x) => x.trade !== 'x' && x.id === TACKS.id), l = await line(w, staple, m); if (l.qty > left) { await w.request('o0', l, l.price * (l.qty - left)); await send(w, 'o0', from(w)); await run(w); await run(w); assert.equal(w.order('o0').state, 'delivered'); }
+  await w.request('o1', l, l.price * 5); await w.steven.store.append('haggle', 'o1', { side: 'buy', mine: 30, theirs: 10, rank: 6, merchantId: TACKS.id }, 1); await w.settle(); await run(w); return { w, l }; };
+test('five and one free from a shelf of five: not possible, the win stays, and 10% off goes through without a new roll', async () => {
+  const { w, l } = await nearly(5), was = spent(w); await send(w, 'o1', from(w), { deal: 'extra' }); await run(w); assert.equal(w.order('o1').state, 'requested'); assert.match(w.order('o1').returned.reason, /only 5 left: enough for this job, not for the extra one.*still counts/); assert.equal(spent(w), was);
+  assert.equal(w.order('o1').haggle.buy.won, true); assert.ok(!w.gm.orders.actionsFor(w.order('o1'), { userId: 'steven' }).includes('haggle-buy'), 'one attempt'); const eb = w.eb('IVARS');
+  await send(w, 'o1', from(w), { deal: 'off' }); await run(w); await run(w); assert.equal(w.order('o1').state, 'delivered'); assert.equal(w.eb('IVARS') - eb, l.price * 5 / 10); w.close();
+});
+/** The same on the deal track: sourced, and the Fixer stands in front of the dealer or has the goods. */
+const act = async (w, c, type, id, data = {}) => { await c.store.appendNext(type, id, { attempt: w.order(id).attempt, ...data }); await w.settle(); await run(w); await run(w); };
+const close = async (w, id) => { await act(w, w.steven, 'give', id); await act(w, w.peon, 'receive', id, { total: w.order(id).charge, where: w.peon.goods.whereIs(w.order(id)).at }); };
+const five = async (w, id, l) => { await w.request(id, l, l.price * 5); await w.steven.store.append('haggle', id, { side: 'buy', mine: 30, theirs: 10, rank: 6, merchantId: TACKS.id }, 1); await w.settle(); await run(w); };
+test('six there: five and one leave it empty for everybody, and taken back all six are there again', async () => {
+  const w = await setup({ handOff: true }); await know(w); const l = await line(w, staple), extra = l.qty - 6; if (extra) { await w.request('o0', l, l.price * extra); await send(w, 'o0', from(w)); await run(w); } await five(w, 'o1', l);
+  await send(w, 'o1', from(w), { deal: 'extra' }); await run(w); await close(w, 'o1'); assert.deepEqual([w.order('o1').state, w.order('o1').steps.extra, unitsOff(w.order('o1'))], ['delivered', true, 6]);
+  await w.request('o2', l, l.price); await send(w, 'o2', from(w)); await run(w); assert.match(w.order('o2').returned.reason, /sold out/);
+  await w.gm.executor.gmUndo('o1'); await w.settle(); await run(w); await run(w); assert.equal(w.order('o1').state, 'refunded'); await w.request('o3', l, l.price * 6); await send(w, 'o3', from(w)); await run(w); assert.equal(w.order('o3').state, 'settling', 'all six'); w.close();
+});
+test('the free one is picked at the dealer, but somebody took it meanwhile: nothing is paid, and the money off goes through on the same win', async () => {
+  const w = await setup({ handOff: true }); await know(w); const p = CATALOGUE.find((x) => x.type === 'weapon' && x.price === 500); await w.gm.merchants.setStock(TACKS.id, p.uuid, 6); await w.settle(); const l = (await w.gm.merchants.shelf(w.gm.merchants.merchantById(TACKS.id), w.week)).find((x) => x.uuid === p.uuid); assert.equal(l.qty, 6);
+  await five(w, 'o1', l); await send(w, 'o1', from(w)); await run(w); assert.equal(w.order('o1').paused.kind, 'found'); await w.request('o2', l, l.price); await send(w, 'o2', from(w)); await run(w); assert.equal(w.order('o2').state, 'settling', 'the sixth is sold to someone else'); const eb = w.eb('IVARS');
+  await act(w, w.steven, 'buy', 'o1', { total: l.price * 5, deal: 'extra' }); assert.deepEqual([w.eb('IVARS'), w.order('o1').buy, w.order('o1').deal, w.order('o1').noExtra, w.order('o1').paused.kind], [eb, null, 'off', true, 'found']); assert.equal(w.peon.store.visibleOrders().find((o) => o.id === 'o1').noExtra, false);
+  await act(w, w.steven, 'buy', 'o1', { total: l.price * 4.5, deal: 'off' }); assert.equal(eb - w.eb('IVARS'), l.price * 4.5); await close(w, 'o1'); assert.deepEqual([w.order('o1').state, !!w.order('o1').steps.extra, w.order('o1').haggle.buy.won], ['delivered', false, true]); w.close();
+});
+test('the count itself: a deal still going counts its extra one, one that ended before he got it does not', () => {
+  const o = (id, x = {}) => ({ id, state: 'settling', live: true, fixerActorId: 'IVARS', deal: 'extra', line: { uuid: 'u', qty: 5 }, haggle: { buy: { won: true, rank: 6, merchantId: 'm' } }, source: { kind: 'shelf', merchantId: 'm', week: 1 }, sourcedAt: 1, steps: {}, ...x });
+  assert.deepEqual([unitsOff(o('a')), unitsOff(o('a', { deal: 'off' })), unitsOff(o('a', { state: 'ended' })), unitsOff(o('a', { state: 'ended', steps: { extra: true } }))], [6, 5, 5, 6]);
+  assert.equal(before(o('b', { sourcedAt: 2 }), [o('a'), o('b', { sourcedAt: 2 })]), 6);
+});

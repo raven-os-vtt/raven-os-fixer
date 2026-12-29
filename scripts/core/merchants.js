@@ -149,6 +149,10 @@ export const takenBefore = (order, orders) => orders.filter((o) => o.id !== orde
 export const favourUsedBefore = (order, orders) => orders.some((o) => o.id !== order.id && ordersHold(o) && sameFavour(o, order) && first(o, order));
 /** For the window: what is left of a line right now, and whether this Fixer already asked this merchant this week. */
 export const leftOf = (line, merchantId, week, orders) => { const like = { source: { kind: 'shelf', merchantId, week }, line }; return Math.max(0, line.qty - orders.filter((o) => ordersHold(o) && sameShelf(o, like)).reduce((n, o) => n + unitsOff(o), 0)); };
+/** How many of this line this order could take, whoever came first: a choice changed after the claim yields to everybody who is there already. */
+export const leftFor = (order, line, orders) => (line?.qty ?? 0) - orders.filter((o) => o.id !== order.id && ordersHold(o) && sameShelf(o, order)).reduce((n, o) => n + unitsOff(o), 0);
+/** Won the extra one, and is it still there? Only a shelf can run out of it. market: { shelf, orders } as in sourceProblem. */
+export const extraGone = (order, market) => order.source?.kind === 'shelf' && !!market && leftFor(order, market.shelf?.find((l) => l.uuid === order.line.uuid), market.orders ?? []) < order.line.qty + 1;
 export const askedThisWeek = (fixerActorId, merchantId, week, orders) => { const like = { source: { kind: 'ask', merchantId, week }, fixerActorId }; return orders.some((o) => ordersHold(o) && sameFavour(o, like)); };
 
 /**

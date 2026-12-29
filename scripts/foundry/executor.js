@@ -54,7 +54,7 @@ import { assess, refundPlan, signature, withdrawal, compensated, STEP_NAME } fro
 import { buildPlan, publicPlan, fundsShort, walletsOf } from '../core/settlement.js';
 import { resolveOverride } from '../core/overrides.js';
 import { DAY_HOURS, DEFAULT_ACTIVITIES, spendHours, contactHours } from '../core/hours.js';
-import { pendingOf, contactRev, contactId, knows } from '../core/merchants.js';
+import { pendingOf, contactRev, contactId, knows, extraGone } from '../core/merchants.js';
 import { SIDES, haggleKey } from '../core/haggle.js';
 import { eligibleFixers } from '../core/groups.js';
 import { append, setWait, allOrders, allEvents, provision, acquireTill, releaseTill, holdTill, learnClock, serverNow } from './store.js';
@@ -389,6 +389,7 @@ async function runTrack(order, plan, attempt, myResume) {
       const short = o.took ? null : dealerShort(o); if (short) return await wait(short);
       if (inCombat(order.fixerActorId)) return await wait(FIGHT('The Fixer'));
       if (testing.beforeWallet) { const fn = testing.beforeWallet; testing.beforeWallet = null; await fn(order); }
+      if (o.buy?.deal === 'extra' && extraGone(o, await marketFor(o))) { await append('nobuy', id, { attempt }, myResume, 'The extra one was gone from the shelf. Nothing was paid; he can take the money off instead.'); return await wait({ wait: 'found', problems: ['The dealer has it.'] }); }
       await gate('buy'); o = await mine(); const cost = o.took ? 0 : dealerPrice(o), actor = game.actors.get(order.fixerActorId);
       if (actor.flags?.[MOD]?.paid?.[buyKey(id)] === undefined) await Actor.updateDocuments([walletUpdate(actor, { delta: 0 - cost, lines: cost ? [[-cost, `The dealer, ${order.line.name} ×${order.line.qty}`]] : [] }, buyKey(id))], { render: false });
       await mark('buy');

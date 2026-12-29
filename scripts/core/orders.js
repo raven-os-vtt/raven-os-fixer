@@ -96,7 +96,7 @@ const OPEN = new Set([STATE.REQUESTED, STATE.ACCEPTED, STATE.REVISED, STATE.READ
 const CUSTOMER = new Set(['request', 'accept', 'decline', 'cancel', 'receive']);
 const EITHER = new Set(['out']);
 const FIXER = new Set(['revise', 'fulfil', 'refuse', 'take', 'haggle', 'give', 'buy', 'walk', 'fine']);
-const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'returned', 'step', 'resume', 'pause', 'review', 'decide', 'rgate', 'rstep', 'refunded', 'reconcile', 'ack', 'stand', 'keep', 'eta', 'asks', 'dealer', 'meet', 'gate', 'ended', 'undo', 'fee', 'bid', 'answer', 'gave']);
+const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'returned', 'step', 'resume', 'pause', 'review', 'decide', 'rgate', 'rstep', 'refunded', 'reconcile', 'ack', 'stand', 'keep', 'eta', 'asks', 'dealer', 'meet', 'gate', 'ended', 'undo', 'fee', 'bid', 'answer', 'gave', 'nobuy']);
 /**
  * Why an order is not settling yet. `gm: true` kinds need a GM to change something; the others clear by themselves.
  * A wait may carry `private: { actorId, text }`: detail for that character's player only (a shortfall, never shown to the other side).
@@ -184,7 +184,7 @@ export function foldOrder(events) {
     live: req.live === true, waiting: null, attempt: 0, steps: {}, resumes: 0, claim: null, paused: null, releasedKind: null,
     reviews: 0, decisions: 0, review: null, path: null, compensating: false, rsteps: {}, refund: null, reconcile: null, resolution: null, legacyCommitted: null, acked: false,
     began: false, withdrawn: null, tampered: false,
-    bid: null, bids: 0, asked: null, track: null, ask: null, asks: 0, buy: null, dealer: null, dealers: 0, meet: null, meets: 0, talk: [], trouble: null, took: false, out: { customer: false, fixer: false }, gates: {}, undos: 0, undone: false, refused: null, foundAt: null, ended: null, gave: null,
+    bid: null, bids: 0, asked: null, track: null, ask: null, asks: 0, buy: null, dealer: null, dealers: 0, meet: null, meets: 0, talk: [], trouble: null, took: false, out: { customer: false, fixer: false }, gates: {}, undos: 0, undone: false, refused: null, foundAt: null, ended: null, gave: null, noExtra: false,
   };
   const attention = (why) => { o.state = STATE.ATTENTION; o.reason = why; };
   const tampered = (why) => { o.tampered = true; attention(why); };
@@ -351,8 +351,11 @@ export function foldOrder(events) {
         else notes.push('Ignored a yes to an offer that is no longer on the table.');
         break;
       case 'buy': // the Fixer pays the dealer: exactly what is asked at that moment
-        if (atDealer(o) && !o.buy && e.attempt === o.attempt && e.total === dealerPrice(o, e.deal === 'extra' ? 'extra' : 'off')) { o.buy = { total: e.total, deal: e.deal === 'extra' ? 'extra' : 'off', at: e.time }; o.deal = dealOf({ ...o, deal: o.buy.deal }); }
+        if (atDealer(o) && !o.buy && e.attempt === o.attempt && e.total === dealerPrice(o, e.deal === 'extra' ? 'extra' : 'off')) { o.buy = { total: e.total, deal: e.deal === 'extra' ? 'extra' : 'off', at: e.time }; o.deal = dealOf({ ...o, deal: o.buy.deal }); o.noExtra = false; }
         else notes.push('Ignored a payment for a price that is no longer current.');
+        break;
+      case 'nobuy': // executor: the extra one was gone when he put the money down. Nothing was paid; he won, so he chooses again without a roll
+        if (o.track && o.buy && o.buy.deal === 'extra' && !o.steps.buy && !o.gates.buy && e.attempt === o.attempt) { o.buy = null; o.deal = 'off'; o.noExtra = true; }
         break;
       case 'walk': // the Fixer leaves the dealer without buying, or keeps what an NPC ordered
         if (canWalk(o)) { o.state = STATE.ENDED; o.paused = null; o.ended = { how: o.steps.stock ? 'kept' : 'walked', by: 'fixer', at: e.time }; o.reason = null; } else notes.push('Ignored a walk-out that came too late.');
@@ -484,7 +487,7 @@ export function forPlayer(o, userId) {
   const wait = (w) => (w ? { ...w, private: w.private && own(w.private.actorId) ? { actorId: w.private.actorId, text: w.private.text } : null } : w);
   const isolated = o.claim?.live && (o.state === STATE.ATTENTION || o.state === STATE.RECONCILE);
   return { ...o, gave: null, exact: exactOf(o), haggle: o.fixerUserId === userId ? o.haggle : { sale: null, buy: null }, deal: o.fixerUserId === userId ? o.deal : 'off', notes: [], // what a Fixer got out of a supplier, and who that is, is his business
-    ...(o.fixerUserId === userId ? {} : { ask: null, buy: null, meet: null, talk: [], trouble: null, took: false, foundAt: null, ended: o.ended ? { ...o.ended, note: null } : null, track: o.track ? { dealer: o.track.dealer, list: null } : null, source: null, sourcedAt: null, returns: 0, returned: null, hours: null, keepHours: false }),
+    ...(o.fixerUserId === userId ? {} : { noExtra: false, ask: null, buy: null, meet: null, talk: [], trouble: null, took: false, foundAt: null, ended: o.ended ? { ...o.ended, note: null } : null, track: o.track ? { dealer: o.track.dealer, list: null } : null, source: null, sourcedAt: null, returns: 0, returned: null, hours: null, keepHours: false }),
     dealer: null, kept: o.kept ? { at: o.kept.at } : null, waiting: wait(o.waiting), paused: wait(o.paused), claim: o.claim ? { live: o.claim.live } : null, review: null, withdrawn: null, decidedBy: null,
     reason: isolated ? null : o.reason, result: isolated ? null : o.result, reconcile: null,
     refund: o.refund ? { ...o.refund, adjust: o.refund.adjust.filter((x) => own(x.actorId)) } : null,

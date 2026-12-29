@@ -9,7 +9,7 @@ const TACKS = 'rfxBrassTacks', goods = ['weapon', 'ammo'].flatMap((type) => Arra
 function phones() {
   const P = { people: {}, knows: {}, rings: [], n: 0, actions: [], said: [] }, clean = (l) => (l ?? []).map((x) => (typeof x === 'string' ? { t: x, quiet: false } : x));
   const api = (c) => { const may = (a) => c.game.user.isGM || c.game.actors.get(a)?.isOwner, gm = () => { if (!c.game.user.isGM) throw new Error('Only a GM can change the cast.'); };
-    return { version: 1, characters: () => ['RONIN', 'IVARS', 'ALEX'].map((id) => ({ actor: c.game.actors.get(id) })), knows: (a, p) => !!may(a) && !!P.knows[p]?.has(a), pending: (a) => (may(a) ? P.rings.filter((r) => r.to === a) : []),
+    return { version: 1, characters: () => ['RONIN', 'IVARS', 'ALEX'].map((id) => ({ actor: c.game.actors.get(id) })), knows: (a, p) => !!may(a) && !!P.knows[p]?.has(a), pending: (a) => (may(a) ? P.rings.filter((r) => r.to === a) : []), of: (a) => (may(a) ? Object.keys(P.knows).filter((p) => P.knows[p].has(a)).map((id) => ({ id, word: P.words?.[id] ?? 'Good' })) : []),
       cast: () => (c.game.user.isGM ? Object.entries(P.people).map(([id, person]) => ({ id, person: { ...person } })) : []),
       save: async ({ id = null, ...f }) => { gm(); if (id && !P.people[id]) throw new Error('That person is no longer on the list.'); const key = id ?? `P${++P.n}`; P.people[key] = { retired: false, ...(P.people[key] ?? {}), ...f, labels: clean(f.labels ?? P.people[key]?.labels) }; return key; },
       introduce: async ({ personId, to, how, line = '' }) => { gm(); if (P.people[personId].retired) throw new Error('They are retired. Bring them back first.'); for (const a of to) { if (how === 'quiet') (P.knows[personId] ??= new Set()).add(a); else P.rings.push({ personId, to: a, line }); } P.said.push([how, ...to]); },
@@ -51,4 +51,12 @@ test('taken off the cast: the merchant stays, works as before, and is not put ba
 });
 test('without Contacts nothing changes, and only the GM in charge writes', async () => {
   const w = await world({ buyer: 20000, fixer: 20000, days: 5, products: goods }); await w.gm.merchants.grantContact('IVARS', TACKS); await w.settle(); assert.equal(await w.gm.people.syncPeople(), false); assert.deepEqual(await known(w), ['Brass Tacks']); const ph = phones(); w.s.contacts = ph.api; const gm2 = await w.join('gm2'); assert.equal(await gm2.people.syncPeople(), false); assert.equal(await w.steven.people.syncPeople(), false); assert.equal(Object.keys(ph.P.people).length, 0); w.close();
+});
+
+test('beyond his reach: no search and nobody asks around; from the shelf only with somebody whose word for him is Trusted', async () => {
+  const { w, P, add, pid } = await setup(async (w) => { w.s.run('gm', { op: 'updateItems', actor: 'IVARS', updates: [{ _id: 'r', 'system.rank': 2 }] }); await w.settle(); }); add(pid(TACKS), 'IVARS'); let week = w.gm.merchants.campaignWeek(), l; const m = STARTERS.find((x) => x.id === TACKS);
+  for (;; week++) { l = (await w.gm.merchants.shelf(m, week)).find((x) => x.type === 'weapon' && x.price === 500); if (l) break; } await w.gm.send({ op: 'world', key: 'time', value: week * 604800 + 60 }); await w.settle();
+  const at = (kind) => ({ kind, merchantId: TACKS, week }), send = async (source) => { const o = w.order('o1'); await w.steven.store.append('fulfil', 'o1', { total: 500, rev: o.returns ? w.gm.orders.fulfilRev(o) : 0, source }, w.gm.orders.fulfilRev(o)); await w.settle(); await run(w); await run(w); return w.order('o1'); }, hours = () => 40 - w.bank('IVARS') - 8 * w.daysOf('IVARS');
+  await w.request('o1', l); assert.match((await send(undefined)).returned.reason, /Beyond your reach \(100eb an item\)/); assert.match((await send(at('ask'))).returned.reason, /Beyond your reach/); assert.match((await send(at('shelf'))).returned.reason, /Brass Tacks only sells a piece like this to somebody they trust/);
+  assert.equal(hours(), 0); P.words = { [pid(TACKS)]: 'Trusted' }; const o = await send(at('shelf')); assert.deepEqual([o.state, hours(), w.eb('IVARS')], ['delivered', 1, 20000]); assert.ok(!JSON.stringify(w.peon.store.visibleOrders()).includes('reach'), 'the buyer hears nothing of it'); w.close();
 });

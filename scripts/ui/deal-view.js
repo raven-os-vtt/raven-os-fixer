@@ -39,7 +39,7 @@ export function dealView(o, can, x) {
   else if (kind === 'funds-fixer' || kind === 'funds-customer') { label = kind === 'funds-fixer' ? 'Short of money' : 'Waiting for the money'; cls = 'waiting'; note = `${wait}${his && can.walk ? ' Get the money, or walk away.' : ''}`; }
   else if (['combat', 'identity', 'goods'].includes(kind)) { label = kind === 'goods' ? 'Where is it?' : kind === 'combat' ? 'In combat' : 'On hold'; cls = 'waiting'; note = `${wait}${kind === 'goods' && his ? ' Put it back on you or in a stash.' : ''} Nothing was paid for it yet.`; }
   else if (atDealer(o)) { label = his ? 'The dealer is waiting' : hers ? 'Found it' : 'At the dealer'; cls = 'waiting';
-    note = hers ? `${fixer} found it and is off to get it.` : o.buy ? `The dealer gets ${eb(o.buy.total)}.${later}` : his ? `${said || `“${dealerLine(o)}” `}They want ${cost}, out of your own pocket. ${o.npc ? `You ask ${buyer} ${asks}` : `${buyer} pays you ${due}`}.` : `${fixer} can pay ${cost} or walk away.${o.dealer ? ' You play the dealer: they wait for you once the money is down.' : ''}`; }
+    note = hers ? `${fixer} found it and is off to get it.` : o.buy ? `The dealer gets ${eb(o.buy.total)}.${later}` : his ? `${said || `“${dealerLine(o)}” `}${o.noExtra ? 'The free one is gone from the shelf, so nothing was paid. Your Haggle still counts: this is the price with the money off. ' : ''}They want ${cost}, out of your own pocket. ${o.npc ? `You ask ${buyer} ${asks}` : `${buyer} pays you ${due}`}.` : `${fixer} can pay ${cost} or walk away.${o.dealer ? ' You play the dealer: they wait for you once the money is down.' : ''}`; }
   else if (onHim(o)) {
     const at = on === 'fixer' ? 'on' : on === 'place' ? 'place' : on === 'buyer' ? 'buyer' : 'none';
     if (o.hands.fixer) {
