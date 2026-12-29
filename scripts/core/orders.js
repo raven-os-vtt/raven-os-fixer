@@ -200,7 +200,7 @@ export function foldOrder(events) {
     if (e.terms && req.edited) { const { customerActorId, fixerActorId, fixerUserId, routeId, line, delivery, total } = e.terms; Object.assign(o, { customerActorId, fixerActorId, fixerUserId, routeId, line: { ...line }, delivery, authorizedTotal: total }); if (e.terms.npc) o.npc = { ...e.terms.npc }; }
     if (e.terms?.handoff) { o.handoff = e.terms.handoff; o.met = e.terms.met === true; o.fee = e.terms.fee ? { ...e.terms.fee } : null; }
     if (e.terms?.haggle) { o.haggle = { ...e.terms.haggle }; o.deal = e.terms.deal ?? 'off'; }
-    if (e.live) o.haggle = oldTerms(o.haggle, e.plan);
+    if (e.live) o.haggle = oldTerms(o.haggle, e);
     if (e.terms?.source) o.source = readSource(e.terms.source); };
   /** The Fixer's own part of a fulfil: his hours, his source, his deal. */
   const sent = (e) => { o.charge = e.total; o.hours = e.hours ?? null; o.source = readSource(e.source); o.sourcedAt = e.time; o.returned = null; o.deal = dealOf({ ...o, deal: e.deal }); };
@@ -388,7 +388,7 @@ export function foldOrder(events) {
         if (o.state === STATE.READY) o.waiting = waitOf(e);
         break;
       case 'settling': // the claim. Its payload is the plan that will be carried out, so a recovery never recomputes it.
-        if (o.state === STATE.READY && (e.rev ?? 0) === o.attempt) { o.state = STATE.SETTLING; o.claimedBy = e.author; o.claimedAt = e.time; o.waiting = null; o.steps = {}; o.hands = {}; o.claim = { live: e.live === true, plan: e.plan ?? null }; if (e.live) o.haggle = oldTerms(o.haggle, e.plan); trackFrom(e); sidesFrom(e); if (o.track && o.npc) o.kept = null; }
+        if (o.state === STATE.READY && (e.rev ?? 0) === o.attempt) { o.state = STATE.SETTLING; o.claimedBy = e.author; o.claimedAt = e.time; o.waiting = null; o.steps = {}; o.hands = {}; o.claim = { live: e.live === true, plan: e.plan ?? null }; if (e.live) o.haggle = oldTerms(o.haggle, e); trackFrom(e); sidesFrom(e); if (o.track && o.npc) o.kept = null; }
         else loose = e; // normally a cancel that got in first (then nothing follows)
         break;
       case 'step': // also counted while paused or isolated: a step that finished a moment after the GM's click still happened

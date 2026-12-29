@@ -212,6 +212,7 @@ export class Client {
       setTimeout: () => 0, clearTimeout: () => {}, Date: class extends Date { static now() { return S.clock.now(); } },
       fromUuid: async (uuid) => { const p = S.products.find((x) => x.uuid === uuid); return p ? productDoc(p) : null; },
       console: { ...console, info: (...a) => self.notices.push(a.join(' ')), warn: (...a) => self.notices.push(a.map((x) => x?.message ?? x).join(' ')) } };
+    this.version = JSON.parse(readFileSync(join(this.root, 'module.json'), 'utf8')).version; // the version this browser really runs, for a test to look at
     // The real files, copied once per client with this client's globals put in front, so each client has its own module state.
     const dir = this.dir = mkdtempSync(join(tmpdir(), 'rfx-sim-')); const key = `__rfx_${newId()}`; globalThis[key] = env;
     writeFileSync(join(dir, 'package.json'), '{"type":"module"}');

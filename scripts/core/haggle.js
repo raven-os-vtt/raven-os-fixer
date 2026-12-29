@@ -52,8 +52,11 @@ export function readCovers(e, order) {
   const said = (now) => e.covers.find((c) => c?.part === now.part && c.uuid === now.uuid && Number.isSafeInteger(c.qty) && c.qty >= 1), was = coversOf(order);
   return { purchase: String(e.purchase ?? ''), covers: was.covers.flatMap((now) => { const c = said(now); return c ? [{ ...now, qty: Math.min(c.qty, now.qty) }] : []; }) };
 }
-/** The attempts of an order that a version before 0.24.0 has claimed: one of that time counts for the whole order, as it did when he agreed to it. */
-export function oldTerms(haggle, plan) { const b = haggle?.buy; if (!b?.old || !plan || plan.job) return haggle; const { covers, purchase, old, ...rest } = b; return { ...haggle, buy: rest }; }
+/**
+ * The attempts of an order that has been claimed. The claim keeps the terms it was made on. Does an attempt of before 0.24.0 stand in them without the goods
+ * it was about, then whoever claimed it (up to 0.24.0) counted it for the whole order, and that is what was agreed and paid. 0.24.1 and later write them down.
+ */
+export function oldTerms(haggle, { plan, terms } = {}) { const b = haggle?.buy; if (!b?.old || !plan || (terms?.haggle?.buy ? terms.haggle.buy.covers : plan.job)) return haggle; const { covers, purchase, old, ...rest } = b; return { ...haggle, buy: rest }; }
 /** How many of the units he buys now his Haggle was about. */
 export function coveredQty(order) {
   const h = order.haggle?.buy; if (!h?.covers) return order.line.qty;

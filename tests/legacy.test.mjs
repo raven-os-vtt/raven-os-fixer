@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,8 +16,8 @@ import { coversOf } from '../scripts/core/haggle.js';
 
 /** Which version the "old" side is: 0.23.1, or with RFX_OLD another commit. */
 const FROM = process.env.RFX_OLD || '430a59d', C1 = 'e006cfd';
-const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'), code = (commit) => { try { const dir = mkdtempSync(join(tmpdir(), 'rfx-old-')); execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['-C', HERE, 'archive', commit, 'scripts'], { maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'ignore'] }) }); return dir; } catch { return null; } }, OLD = code(FROM), OLD24 = code(C1);
-const opts = { skip: OLD ? false : 'the 0.23.1 commit is not here' }; test.after(() => { for (const d of [OLD, OLD24]) if (d) rmSync(d, { recursive: true, force: true }); });
+const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'), code = (commit) => { try { const dir = mkdtempSync(join(tmpdir(), 'rfx-old-')); execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['-C', HERE, 'archive', commit, 'scripts', 'module.json'], { maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'ignore'] }) }); return dir; } catch { return null; } }, OLD = code(FROM), OLD24 = code(C1), OLD241 = code('be728aa'), versionOf = (root) => JSON.parse(readFileSync(join(root, 'module.json'), 'utf8')).version, has = (root, v) => versionOf(root).localeCompare(v, undefined, { numeric: true }) >= 0;
+const opts = { skip: OLD ? false : 'the 0.23.1 commit is not here' }; test.after(() => { for (const d of [OLD, OLD24, OLD241]) if (d) rmSync(d, { recursive: true, force: true }); });
 /** By name, never by leaving it out: until 0.24.1 this was `undefined`, which the simulated world read as "the version it started with", so nothing here ever changed over. */
 const NEW = HERE, is = (c) => c.root === HERE; // is this browser on the new version?
 
@@ -47,13 +47,16 @@ const DEALS = {
 /** Everything that counts afterwards: the state, the money, the hours, what lies where under which mark, and every mark on the two sheets. */
 const books = (w) => { const o = O(w, 'o'), f = (id) => w.A(id).flags[MOD] ?? {}, keys = (x) => Object.entries(x ?? {}).sort(); return { state: o.state, charge: o.charge, fee: o.fee?.total ?? null, eb: [w.eb('RONIN'), w.eb('IVARS')], hours: w.bank('IVARS') + 8 * w.daysOf('IVARS'),
   things: ['RONIN', 'IVARS', 'STASH'].flatMap((a) => w.A(a).items.filter((i) => i.type !== 'role').map((i) => `${a}:${i.name}:${['hold', 'order', 'extra', 'kept'].filter((k) => i.flags?.[MOD]?.[k]).join('+')}`)).sort(), marks: ['RONIN', 'IVARS'].map((a) => [keys(f(a).paid), keys(f(a).refunded), keys(f(a).hours?.tx), keys(f(a).hours?.rtx)]), result: o.result, lines: w.A('IVARS').system.wealth.transactions }; };
-const start = async (root) => { const w = await world({ buyer: 9000, fixer: 9000, days: 5, handOff: true, root }); w.s.run('gm', { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.steven': 3 }] }); w.s.run('gm', { op: 'createItems', actor: 'STASH', items: structuredClone(STASHED), keepId: true }); await w.settle(); return w; };
-const swap = async (w, whom, root) => { assert.ok(root, 'say which version'); for (const id of whom) { w[id].close(); w[id] = await w.join(id, root); assert.equal(w[id].root, root); } await w.settle(); };
+/** This browser loaded the version it was asked to: read from the files it was given, not from what the test calls it. */
+const runs = (c, root) => assert.deepEqual([c.root, c.version], [root, versionOf(root)]);
+const start = async (root) => { const w = await world({ buyer: 9000, fixer: 9000, days: 5, handOff: true, root }); for (const id of ['gm', 'peon', 'steven']) runs(w[id], root); w.s.run('gm', { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.steven': 3 }] }); w.s.run('gm', { op: 'createItems', actor: 'STASH', items: structuredClone(STASHED), keepId: true }); await w.settle(); return w; };
+const swap = async (w, whom, root) => { assert.ok(root, 'say which version'); for (const id of whom) { w[id].close(); w[id] = await w.join(id, root); runs(w[id], root); } await w.settle(); };
 const play = async (deal, root, at = -1, whom = ['gm', 'peon', 'steven'], to = NEW) => { const w = await start(root); for (const [i, act] of deal.entries()) { if (i === at) await swap(w, whom, to); await act(w); } if (at === deal.length) { await swap(w, whom, to); await run(w); } const b = books(w); w.close(); return b; };
 
-test('the old side really is the old version: its claims have no record of parts, purchase and handover, the new ones do', opts, async () => {
-  const w = await start(OLD); await ask('o', 5)(w); await swap(w, ['gm', 'peon', 'steven'], NEW); await lock('o')(w); assert.ok(O(w, 'o').claim.plan.job, 'after the update it is the new version that claims'); w.close();
-  for (const [root, has] of [[OLD, false], [NEW, true]]) { const w = await start(root); for (const act of DEALS['five for a crewmate, money off'].slice(0, 3)) await act(w); const o = O(w, 'o'); assert.equal(!!o.claim.plan.job, has); assert.equal(!!o.haggle.buy.covers, has); w.close(); }
+test('every side is the version it says: read from its own files, and its claims look as they did in that version', opts, async () => {
+  assert.deepEqual([OLD24, OLD241].filter(Boolean).map(versionOf), ['0.24.0', '0.24.1']); assert.equal(versionOf(OLD), FROM === '430a59d' ? '0.23.1' : versionOf(OLD)); assert.ok(has(HERE, '0.25.0'));
+  const at3 = async (w) => { for (const act of DEALS['five for a crewmate, money off'].slice(w.done ?? 0, 3)) await act(w); return O(w, 'o'); }; let w = await start(OLD); await ask('o', 5)(w); w.done = 1; await swap(w, ['gm', 'peon', 'steven'], NEW); assert.ok((await at3(w)).claim.plan.job, 'after the update it is the new version that claims'); w.close();
+  for (const root of [OLD, OLD24, OLD241, NEW].filter(Boolean)) { w = await start(root); const o = await at3(w), claim = w.gm.store.allEvents().find((e) => e.type === 'settling'); assert.equal(!!o.claim.plan.job, has(root, '0.24.0'), versionOf(root)); assert.equal(!!claim.terms.haggle.buy.covers, is(w.steven) || has(root, '0.24.1'), versionOf(root)); w.close(); }
 });
 for (const [name, deal] of Object.entries(DEALS)) test(`updated in the middle of it: ${name}`, opts, async () => {
   const old = await play(deal, OLD); assert.deepEqual(await play(deal, NEW), old, 'the new version alone comes to the same');
@@ -73,7 +76,7 @@ for (const [first, then] of [['old', 'new'], ['new', 'old']]) test(`the GM's bro
     for (const step of ['claim', 'hold', 'time', 'buy', 'stock', 'extra', 'wallet', 'item']) {
       const w = await start(OLD); await swap(w, ['gm'], root[first]); w.gm.executor.testing.failAfter = step; let dead = false;
       for (const act of deal) { await act(w).catch((e) => { if (!/died|test stop|busy/.test(e.message)) throw e; });
-        if (!dead && w.gm.executor.testing.failAfter === null) { dead = true; died++; w.gm.close(); const next = await w.join('gm2', root[then]); assert.equal(next.root, root[then]); await w.wait(90); await w.takeOver(next); w.gm = next; await run(w); } }
+        if (!dead && w.gm.executor.testing.failAfter === null) { dead = true; died++; w.gm.close(); const next = await w.join('gm2', root[then]); runs(next, root[then]); await w.wait(90); await w.takeOver(next); w.gm = next; await run(w); } }
       const now = books(w), where = step === 'item' && !process.env.PLACE ? (b) => ({ ...b, result: { ...b.result, place: undefined } }) : (b) => b; // where it lies is only in the head of the browser that moved it, in both versions
       assert.deepEqual(where(now), where(right), `deal ${name}, died after ${step}`); w.close();
     } }
@@ -110,4 +113,14 @@ for (const [name, root] of [['0.23.1', () => OLD], ['0.24.0', () => OLD24]]) tes
 test('a GM still on 0.24.0 sells it on in between: the new version notices that a step is missing, or still knows', { skip: OLD24 ? false : 'that commit is not here' }, async () => {
   for (const by of ['b', 'c']) { const w = await start(NEW); for (const id of ['a', 'b', 'c']) { if (id === by) await swap(w, ['gm'], OLD24); await round(id)(w); if (id === by) await swap(w, ['gm'], NEW); }
     await no(w, 'b', TIED); await no(w, 'a', /into another deal|old record doesn't say/); await undo('c')(w); await no(w, 'a', /into another deal|old record doesn't say/); await undo('b')(w); assert.deepEqual(sums(w).slice(2, 4), [0, 1]); const v = w.gm.executor.assessOrder('a').refund; if (v.ok) { await undo('a')(w); assert.deepEqual(sums(w), [9000, 9000, 0, 0, 0]); } else assert.match(v.blocked.join(), DOUBT); w.close(); }
+});
+
+/* ---------------- a win of 0.23.1, a changed number, and three versions reading it (Orrin, 0.24.1) ---------------- */
+test('two haggled for on 0.23.1, five agreed later: whoever claims it sets the terms, and no later version changes what was agreed or paid', { skip: OLD24 && OLD241 ? false : 'those commits are not here' }, async () => {
+  const more = async (w) => { const o = O(w, 'o'); await w.steven.store.append('revise', 'o', { rev: 1, total: 2500, line: { ...o.line, qty: 5 } }, 1); await w.settle(); await w.peon.store.append('accept', 'o', { rev: 1, total: 2500 }, 1); await w.settle(); await run(w); };
+  const five = async (w) => { await w.steven.store.append('fulfil', 'o', { total: 2500, rev: 1, hours: 5 }, 1); await w.settle(); await run(w); }, steps = [ask('o', 2), haggle('o', 'buy'), more, five, buy('o'), give('o'), pay('o')], all = ['gm', 'peon', 'steven'];
+  // The price belongs to the version that claimed it (step 4). Up to 0.24.0 that was all five, from 0.24.1 on the two he haggled over.
+  for (const [by, paid] of [[OLD, 2250], [OLD24, 2250], [OLD241, 2400], [NEW, 2400]]) for (let at = 4; at <= steps.length; at++) {
+    const w = await start(OLD); for (const [i, act] of steps.entries()) { if (i === 2) await swap(w, all, by); if (i === at) await swap(w, all, NEW); await act(w); } if (at === steps.length) await swap(w, all, NEW); await run(w);
+    const o = O(w, 'o'), why = `claimed by ${versionOf(by)}, updated before step ${at + 1}`; assert.deepEqual([o.state, o.buy?.total, dealerPrice(o), 9000 - w.eb('RONIN'), w.eb('IVARS') - 9000], ['delivered', paid, paid, 2500, 2500 - paid], why); assert.equal(-w.A('IVARS').flags[MOD].paid['o-buy'], paid, why); assert.equal(w.A('IVARS').system.wealth.transactions.length, 2, why); w.close(); }
 });
