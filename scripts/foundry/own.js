@@ -12,7 +12,7 @@
 import { MOD } from './config.js';
 import { GO_BAG, treeOf, isLoaded, amountOf, choicesIn, blocked, changedText, sigOf, fits, partsOf, otherText } from '../core/own.js';
 import { purchaseUnit } from '../core/prices.js';
-import { cached } from './catalogue.js';
+import { lookup } from './catalogue.js';
 
 const raw = (i) => (typeof i?.toObject === 'function' ? i.toObject() : structuredClone(i));
 const listOf = (actor) => (actor?.items ? [...actor.items].map(raw) : []);
@@ -29,16 +29,14 @@ export function mayTakeFrom(actor, fixerActorId, userId) {
 }
 /** Do other players use this place as well? Then he is asked once more before something leaves it. */
 export const isShared = (actor, userId) => actor?.type !== 'character' && [...game.users].some((u) => !u.isGM && u.id !== userId && actor.testUserPermission(u, 'OWNER'));
-/** The article an item was made from, when the catalogue has it (loaded by whoever asks: the window, or the executor's facts). */
-const known = (uuid) => cached().find((p) => p.uuid === uuid) ?? null;
 const needOf = (o, product) => o.line.qty * purchaseUnit(product).size;
 /** Everything he could fill this order with, place by place, his own sheet first. For the Fixer's window. */
 export function ownChoices(o, product) {
-  const out = []; if (!o.fixerActorId || o.customerActorId === o.fixerActorId) return out;
+  const out = [], cat = lookup(); if (!o.fixerActorId || o.customerActorId === o.fixerActorId) return out; // the catalogue is loaded by whoever asks: the window, or the executor's facts
   const places = [...game.actors].filter((a) => mayTakeFrom(a, o.fixerActorId, o.fixerUserId)).sort((a, b) => (b.id === o.fixerActorId) - (a.id === o.fixerActorId) || a.name.localeCompare(b.name));
   for (const a of places) {
-    if (![...a.items].some((i) => fits(i, product, known))) continue; // most places have nothing of the kind: look no further there
-    for (const c of choicesIn(product, needOf(o, product), listOf(a), { mod: MOD, worn: a.type === 'character', known })) out.push({ kind: 'own', key: `own:${a.id}:${c.items.map((i) => [i.id, i.n ?? '', i.sig].join('.')).join('+') || 'none'}`, // the thing as it is now: changed, it is another choice
+    if (![...a.items].some((i) => fits(i, product, cat))) continue; // most places have nothing of the kind: look no further there
+    for (const c of choicesIn(product, needOf(o, product), listOf(a), { mod: MOD, worn: a.type === 'character', cat })) out.push({ kind: 'own', key: `own:${a.id}:${c.items.map((i) => [i.id, i.n ?? '', i.sig].join('.')).join('+') || 'none'}`, // the thing as it is now: changed, it is another choice
       from: a.id, place: a.id === o.fixerActorId ? 'on you' : `${a.type === 'character' ? 'with' : 'in'} ${a.name}`, shared: isShared(a, o.fixerUserId), ...c });
   }
   return out;
@@ -48,10 +46,10 @@ export function checkOwn(o, product) {
   const s = o.source, a = game.actors.get(s?.from), gone = `The ${o.line.name} is not where it was.`;
   if (!a || !s.items?.length) return { problem: gone };
   if (!mayTakeFrom(a, o.fixerActorId, o.fixerUserId)) return { problem: `${a.name} is not yours to take things from.` };
-  const list = listOf(a), items = []; let have = 0;
+  const list = listOf(a), items = [], cat = lookup(); let have = 0;
   for (const want of s.items) {
     const i = list.find((x) => x._id === want.id); if (!i || items.some((x) => x.id === want.id)) return { problem: gone };
-    const f = fits(i, product, known); if (!f || f === 'other') return { problem: f ? `${i.name}: ${otherText(i, known)}` : `${i.name} is not what was asked for.` };
+    const f = fits(i, product, cat); if (!f || f === 'other') return { problem: f ? `${i.name}: ${otherText(i, product, cat)}` : `${i.name} is not what was asked for.` };
     const why = blocked(i, list, { mod: MOD, orderId: o.id, worn: a.type === 'character' }); if (why) return { problem: `${i.name}: ${why}` };
     if (sigOf(i, list) !== want.sig) return { problem: `${want.name} has changed since you picked it. Look at it again.` };
     const n = amountOf(i); if (n === null ? want.n !== null : !(Number.isSafeInteger(want.n) && want.n >= 1 && want.n <= n)) return { problem: `There are not enough of ${i.name} left.` };
@@ -70,8 +68,13 @@ function* found(o, id, keys) {
   for (const a of game.actors) for (const i of a.items) { const m = mark(i); if (m.own?.id === id && keys.some((k) => m[k] === o.id)) yield { actor: a, item: raw(i), list: listOf(a), key: keys.find((k) => m[k] === o.id) }; }
 }
 const one = (o, id, keys) => found(o, id, keys).next().value ?? null;
-/** It was set aside, and somebody else has it on them now. It is theirs to give back: no deal takes it off their sheet, going through or falling through. */
-const elsewhere = (o, f) => f?.key === 'hold' && f.actor.type === 'character' && ![planOf(o)?.from, o.fixerActorId, o.customerActorId].includes(f.actor.id);
+const owns = (actor, userId) => { const u = userId && game.users.get(userId); return !!u && !!actor.testUserPermission(u, 'OWNER'); };
+/**
+ * It was set aside, and it lies with somebody else now: on them, or in a car or container that is neither the Fixer's nor the buyer's. It is theirs
+ * to give back: a deal that falls through takes nothing from there, only our mark comes off. This is about a hold only: goods that were paid for
+ * (`order`) come home from wherever they are when a GM takes the whole deal back.
+ */
+const elsewhere = (o, f) => f?.key === 'hold' && ![planOf(o)?.from, o.fixerActorId, o.customerActorId].includes(f.actor.id) && (f.actor.type === 'character' || (!owns(f.actor, o.fixerUserId) && !owns(f.actor, o.customerUserId)));
 /** Why it cannot go from where it is right now. The buyer having it already is fine: then he only pays. */
 const reach = (o, f) => (f.actor.id === o.customerActorId || mayTakeFrom(f.actor, o.fixerActorId, o.fixerUserId) ? null : f.actor.type === 'character' ? `is with ${f.actor.name} now. Get it back first, or end the deal.` : `is in ${f.actor.name}, and you can't take things from there now. Move it, or end the deal.`);
 /** What stands in the way of handing it over, as things are: something loaded, or not what was agreed. null: nothing. */

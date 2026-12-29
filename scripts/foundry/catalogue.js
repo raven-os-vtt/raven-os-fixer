@@ -5,12 +5,13 @@
  */
 import { MOD, setting, warn } from './config.js';
 import { DEFAULT_TIERS } from '../core/prices.js';
+import { KIND_FIELDS, kindOf } from '../core/own.js';
 
 export const SELLABLE = ['weapon', 'ammo', 'armor', 'clothing', 'gear', 'cyberware', 'cyberdeck', 'drug', 'itemUpgrade', 'program', 'vehicle'];
 export const TYPE_LABEL = { weapon: 'Weapons', ammo: 'Ammo', armor: 'Armor', clothing: 'Clothing', gear: 'Gear', cyberware: 'Cyberware', cyberdeck: 'Cyberdecks', drug: 'Drugs', itemUpgrade: 'Upgrades', program: 'Programs', vehicle: 'Vehicles' };
 /** Item packs that hold records, not merchandise. A GM can switch any pack on or off (setting `catalogPacks`). */
 const NOT_MERCHANDISE = ['simple-weather-night-city.weather-conditions', 'pneuma-nettools.black-ice-programs'];
-const FIELDS = ['img', 'system.price.market', 'system.sources', 'system.ignoredByBrowser', 'system.variety', 'system.core', 'system.quality', 'system.type'];
+const FIELDS = ['img', 'system.price.market', 'system.sources', 'system.ignoredByBrowser', 'system.variety', 'system.core', 'system.quality', 'system.type', ...KIND_FIELDS.map((f) => `system.${f}`)].filter((f, i, l) => l.indexOf(f) === i);
 
 let cache = null, building = null, tiers = null;
 
@@ -31,7 +32,7 @@ function toProduct(entry, pack) {
   const sys = entry.system ?? {};
   const src = Array.isArray(sys.sources) ? sys.sources.filter((s) => s?.book) : [];
   return {
-    uuid: entry.uuid, name: entry.name, img: entry.img, type: entry.type, variety: sys.variety ?? null, quality: sys.quality ?? null, open: openToPlayers(pack), ...(entry.type === 'itemUpgrade' ? { upgradeFor: sys.type ?? null } : {}),
+    uuid: entry.uuid, name: entry.name, img: entry.img, type: entry.type, variety: sys.variety ?? null, quality: sys.quality ?? null, open: openToPlayers(pack), kind: kindOf(entry.type, sys), ...(entry.type === 'itemUpgrade' ? { upgradeFor: sys.type ?? null } : {}),
     pack: pack.collection, packLabel: pack.metadata.label, isSystemPack: pack.metadata.packageType === 'system',
     price: sys.price?.market, hasSource: src.length > 0, source: src[0] ? `${src[0].book}${src[0].page ? ` p.${src[0].page}` : ''}` : null,
     unsupported: entry.type === 'vehicle' ? 'Vehicles are not sold here yet' : null,
@@ -54,6 +55,12 @@ export async function products() {
 }
 export function clearCatalogue() { cache = null; }
 export const cached = () => cache ?? [];
+let book = null;
+/** The same list, to look things up in: `get(uuid)`, and `sold(type, name)`: is anything for sale under that name? (core/own.js) */
+export function lookup() {
+  if (book?.of !== cache) { const l = cached(), by = new Map(l.map((p) => [p.uuid, p])), names = new Set(l.map((p) => `${p.type}|${p.name}`)); book = { of: cache, get: (uuid) => by.get(uuid) ?? null, sold: (type, name) => names.has(`${type}|${name}`) }; }
+  return book;
+}
 
 /** Authoritative re-read of one product from its document (used by the executor; never trusts a client's price). */
 export async function resolveProduct(uuid) {

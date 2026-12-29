@@ -883,7 +883,7 @@ async function runRefund(order) {
     for (const adj of adjust.filter((x) => x.kind === 'goods' && !x.back)) {
       await game.actors.get(adj.actorId).deleteEmbeddedDocuments('Item', adj.ids); took.push({ kind: 'goods', actorId: adj.actorId, name: adj.name, amount: adj.amount });
     }
-    if (took.length) { await append('rstep', order.id, { step: 'goods', took }, round * 10 + 3, `Refund: ${took.map((x) => (x.back ? `${x.amount} × ${x.name} ${x.stays ? 'stays with' : 'back in'} ${x.place}` : `${x.amount} × ${x.name} taken back from ${actorName(x.actorId)}`)).join('; ')}`); stop('goods'); }
+    if (took.length) { await append('rstep', order.id, { step: 'goods', took }, round * 10 + 3, `Refund: ${took.map((x) => (x.back ? `${x.amount} × ${x.name} ${x.stays ? 'stays where it is now:' : 'back in'} ${x.place}` : `${x.amount} × ${x.name} taken back from ${actorName(x.actorId)}`)).join('; ')}`); stop('goods'); }
 
     adjust = await left(); if (!adjust) return;
     for (const adj of adjust.filter((x) => x.kind === 'hours')) {
@@ -898,7 +898,7 @@ async function runRefund(order) {
     for (const w of [...(after.buy ? [after.buy] : []), ...after.wallets]) if (w.refunded !== null && w.refunded !== 0) { const same = given.find((x) => x.actorId === w.actorId); if (same) same.amount += w.refunded; else given.push({ kind: 'eb', actorId: w.actorId, amount: w.refunded }); }
     given.push(...took);
     if (after.time.refunded !== null) given.push({ kind: 'hours', actorId: after.time.actorId, amount: after.time.refunded });
-    await append('refunded', order.id, { adjust: given }, 0, `Refunded: ${given.map((x) => `${actorName(x.actorId)} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.back ? `${x.amount} × ${x.name} ${x.stays ? 'stays with' : 'back in'} ${x.place}` : x.kind === 'goods' ? `−${x.amount} × ${x.name}` : `+${x.amount}h banked work hours`}`).join('; ') || 'nothing had to be given back'}.`);
+    await append('refunded', order.id, { adjust: given }, 0, `Refunded: ${given.map((x) => `${actorName(x.actorId)} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.back ? `${x.amount} × ${x.name} ${x.stays ? 'stays where it is now:' : 'back in'} ${x.place}` : x.kind === 'goods' ? `−${x.amount} × ${x.name}` : `+${x.amount}h banked work hours`}`).join('; ') || 'nothing had to be given back'}.`);
   } catch (e) {
     if (e instanceof Interrupted) { warn(`refund ${order.id}: ${e.message}`); if (e.died) throw e; return; }
     await hold(`The refund stopped: ${e.message}`);

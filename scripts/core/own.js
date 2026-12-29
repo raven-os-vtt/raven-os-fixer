@@ -28,20 +28,56 @@ export function sigOf(item, list) {
   const [root, ...fitted] = treeOf(item, list); return stableId('sig', one(root), ...fitted.filter((i) => i.type !== 'ammo').map(one).sort());
 }
 export const amountOf = (i) => (i?.system?.amount === undefined ? null : Number(i.system.amount));
-/**
- * Is this the thing that was asked for? 'sure': it came from that very article; 'name': only its name says so; 'other': it has the name, but it
- * was made from something else that is for sale and still costs what that costs (a Poor rifle somebody renamed); null: no. `known(uuid)`: that article in the catalogue, or null.
- * Much of a world's own gear is made by copying an article and changing it (sixteen such things in Paul's stashes, 2026-12-29): with the right
- * name and the right price of its own it is the real thing. So is one thing listed twice, in two packs.
- */
 export const sourceOf = (item) => item._stats?.compendiumSource ?? item.flags?.core?.sourceId ?? null;
-export function fits(item, product, known = () => null) {
-  if (item.type !== product.type) return null;
-  const from = sourceOf(item); if (from === product.uuid) return 'sure';
-  if (item.name !== product.name) return null;
-  const was = from ? known(from) : null, costs = item.system?.price?.market ?? was?.price;
-  return was && was.name !== product.name && costs !== product.price ? 'other' : 'name';
+
+/* ---------------- is it what was asked for? (0.22.2) ---------------- */
+
+/** What an item IS in RED, by type: these decide how it plays, so a difference means another thing whatever it is called or costs. */
+const HARD = { weapon: ['weaponType', 'quality'], ammo: ['variety', 'type'], cyberdeck: ['quality'], itemUpgrade: ['type'], program: ['class'] };
+/** What says less: RED has changed these for its own articles between versions. They only count for an item made from another article. */
+const SOFT = { cyberware: ['type'], clothing: ['type', 'style'] };
+/** The fields a catalogue entry needs so it can be compared (foundry/catalogue.js). */
+export const KIND_FIELDS = [...new Set([...Object.values(HARD), ...Object.values(SOFT)].flat()), 'isBodyLocation', 'isHeadLocation', 'isShield'];
+const read = (sys, names) => Object.fromEntries((names ?? []).map((k) => [k, sys?.[k]]).filter(([, v]) => typeof v === 'string' && v));
+/** What it is, from its system data. Fields nobody filled in are left out: they say nothing. */
+export function kindOf(type, sys) {
+  const covers = type === 'armor' ? [sys?.isBodyLocation && 'body', sys?.isHeadLocation && 'head', sys?.isShield && 'shield'].filter(Boolean).join(' and ') : '';
+  return { hard: { ...read(sys, HARD[type]), ...(covers ? { covers } : {}) }, soft: read(sys, SOFT[type]) };
 }
+const WORDS = { smg: 'SMG', heavySmg: 'heavy SMG', medPistol: 'medium pistol', vHeavyPistol: 'very heavy pistol', lightMelee: 'light melee weapon', medMelee: 'medium melee weapon', heavyMelee: 'heavy melee weapon', vHeavyMelee: 'very heavy melee weapon', emp: 'EMP' };
+const words = (v) => WORDS[v] ?? v.replace(/([A-Z])/g, ' $1').toLowerCase(), a = (v) => `${/^([aeio]|SMG)/.test(words(v)) ? 'an' : 'a'} ${words(v)}`, cap = (t) => t[0].toUpperCase() + t.slice(1);
+const COVERS = (v) => (v === 'shield' ? 'a shield' : `for the ${v}`);
+/** The first thing that makes it something else than what was asked for, in words. null: nothing speaks against it. */
+export function clash(item, product) {
+  const is = kindOf(item.type, item.system).hard, want = product.kind?.hard ?? {}, k = Object.keys(want).find((x) => is[x] && is[x] !== want[x]); if (!k) return null;
+  if (k === 'weaponType') return `It is ${a(is[k])}, not ${a(want[k])}.`;
+  if (k === 'quality') return `It is ${cap(is[k])} quality. ${cap(want[k])} was asked for.`;
+  if (k === 'covers') return `It is ${COVERS(is[k])}, not ${COVERS(want[k])}.`;
+  return `It is another kind: ${words(is[k])}, not ${words(want[k])}.`;
+}
+/** The catalogue as far as this needs it: `get(uuid)`: that article or null; `sold(type, name)`: is anything for sale under that name? */
+const NONE = Object.freeze({ get: () => null, sold: () => false });
+/**
+ * 'sure': it came from that very article, or from the same one in another pack; 'name': only its name says so, and nothing speaks against it;
+ * 'other': it looks like it and is not, `otherText` says why; null: no.
+ * Name, origin and price prove little by themselves. Much of a world's own gear is made by copying an article and changing it: 203 items on the
+ * test copy came from one article and are another (Underwear made from High Fashion Bottoms), so a name that is for sale by itself wins over the
+ * origin. Others have the right name and price and an odd origin: those are genuine (sixteen in Paul's stashes, 2026-12-29).
+ */
+export function fits(item, product, cat = NONE) {
+  if (item.type !== product.type) return null;
+  const from = sourceOf(item), its = from === product.uuid, same = item.name === product.name;
+  if (!same && (!its || cat.sold(item.type, item.name))) return null;
+  if (clash(item, product)) return 'other';
+  if (its) return 'sure';
+  const was = from ? cat.get(from) : null; if (!was) return 'name';
+  const costs = (item.system?.price?.market ?? was.price) === product.price;
+  if (was.name === product.name) return costs ? 'sure' : 'name';
+  const is = kindOf(item.type, item.system).soft, want = product.kind?.soft ?? {};
+  return !costs || Object.keys(want).some((k) => is[k] && is[k] !== want[k]) ? 'other' : 'name';
+}
+export const otherText = (item, product, cat = NONE) => clash(item, product) ?? `It has that name, but it was made from ${cat.get(sourceOf(item))?.name ?? 'something else'}: not the same thing.`;
+
 /** Why this one cannot go with a deal right now, in words that say what would change that. null: it can. */
 export function blocked(item, list, { mod, orderId = null, worn = false } = {}) {
   const f = item.flags?.[mod] ?? {}, id = idOf(item);
@@ -52,14 +88,13 @@ export function blocked(item, list, { mod, orderId = null, worn = false } = {}) 
   if (list.some((i) => i.flags?.[GO_BAG]?.containedIn === id)) return 'Something is packed in it. Take that out first.';
   return null;
 }
-export const otherText = (item, known) => `It has that name, but it was made from ${known(sourceOf(item)).name}: not the same thing.`;
 const quoted = (item, product) => (item.name === product.name ? null : `“${item.name}”`);
 /**
  * What one place has for this job: [{ items: [{ id, n, name, sig, parts, bag }], label, parts, sure, no? }]. One job line comes from one place.
  * A single thing: every one of them is a choice of its own. Several: enough of them together. `no`: it is there, and why it cannot be used.
  */
 export function choicesIn(product, need, list, opts = {}) {
-  const found = list.map((i) => ({ i, f: fits(i, product, opts.known) })).filter((x) => x.f).map(({ i, f }) => ({ i, sure: f === 'sure', why: f === 'other' ? otherText(i, opts.known) : blocked(i, list, opts), n: amountOf(i) }));
+  const found = list.map((i) => ({ i, f: fits(i, product, opts.cat) })).filter((x) => x.f).map(({ i, f }) => ({ i, sure: f === 'sure', why: f === 'other' ? `${i.name === product.name ? '' : `${quoted(i, product)}: `}${otherText(i, product, opts.cat)}` : blocked(i, list, opts), n: amountOf(i) }));
   if (!found.length) return [];
   const pack = (x, n) => ({ id: idOf(x.i), n, name: x.i.name, sig: sigOf(x.i, list), parts: partsOf(x.i, list), bag: x.i.flags?.[GO_BAG]?.containedIn ?? null });
   const good = found.filter((x) => !x.why && (x.n === null || x.n > 0)), out = [];

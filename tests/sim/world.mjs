@@ -4,12 +4,12 @@ export const MOD = 'raven-os-fixer';
 export const RIFLE = { uuid: 'Compendium.sim.gear.Item.rifle', name: 'Assault Rifle', type: 'weapon', price: 500 };
 export const KEVLAR = { uuid: 'Compendium.sim.gear.Item.kevlar', name: 'Kevlar', type: 'armor', price: 50 };
 const award = (actorId, days) => ({ events: days ? [{ id: `aw-${actorId}`, actorId, kind: 'award', days, payoutId: 'p' }] : [], activities: [] });
-export async function world({ buyer = 500, fixer = 600, days = 1, stuckMs = 60, latency, skew = 5000, products = [], handOff = false, track = true, lead = { expensive: 0, veryExpensive: 0, luxury: 0, superLuxury: 0, contact: 0 }, askGM = 'off', time = 2385833512 } = {}) {
+export async function world({ buyer = 500, fixer = 600, days = 1, stuckMs = 60, latency, skew = 5000, products = [], handOff = false, track = true, lead = { expensive: 0, veryExpensive: 0, luxury: 0, superLuxury: 0, contact: 0 }, askGM = 'off', time = 2385833512, places = {} } = {}) {
   const s = new Server({ skew, products: [RIFLE, KEVLAR, ...products] });
   const char = (name, owner, eb, items = []) => ({ name, type: 'character', ownership: { default: 0, [owner]: 3 }, system: { wealth: { value: eb, transactions: [] } }, flags: {}, items });
   Object.assign(s.world, {
     users: { gm: { name: 'GM', isGM: true }, gm2: { name: 'GM Two', isGM: true }, peon: { name: 'Peon', isGM: false, character: 'RONIN' }, steven: { name: 'Steven', isGM: false, character: 'IVARS' }, alex: { name: 'Alex', isGM: false, character: 'ALEX' } },
-    actors: { RONIN: char('Ronin', 'peon', buyer), IVARS: char('Ivars', 'steven', fixer, [{ _id: 'r', type: 'role', name: 'Fixer', system: { mainRoleAbility: 'Operator', rank: 6 } }]), ALEX: char('Alex', 'alex', 900), STASH: { ...char('The Last Haiku', 'gm', 0), type: 'container' } },
+    actors: { RONIN: char('Ronin', 'peon', buyer), IVARS: char('Ivars', 'steven', fixer, [{ _id: 'r', type: 'role', name: 'Fixer', system: { mainRoleAbility: 'Operator', rank: 6 } }]), ALEX: char('Alex', 'alex', 900), STASH: { ...char('The Last Haiku', 'gm', 0), type: 'container' }, ...places },
     crew: { RONIN: award('RONIN', days), IVARS: award('IVARS', days), ALEX: award('ALEX', days) },
     settings: { groups: [{ id: 'a', name: 'A', members: [{ userId: 'peon', actorId: 'RONIN' }, { userId: 'steven', actorId: 'IVARS' }] }], overrides: [], catalogPacks: {}, liveActors: ['RONIN', 'IVARS', 'ALEX'], liveMode: true, handOff, lead, askGM, downtimeMode: 'required', useCrews: true, requireSources: false },
   });

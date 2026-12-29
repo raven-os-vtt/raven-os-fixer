@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.2 (2026-12-29, Requisitions A, the last corrections, branch `requisitions-a`, local only)
+From Orrin's review 02 of 0.22.1.
+- **A name and a price no longer make a weapon.** What RED plays with decides: weapon type and quality, kind of ammunition, what armor covers, what an upgrade is for, the class of a program, the quality of a cyberdeck. A shotgun called "Assault Rifle" is refused, so is a Poor or an Excellent rifle when a Standard one was asked for (Kieran: the quality they asked for). The card says why, and the executor refuses the same when it is sent anyway.
+- **Something made by copying one article into another is the other one.** "Underwear" copied from "High Fashion Bottoms" could fill an order for the trousers. 203 items on the test copy were made that way.
+- Named, fitted and changed gear still goes, so does gear a GM copied, gear without an origin, and fields nobody filled in. The same article listed in two packs is now a sure match when the price is the same.
+- **A deal that falls through takes nothing out of somebody else's car or container** any more, as it was already for another character's sheet: only the mark comes off, and the GM reads where the thing is. From a place of the Fixer's or the buyer's it goes back as before, and a finished sale can still be taken back from anywhere.
+
 ## 0.22.1 (2026-12-29, Requisitions A corrections, branch `requisitions-a`, local only)
 From Orrin's review 01, as Kieran agreed them.
 - **A click counts only for what the card shows.** If what the Fixer picked is gone or has changed, nothing is sent and he picks again. It could quietly become an ordinary search and spend the hours, or send a rifle that had lost its parts. What is left to choose is always on the card, also when it is one thing, and an open Desk keeps up when such an item is moved or changed.

@@ -83,7 +83,7 @@ const orderTip = (o) => { const at = stage(o); if (at) return { way: 'The work i
 /** Will this order run on the deal track, or does it already? */
 const onTrack = (o) => !!o.track || (o.live && !o.claim && !!o.fixerActorId && o.fixerActorId !== o.customerActorId && dealTrack());
 /** Something of his own went back to its place. */
-const backText = (x) => x.stays ? `${x.amount} × ${x.name} stays with ${x.place ?? 'whoever has it now'}` : `${x.amount} × ${x.name} back ${x.place ? `where it was (${x.place})` : 'where it was'}`;
+const backText = (x) => x.stays ? `${x.amount} × ${x.name} stays where it is now${x.place ? ` (${x.place})` : ''}` : `${x.amount} × ${x.name} back ${x.place ? `where it was (${x.place})` : 'where it was'}`;
 const over0 = (o) => o.state === STATE.DELIVERED && !o.result?.simulated;
 
 export function openFixer(opts = {}) {

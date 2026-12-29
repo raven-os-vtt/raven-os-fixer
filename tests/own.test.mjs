@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, MOD, RIFLE } from './sim/world.mjs';
-import { sigOf, choicesIn, changedText, partsOf, ownText } from '../scripts/core/own.js';
+import { sigOf, choicesIn, changedText, partsOf, ownText, fits, kindOf } from '../scripts/core/own.js';
 import { forPlayer } from '../scripts/core/orders.js';
 import { fixerSourcingHours } from '../scripts/core/hours.js';
 import { readSource } from '../scripts/core/source.js';
@@ -192,5 +192,50 @@ test('two rifles, one of them Widowmaker: both are named, for him and for the bu
 test('made from another article: refused with the reason, also by the executor; listed twice, or from who knows where: as before', async () => {
   const of = (uuid) => ({ _stats: { compendiumSource: uuid } }), w = await setup({ stash: [{ ...gun('p', { system: { price: { market: 100 } } }), ...of(POOR.uuid) }] }); await ask(w); await open(w.steven); const [c] = w.steven.own.ownChoices(w.order('o1'), RIFLE); assert.match(c.no, /made from Assault Rifle \(Poor\): not the same thing/);
   const i = w.A('STASH').items[0]; await send(w, 'o1', { from: 'STASH', items: [{ id: 'p', n: null, sig: sigOf(i, [i]), name: i.name, parts: [] }] }); await run(w); assert.equal(w.order('o1').state, 'requested'); assert.match(w.order('o1').returned.reason, /made from Assault Rifle \(Poor\)/); w.close();
-  for (const uuid of [TWIN.uuid, 'Compendium.gone.pack.Item.x', undefined, POOR.uuid /* copied and changed by a GM: it has the right price of its own */]) { const v = await setup({ stash: [{ ...gun('q'), ...of(uuid) }] }); await ask(v); await open(v.steven); const [d] = v.steven.own.ownChoices(v.order('o1'), RIFLE); assert.deepEqual([d.no, d.sure], [undefined, false], String(uuid)); v.close(); }
+  for (const uuid of [TWIN.uuid, 'Compendium.gone.pack.Item.x', undefined, POOR.uuid /* copied and changed by a GM: it has the right price of its own */]) { const v = await setup({ stash: [{ ...gun('q'), ...of(uuid) }] }); await ask(v); await open(v.steven); const [d] = v.steven.own.ownChoices(v.order('o1'), RIFLE); assert.deepEqual([d.no, d.sure], [undefined, uuid === TWIN.uuid], String(uuid)); v.close(); }
+});
+
+/* ---------------- 0.22.2: Orrin's review 02 ---------------- */
+const AR = { ...TWIN, uuid: 'Compendium.sim.gear.Item.ar', name: 'Combat Rifle', sys: { weaponType: 'assaultRifle', quality: 'standard' } }, SHOTGUN = { uuid: 'Compendium.sim.gear.Item.shotgun', name: 'Shotgun', type: 'weapon', price: 500, sys: { weaponType: 'shotgun', quality: 'standard' } };
+const AR_POOR = { uuid: 'Compendium.sim.gear.Item.arpoor', name: 'Combat Rifle (Poor)', type: 'weapon', price: 100, sys: { weaponType: 'assaultRifle', quality: 'poor' } }, AR_TWIN = { ...AR, uuid: 'Compendium.sim.other.Item.ar' };
+const PANTS = { uuid: 'Compendium.sim.gear.Item.pants', name: 'High Fashion Bottoms', type: 'clothing', price: 1000, sys: { type: 'bottoms', style: 'highFashion' } }, BOXERS = { uuid: 'Compendium.sim.gear.Item.boxers', name: 'Underwear', type: 'clothing', price: 20, sys: { type: 'bottoms', style: 'highFashion' } };
+const SHELF = [AR, AR_TWIN, SHOTGUN, AR_POOR, PANTS, BOXERS];
+const thing = (id, p, { sys = {}, from = p.uuid, name = p.name, price = p.price } = {}) => ({ _id: id, type: p.type, name, ...(from ? { _stats: { compendiumSource: from } } : {}), system: { price: { market: price }, equipped: 'carried', installedItems: { list: [], slots: 3 }, ...p.sys, ...sys }, flags: {} });
+const NOT = [
+  ['a Shotgun called Combat Rifle, at the same price', thing('x', SHOTGUN, { name: AR.name }), /It is a shotgun, not an assault rifle/],
+  ['a Poor rifle with its name and price changed', thing('x', AR_POOR, { name: AR.name, price: 500 }), /It is Poor quality\. Standard was asked for/],
+  ['a better one', thing('x', AR, { sys: { quality: 'excellent' } }), /It is Excellent quality\. Standard was asked for/],
+  ['the same article, named, turned into something else', thing('x', AR, { name: 'Boomstick', sys: { weaponType: 'shotgun' } }), /It is a shotgun/],
+  ['a Shotgun with no origin', thing('x', SHOTGUN, { name: AR.name, from: null }), /It is a shotgun/]];
+for (const [what, item, why] of NOT) test(`${what}: refused in the window, and by the executor when it is sent anyway`, async () => {
+  const w = await setup({ stash: [item], products: [AMMO, ...SHELF] }); await ask(w, { product: AR }); await open(w.steven); const l = w.steven.own.ownChoices(w.order('o1'), (await w.steven.catalogue.products()).find((p) => p.uuid === AR.uuid)); assert.equal(l.length, 1); assert.match(l[0].no, why);
+  await send(w, 'o1', { from: 'STASH', items: [{ id: 'x', n: null, sig: sigOf(item, [item]), name: item.name, parts: [] }] }); await run(w); await run(w); const o = w.order('o1'); assert.equal(o.state, 'requested'); assert.match(o.returned.reason, why); assert.deepEqual([w.eb('RONIN'), w.eb('IVARS'), bag(w, 'STASH').length, marks(w).length], [9000, 1000, 1, 0]); w.close();
+});
+test('made by copying one article into another: it is the other one, and never the one it was copied from', async () => {
+  const w = await setup({ stash: [thing('x', BOXERS, { from: PANTS.uuid })], products: SHELF }), all = await w.steven.catalogue.products(), c = (p) => w.steven.own.ownChoices(w.order('o1'), all.find((x) => x.uuid === p.uuid)); await ask(w, { product: BOXERS });
+  assert.deepEqual(c(PANTS), [], '20eb underwear is not a 1,000eb pair of trousers'); assert.deepEqual(c(BOXERS).map((x) => [x.no, x.sure]), [[undefined, false]]); w.close();
+});
+test('what is genuine still goes: named and fitted, copied by a GM, listed twice, no origin, fields left empty', async () => {
+  const ok = [[thing('x', AR, { name: 'Widowmaker' }), true], [thing('x', AR, { sys: { damage: '6d6' } }), true], [thing('x', AR, { from: AR_TWIN.uuid }), true], [thing('x', AR, { from: null }), false], [thing('x', AR, { from: 'Compendium.gone.pack.Item.x' }), false], [thing('x', AR, { from: SHOTGUN.uuid }), false], [thing('x', AR, { from: AR_TWIN.uuid, price: 350 }), false], [thing('x', AR, { from: null, sys: { weaponType: '', quality: undefined } }), false]];
+  for (const [item, sure] of ok) { const w = await setup({ stash: [item], products: SHELF }); await ask(w, { product: AR }); await open(w.steven); const [c] = w.steven.own.ownChoices(w.order('o1'), (await w.steven.catalogue.products()).find((p) => p.uuid === AR.uuid)); assert.deepEqual([c?.no, c?.sure], [undefined, sure], JSON.stringify(item)); w.close(); }
+});
+test('armor by what it covers; cyberware by its type only when it was made from something else', () => {
+  const armor = (b, h, s = false) => ({ isBodyLocation: b, isHeadLocation: h, isShield: s }), P1 = (type, sys, price = 100) => ({ uuid: 'u', name: 'Thing', type, price, kind: kindOf(type, sys) }), I = (type, sys) => ({ _id: 'x', name: 'Thing', type, system: { price: { market: 100 }, ...sys } });
+  assert.equal(fits(I('armor', armor(false, true)), P1('armor', armor(true, false))), 'other'); assert.equal(fits(I('armor', armor(true, false)), P1('armor', armor(true, false))), 'name'); assert.equal(fits(I('armor', armor(false, false)), P1('armor', armor(false, false, true))), 'name', 'nothing filled in says nothing');
+  const cat = { get: (u) => (u === 'eye' ? { name: 'Cybereye', price: 100 } : null), sold: () => false }, grip = I('cyberware', { type: 'neuralWare' }), P2 = P1('cyberware', { type: 'cyberArm' }); assert.equal(fits(grip, P2, cat), 'name'); assert.equal(fits({ ...grip, _stats: { compendiumSource: 'eye' } }, P2, cat), 'other');
+});
+const PLACES = { 'a crewmate\'s car': ['ALEXCAR', { type: 'vehicle', 'ownership.alex': 3 }], 'a crate only the GM can open': ['CRATE', { type: 'container' }] };
+for (const [what, [id, x]] of Object.entries(PLACES)) for (const end of ['walk', 'undo']) test(`moved into ${what}, then ${end === 'walk' ? 'walked away' : 'taken back by the GM'}: it stays there, whole and free, and nobody is paid`, async () => {
+  const w = await setup({ places: { [id]: { name: id, type: x.type, ownership: { default: 0, ...(x['ownership.alex'] ? { alex: 3 } : {}) }, system: {}, flags: {}, items: [] } } }); await job(w); await picked(w); await click(w, 'lock', 'n1', LOCK); await carry(w, id); const theirs = look(w, id); assert.equal(theirs.length, 3);
+  assert.match(await click(w, 'give', 'n1'), new RegExp(`is in ${id}, and you can't take things from there now`)); if (end === 'undo') { assert.ok(w.gm.executor.assessOrder('n1').refund.adjust.some((a) => a.stays && a.place === id)); await w.gm.executor.gmUndo('n1'); await w.settle(); } else { dialog(w.steven).confirm = async () => true; await click(w, 'walk', 'n1'); } await run(w); await run(w);
+  assert.equal(w.order('n1').state, end === 'undo' ? 'refunded' : 'ended'); assert.deepEqual([look(w, id), look(w, 'STASH'), w.eb('IVARS')], [theirs, [], 1000]); assert.equal(bag(w, id).some((i) => i.flags?.[MOD]?.hold), false); w.close();
+});
+test('moved into a place of his own, a new container that is still a shop, or the buyer\'s car: it goes back where it was', async () => {
+  for (const [id, own, type] of [['HISCAR', 'steven', 'vehicle'], ['NEWBOX', 'steven', 'container'], ['HERCAR', 'peon', 'vehicle']]) { const w = await setup({ places: { [id]: { name: id, type, ownership: { default: 0, [own]: 3 }, system: {}, flags: id === 'NEWBOX' ? { 'cyberpunk-red-core': { 'container-type': 'shop' } } : {}, items: [] } } });
+    const was = look(w, 'STASH'); await ask(w); await send(w, 'o1', await pick(w, 'o1')); await run(w); await carry(w, id); await w.gm.executor.gmUndo('o1'); await run(w); await run(w); assert.deepEqual([w.order('o1').state, look(w, 'STASH'), look(w, id), w.eb('RONIN'), w.eb('IVARS')], ['refunded', was, [], 9000, 1000], id); w.close(); }
+});
+test('a finished sale taken back: the item comes home from the buyer\'s car too, once', async () => {
+  const w = await setup({ places: { HERCAR: { name: 'HERCAR', type: 'vehicle', ownership: { default: 0, peon: 3 }, system: {}, flags: {}, items: [] } } }), was = look(w, 'STASH'); await ask(w); await send(w, 'o1', await pick(w, 'o1')); await run(w); await both(w); assert.equal(w.order('o1').state, 'delivered');
+  const its = structuredClone(bag(w, 'RONIN')); P(w, { op: 'createItems', actor: 'HERCAR', keepId: true, items: its }); P(w, { op: 'deleteItems', actor: 'RONIN', ids: its.map((i) => i._id) }); await w.settle(); await w.gm.executor.gmUndo('o1'); await run(w); await run(w);
+  assert.deepEqual([w.order('o1').state, look(w, 'STASH').map((i) => i.name), bag(w, 'HERCAR').length, w.eb('RONIN'), w.eb('IVARS')], ['refunded', was.map((i) => i.name), 0, 9000, 1000]); w.close();
 });
