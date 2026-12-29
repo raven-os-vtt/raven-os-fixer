@@ -32,7 +32,7 @@ export function assess(order, proofs) {
   const b = proofs.buy;
   if (!b) { steps.buy = { status: 'na', text: 'No dealer in this order.' }; steps.stock = { status: 'na', text: 'The goods go straight to the buyer.' }; }
   else {
-    steps.buy = b.paid !== null ? { status: 'done', text: `${-b.paid}eb paid to the dealer.` } : !b.exists ? { status: 'uncertain', text: 'The Fixer no longer exists.' } : mark.buy ? { status: 'uncertain', text: 'The record says the dealer was paid, but the Fixer does not carry this order\'s mark.' } : { status: 'outstanding', text: 'The dealer is not paid yet.' };
+    steps.buy = b.paid !== null ? { status: 'done', text: b.paid === 0 ? 'Nothing to pay a dealer.' : `${-b.paid}eb paid to the dealer.` } : !b.exists ? { status: 'uncertain', text: 'The Fixer no longer exists.' } : mark.buy ? { status: 'uncertain', text: 'The record says the dealer was paid, but the Fixer does not carry this order\'s mark.' } : { status: 'outstanding', text: 'The dealer is not paid yet.' };
     const there = (proofs.goods ?? []).length > 0; steps.stock = mark.stock || there ? { status: 'done', text: 'The Fixer got the goods.' } : { status: 'outstanding', text: 'The Fixer does not have the goods yet.' };
   }
 
@@ -110,7 +110,7 @@ function resetPlan(proofs) {
     adjust.push({ kind: 'eb', actorId: x.actorId, amount: -x.paid, key: x.key }); sums.set(x.actorId, { sum: (sums.get(x.actorId)?.sum ?? 0) - x.paid, wealth: x.wealth });
   }
   for (const [actorId, { sum, wealth }] of sums) if (sum < 0 && wealth + sum < 0) short.push({ actorId, by: -(wealth + sum), needs: -sum });
-  for (const g of proofs.goods ?? []) if (g.stuck) blocked.push(`${g.name} has something loaded or built in. Take that out first.`); else adjust.push({ kind: 'goods', actorId: g.actorId, ids: g.ids, name: g.name, amount: g.amount });
+  for (const g of proofs.goods ?? []) if (g.stuck) blocked.push(`${g.name} has something loaded or built in. Take that out first.`); else adjust.push({ kind: 'goods', actorId: g.actorId, ids: g.ids, name: g.name, amount: g.amount, ...(g.back ? { back: true, gift: !!g.gift, place: g.place } : {}) });
   const hours = t?.applies ? t.charged ?? (t.spendDays ? t.spendDays * DAY_HOURS : null) : null;
   if (hours && t.refunded === null) adjust.push({ kind: 'hours', actorId: t.actorId, amount: hours });
   return { ok: !blocked.length && !short.length, blocked, adjust, short, nothing: !adjust.length };

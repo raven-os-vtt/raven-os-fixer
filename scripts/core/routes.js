@@ -33,12 +33,14 @@ export const retailProvider = {
     ? [{ routeId: 'retail', kind: 'retail', label: 'Retail', unitPrice: product.price }] : []),
 };
 
-/** A crew Fixer's own sourcing, by Operator rank. ctx.fixers: [{ actorId, name, rank }] */
+/**
+ * A crew Fixer's own sourcing, by Operator rank. ctx.fixers: [{ actorId, name, rank }]. Anyone may ask for more than that (Lawless, 2026-12-28):
+ * `beyond` says it then takes something he has already, or a contact who trusts him with one on the shelf (settlement.js).
+ */
 export const fixerReachProvider = {
   id: 'fixer-reach',
   offers: (product, ctx) => (ctx.fixers ?? [])
-    .filter((f) => product.price <= operatorCap(f.rank, ctx.reach ?? DEFAULT_REACH))
-    .map((f) => ({ routeId: `fixer:${f.actorId}`, kind: 'fixer', label: f.name, fixerActorId: f.actorId, unitPrice: product.price })),
+    .map((f) => ({ routeId: `fixer:${f.actorId}`, kind: 'fixer', label: f.name, fixerActorId: f.actorId, unitPrice: product.price, ...(product.price > operatorCap(f.rank, ctx.reach ?? DEFAULT_REACH) ? { beyond: operatorCap(f.rank, ctx.reach ?? DEFAULT_REACH) } : {}) })),
 };
 
 export const baselineRegistry = () => new RouteRegistry().register(retailProvider).register(fixerReachProvider);

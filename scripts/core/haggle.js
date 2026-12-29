@@ -40,7 +40,7 @@ export const extraAllowed = (qty, rank) => rank >= 3 && qty >= 5;
  * Does the deal he won still count? Only when the goods come from the one he haggled with. He may walk away and buy
  * elsewhere at the list price: the deal stays behind, and there is no second attempt (Lawless, 2026-12-23).
  */
-export const dealHolds = (order) => !!order.haggle?.buy?.won && (order.haggle.buy.merchantId ?? null) === (order.source?.merchantId ?? null);
+export const dealHolds = (order) => !!order.haggle?.buy?.won && order.source?.kind !== 'own' && (order.haggle.buy.merchantId ?? null) === (order.source?.merchantId ?? null);
 /** The deal an order really carries: 'extra' only when it was chosen, won and allowed. Never both. */
 export const dealOf = (order) => (order.deal === 'extra' && dealHolds(order) && extraAllowed(order.line.qty, order.haggle.buy.rank) ? 'extra' : 'off');
 /** A recorded attempt, read back: who won is worked out from the two totals, never taken from the record. */

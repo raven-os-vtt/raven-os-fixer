@@ -8,7 +8,7 @@ import { products } from './catalogue.js';
 import { append, allEvents, allOrders, ledger, outboxOf } from './store.js';
 import { fixerCandidates, identity } from './crew.js';
 import { eventId } from '../core/ids.js';
-import { onPhones, tellGrant } from './people.js';
+import { onPhones, tellGrant, trusts } from './people.js';
 import { STARTERS, readMerchant, readStock, stockable, STOCK_MAX, shelfOf, weekOf, contactsFrom, contactId, contactRev, knows, pendingOf } from '../core/merchants.js';
 
 /** The merchants of this world: the GM's list, or the ten the module comes with. */
@@ -34,9 +34,9 @@ export const recorded = () => contactsFrom(allEvents());
 export const contacts = () => onPhones(recorded());
 /** What settlement needs to know about the source of one order. undefined for an ordinary search. */
 export async function marketFor(order) {
-  const s = order.source; if (!s || s.kind === 'open') return undefined;
+  const s = order.source; if (!s || s.kind === 'open' || s.kind === 'own') return undefined;
   const merchant = merchantById(s.merchantId), c = contacts().find((x) => x.actorId === order.fixerActorId && x.merchantId === s.merchantId);
-  return { merchant, known: knows(c, order.live), shelf: merchant && s.kind === 'shelf' ? await shelf(merchant, s.week) : [], orders: allOrders() };
+  return { merchant, known: knows(c, order.live), trusted: trusts(order.fixerActorId, s.merchantId), shelf: merchant && s.kind === 'shelf' ? await shelf(merchant, s.week) : [], orders: allOrders() };
 }
 
 /* ---- the Fixer goes looking ---- */

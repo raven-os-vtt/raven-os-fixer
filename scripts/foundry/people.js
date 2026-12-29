@@ -26,6 +26,9 @@ export const merchantOf = (personId) => { const id = Object.entries(ties()).find
 /** And the other way round: who that merchant is in Contacts, or null. */
 export const personOf = (merchantId) => ties()[merchantId]?.p ?? null;
 
+/** Does this merchant go out on a limb for this character? The word a GM gave them in Contacts ("Trusted"). Without the shared Contacts nobody does. */
+export function trusts(actorId, merchantId) { const api = book(), p = personOf(merchantId); try { return !!(api && p && mayLook(actorId) && api.of?.(actorId)?.find((x) => x.id === p)?.word === 'Trusted'); } catch { return false; } }
+
 const person = (m) => ({ name: m.name, about: `Deals in ${TRADES[m.trade].label.toLowerCase()}. ${SIZES[m.size].label}.`, hello: helloOf(m), labels: ['Merchant', TRADES[m.trade].label, ...(m.fixerRank ? ['Fixer'] : [])] });
 let line = Promise.resolve(), soon = null;
 const inTurn = (fn) => { const run = line.then(fn, fn); line = run.catch(() => {}); return run; };

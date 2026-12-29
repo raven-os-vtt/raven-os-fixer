@@ -62,6 +62,9 @@
  * Delivery (0.16.0, core/delivery.js). The fulfil record of an NPC's job carries the Fixer's own rate (`rate`); it is part of the total, and
  * a GM may change what the client pays for it until they pay (`fee`, 0.16 only; since 0.17.0 that is settled when they meet).
  *
+ * His own goods (0.22.0, foundry/own.js). The claim's plan says which items (`own`). What an NPC takes is written down first (`gave`), so a reset
+ * can bring back that very item.
+ *
  * Meeting the client (0.17.0). Every NPC's job on the track ends with a GM's click: the Fixer goes to meet them (`give`), and a GM pays what
  * is asked (`stand`), offers less (`bid`), or makes trouble (`meet`). Less takes the Fixer's yes (`fine`), or he keeps the goods (`walk`).
  *
@@ -93,7 +96,7 @@ const OPEN = new Set([STATE.REQUESTED, STATE.ACCEPTED, STATE.REVISED, STATE.READ
 const CUSTOMER = new Set(['request', 'accept', 'decline', 'cancel', 'receive']);
 const EITHER = new Set(['out']);
 const FIXER = new Set(['revise', 'fulfil', 'refuse', 'take', 'haggle', 'give', 'buy', 'walk', 'fine']);
-const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'returned', 'step', 'resume', 'pause', 'review', 'decide', 'rgate', 'rstep', 'refunded', 'reconcile', 'ack', 'stand', 'keep', 'eta', 'asks', 'dealer', 'meet', 'gate', 'ended', 'undo', 'fee', 'bid', 'answer']);
+const EXECUTOR = new Set(['settling', 'settled', 'hold', 'approve', 'reject', 'close', 'wait', 'released', 'returned', 'step', 'resume', 'pause', 'review', 'decide', 'rgate', 'rstep', 'refunded', 'reconcile', 'ack', 'stand', 'keep', 'eta', 'asks', 'dealer', 'meet', 'gate', 'ended', 'undo', 'fee', 'bid', 'answer', 'gave']);
 /**
  * Why an order is not settling yet. `gm: true` kinds need a GM to change something; the others clear by themselves.
  * A wait may carry `private: { actorId, text }`: detail for that character's player only (a shortfall, never shown to the other side).
@@ -181,7 +184,7 @@ export function foldOrder(events) {
     live: req.live === true, waiting: null, attempt: 0, steps: {}, resumes: 0, claim: null, paused: null, releasedKind: null,
     reviews: 0, decisions: 0, review: null, path: null, compensating: false, rsteps: {}, refund: null, reconcile: null, resolution: null, legacyCommitted: null, acked: false,
     began: false, withdrawn: null, tampered: false,
-    bid: null, bids: 0, asked: null, track: null, ask: null, asks: 0, buy: null, dealer: null, dealers: 0, meet: null, meets: 0, talk: [], trouble: null, took: false, out: { customer: false, fixer: false }, gates: {}, undos: 0, undone: false, refused: null, foundAt: null, ended: null,
+    bid: null, bids: 0, asked: null, track: null, ask: null, asks: 0, buy: null, dealer: null, dealers: 0, meet: null, meets: 0, talk: [], trouble: null, took: false, out: { customer: false, fixer: false }, gates: {}, undos: 0, undone: false, refused: null, foundAt: null, ended: null, gave: null,
   };
   const attention = (why) => { o.state = STATE.ATTENTION; o.reason = why; };
   const tampered = (why) => { o.tampered = true; attention(why); };
@@ -361,6 +364,9 @@ export function foldOrder(events) {
         /* in the middle of trouble it is not over yet; the wish stays */ if (o.out.customer && o.out.fixer && !o.trouble) { o.state = STATE.ENDED; o.paused = null; o.pending = null; o.ended = { how: 'agreed', by: other, at: e.time }; o.reason = null; }
         break;
       }
+      case 'gave': // executor: what an NPC takes with them, item by item, before it leaves the sheet
+        if (o.claim?.plan?.own && !o.gave && Array.isArray(e.items)) o.gave = { items: e.items };
+        break;
       case 'gate': // executor: money moves next, so nobody walks away from here on
         if (o.track && o.state === STATE.SETTLING) o.gates[e.step] = true;
         break;
@@ -477,13 +483,16 @@ export function forPlayer(o, userId) {
   const own = (actorId) => (actorId === o.customerActorId && o.customerUserId === userId) || (!!actorId && actorId === o.fixerActorId && o.fixerUserId === userId);
   const wait = (w) => (w ? { ...w, private: w.private && own(w.private.actorId) ? { actorId: w.private.actorId, text: w.private.text } : null } : w);
   const isolated = o.claim?.live && (o.state === STATE.ATTENTION || o.state === STATE.RECONCILE);
-  return { ...o, haggle: o.fixerUserId === userId ? o.haggle : { sale: null, buy: null }, deal: o.fixerUserId === userId ? o.deal : 'off', notes: [], // what a Fixer got out of a supplier, and who that is, is his business
+  return { ...o, gave: null, exact: exactOf(o), haggle: o.fixerUserId === userId ? o.haggle : { sale: null, buy: null }, deal: o.fixerUserId === userId ? o.deal : 'off', notes: [], // what a Fixer got out of a supplier, and who that is, is his business
     ...(o.fixerUserId === userId ? {} : { ask: null, buy: null, meet: null, talk: [], trouble: null, took: false, foundAt: null, ended: o.ended ? { ...o.ended, note: null } : null, track: o.track ? { dealer: o.track.dealer, list: null } : null, source: null, sourcedAt: null, returns: 0, returned: null, hours: null, keepHours: false }),
     dealer: null, kept: o.kept ? { at: o.kept.at } : null, waiting: wait(o.waiting), paused: wait(o.paused), claim: o.claim ? { live: o.claim.live } : null, review: null, withdrawn: null, decidedBy: null,
     reason: isolated ? null : o.reason, result: isolated ? null : o.result, reconcile: null,
     refund: o.refund ? { ...o.refund, adjust: o.refund.adjust.filter((x) => own(x.actorId)) } : null,
     resolution: o.resolution ? { note: o.resolution.note, at: o.resolution.at } : null };
 }
+
+/** The very item somebody gets, when it is not a plain one from the catalogue: shown to them before they pay. Not where it lay. */
+export const exactOf = (o) => { const l = o.source?.kind === 'own' ? o.claim?.plan?.own?.items ?? o.source.items : null; return l?.length ? { items: l.map(({ n, name, parts }) => ({ n, name, parts })) } : null; };
 
 /** Group a flat event list by order and fold each. */
 export function foldAll(events) {

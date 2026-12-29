@@ -13,9 +13,9 @@ export const LEAD_LABEL = Object.freeze({ costly: 'Costly (50eb)', premium: 'Pre
 export const LEAD_MAX = 24 * 60;
 /** The table as a GM left it, made safe to use. */
 export const readLead = (own) => Object.fromEntries(Object.entries(DEFAULT_LEAD).map(([k, d]) => [k, Number.isFinite(own?.[k]) && own[k] >= 0 && own[k] <= LEAD_MAX ? own[k] : d]));
-/** Hours for one order. `source`: 'open', 'ask' or 'shelf' (core/source.js). */
+/** Hours for one order. `source`: 'open', 'ask', 'shelf' or 'own' (core/source.js). */
 export function leadHours(category, source = 'open', table = DEFAULT_LEAD) {
-  if (source === 'shelf') return 0;
+  if (source === 'shelf' || source === 'own') return 0;
   const h = table[category] ?? 0; return source === 'ask' ? h / 2 : h;
 }
 

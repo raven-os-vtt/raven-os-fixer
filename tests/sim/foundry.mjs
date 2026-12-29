@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SimClock } from './clock.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const GLOBALS = ['game', 'foundry', 'CONST', 'Hooks', 'Actor', 'JournalEntry', 'JournalEntryPage', 'Folder', 'fromUuid', 'console', 'setTimeout', 'clearTimeout', 'Date'];
+const GLOBALS = ['game', 'foundry', 'CONST', 'Hooks', 'Actor', 'Item', 'JournalEntry', 'JournalEntryPage', 'Folder', 'fromUuid', 'console', 'setTimeout', 'clearTimeout', 'Date'];
 const clone = (x) => (x === undefined ? undefined : structuredClone(x));
 const plain = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const merge = (t, s) => { for (const [k, v] of Object.entries(s)) { if (plain(v) && plain(t[k])) merge(t[k], v); else t[k] = clone(v); } return t; };
@@ -87,7 +87,8 @@ export class Server {
       }
       case 'createItems': {
         const a = w.actors[op.actor]; if (!a) throw new Error('Actor does not exist');
-        const made = op.items.map((i) => ({ ...clone(i), _id: newId() })); a.items.push(...clone(made));
+        if (op.keepId) for (const i of op.items) if (i._id && a.items.some((x) => x._id === i._id)) throw new Error(`Item with _id ${i._id} already exists`);
+        const made = op.items.map((i) => ({ ...clone(i), _id: op.keepId && i._id ? i._id : newId() })); a.items.push(...clone(made));
         return [{ e: 'items', id: op.actor, items: made }];
       }
       case 'updateItems': { const a = w.actors[op.actor]; for (const up of op.updates) { const i = a.items.find((x) => x._id === up._id); if (!i) throw new Error('Item does not exist'); applyChanges(i, up); } return [{ e: 'itemsUpdate', actor: op.actor, updates: clone(op.updates) }]; }
@@ -174,7 +175,7 @@ export class Client {
     const cache = new Map(); // one wrapper per document, like Foundry
     const actor = (id) => { if (!w().actors[id]) return undefined; if (!cache.has(id)) cache.set(id, wrapActor(id)); return cache.get(id); };
     const wrapActor = (id) => ({ id, documentName: 'Actor', get name() { return w().actors[id]?.name; }, get type() { return w().actors[id]?.type; }, get system() { return w().actors[id]?.system; }, get flags() { return w().actors[id]?.flags; }, get ownership() { return w().actors[id]?.ownership; },
-      get items() { return (w().actors[id]?.items ?? []).map((i) => ({ ...i, id: i._id })); }, get itemTypes() { return { role: (w().actors[id]?.items ?? []).filter((i) => i.type === 'role') }; },
+      get items() { return (w().actors[id]?.items ?? []).map((i) => Object.defineProperty({ ...i }, 'id', { value: i._id })); }, get itemTypes() { return { role: (w().actors[id]?.items ?? []).filter((i) => i.type === 'role') }; },
       get isOwner() { return !!w().users[self.userId].isGM || w().actors[id]?.ownership?.[self.userId] === 3; }, testUserPermission: (u) => u.isGM || w().actors[id]?.ownership?.[u.id] === 3,
       update: (changes) => self.send({ op: 'updateActors', updates: [{ _id: id, ...changes }] }),
       createEmbeddedDocuments: (_t, items) => self.send({ op: 'createItems', actor: id, items }),
@@ -199,6 +200,8 @@ export class Client {
     const env = { game, CONST: { DOCUMENT_OWNERSHIP_LEVELS: { OWNER: 3 } }, Hooks: { on: () => {}, once: () => {}, callAll: () => {} },
       foundry: { utils: { randomID: () => newId(), escapeHTML: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), deepClone: clone },
         applications: { api: { ApplicationV2: class { rendered = false; render() { return this; } }, HandlebarsApplicationMixin: (B) => B, DialogV2: {} } } },
+      // Foundry's own calls on the class, past RED's actor methods: ids kept, all items of one request or none.
+      Item: { createDocuments: (items, { parent, keepId }) => self.send({ op: 'createItems', actor: parent.id, items, keepId }), deleteDocuments: (ids, { parent }) => self.send({ op: 'deleteItems', actor: parent.id, ids }) },
       Actor: { updateDocuments: (updates) => self.send({ op: 'updateActors', updates }) },
       JournalEntry: { create: (data) => self.send({ op: 'createJournal', data }) }, Folder: { create: (data) => self.send({ op: 'createFolder', data }) },
       JournalEntryPage: { create: async (data, { parent }) => { await self.send({ op: 'createPage', parent: parent.id, data }); return journal(parent.id).pages.get(data._id); } },
@@ -211,7 +214,7 @@ export class Client {
     writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
     for (const sub of ['core', 'foundry', 'ui']) { mkdirSync(join(dir, sub)); for (const f of readdirSync(join(ROOT, 'scripts', sub))) writeFileSync(join(dir, sub, f), `const { ${GLOBALS.join(', ')} } = globalThis['${key}'];\n${readFileSync(join(ROOT, 'scripts', sub, f), 'utf8')}`); }
     const imp = (f) => import(pathToFileURL(join(dir, f)).href);
-    this.game = game; this.executor = await imp('foundry/executor.js'); this.store = await imp('foundry/store.js'); this.downtime = await imp('foundry/downtime.js'); this.merchants = await imp('foundry/merchants.js'); this.orders = await imp('core/orders.js'); this.gigs = await imp('foundry/gigs.js'); this.goods = await imp('foundry/goods.js'); this.config = await imp('foundry/config.js'); this.people = await imp('foundry/people.js'); this.tasks = async () => (await imp('foundry/console.js')).tasks(); this.ui = await imp('ui/app.js');
+    this.game = game; this.executor = await imp('foundry/executor.js'); this.store = await imp('foundry/store.js'); this.downtime = await imp('foundry/downtime.js'); this.merchants = await imp('foundry/merchants.js'); this.orders = await imp('core/orders.js'); this.gigs = await imp('foundry/gigs.js'); this.goods = await imp('foundry/goods.js'); this.config = await imp('foundry/config.js'); this.people = await imp('foundry/people.js'); this.own = await imp('foundry/own.js'); this.tasks = async () => (await imp('foundry/console.js')).tasks(); this.ui = await imp('ui/app.js');
     await imp('foundry/console.js'); rmSync(dir, { recursive: true, force: true });
     return this;
   }

@@ -30,6 +30,9 @@
  * The deal track (0.13.0, core/deal.js) has a sequence of its own, runTrack: time, (arrival), (the dealer), buy, stock, extra, (order's ready),
  * wallet, item. Before each of its two payments it writes a `gate`: a walk-out that reached the server first wins, one that comes later is too late.
  *
+ * Something he has already (0.22.0, own.js): no search, no dealer and no copy. The very item is set aside before the hours are spent, looked at
+ * again right before anybody pays, and moves once. Ended or taken back, it returns to its place.
+ *
  * An NPC's order (0.5.5) runs the same sequence with one wallet, the Fixer's, and no item step: the NPC has no sheet.
  *
  * Everything that can run out is checked again at the last moment, while holding the till (store.js): funds,
@@ -43,6 +46,7 @@
 import { MOD, setting, liveAllowed, leadTable, dealTrack, log, warn } from './config.js';
 import { dealerPrice, atDealer, onHim, verdict, mayMove } from '../core/deal.js';
 import { heldOf, whereIs, holdData, moveHeld, takeHeld, release } from './goods.js';
+import { isOwn, checkOwn, holdOwn, ownTrouble, restoreOwn, freeOwn } from './own.js';
 import { HOUR, leadHours, onTheWay, etaText } from '../core/transit.js';
 import { categoryOf } from '../core/prices.js';
 import { STATE, RECOVERY, termsOf, canWithdraw, handedOver, handsLeft, inHand, inTransit, actionsFor, HAND_SIDES, payParts } from '../core/orders.js';
@@ -89,7 +93,7 @@ async function facts(order) {
     fixer = { exists: fActor?.type === 'character', identity: identity(order.fixerUserId, order.fixerActorId), sameGroup: ok,
       wealth: Number(fActor?.system?.wealth?.value) || 0, rank: operatorRank(fActor), inCombat: inCombat(order.fixerActorId), time: fActor ? downtimeStatus(fActor) : null };
   }
-  return { product, customer, fixer, live, handOff: setting('handOff') !== false, track: dealTrack(), market: await marketFor(order), overrides: setting('overrides'), tiers: await priceTiers(), options: { requireSources: setting('requireSources') } };
+  return { product, customer, fixer, live, handOff: setting('handOff') !== false, track: dealTrack(), market: await marketFor(order), ...(order.source?.kind === 'own' && product ? { own: checkOwn(order, product) } : {}), overrides: setting('overrides'), tiers: await priceTiers(), options: { requireSources: setting('requireSources') } };
 }
 
 /* ---------------- live steps (each is safe to run again) ---------------- */
@@ -345,7 +349,8 @@ const dealerShort = (o) => shortOf(o.fixerActorId, dealerPrice(o), 'funds-fixer'
 const buyerShort = (o) => (o.npc ? null : shortOf(o.customerActorId, o.charge, 'funds-customer', 'Waiting for the buyer to have the money.', 'to pay for this'));
 const FIGHT = (who) => ({ wait: 'combat', problems: [`${who} is in combat. Nothing changes hands until it ends.`] });
 /** The buyer said yes to goods that can no longer be found anywhere. */
-const missing = (o) => { const w = whereIs(o); return w.at === 'none' && o.hands.customer?.where && o.hands.customer.where !== 'none' ? w : null; };
+const missing = (o) => { if (isOwn(o)) return null; // ownTrouble says it better
+  const w = whereIs(o); return w.at === 'none' && o.hands.customer?.where && o.hands.customer.where !== 'none' ? w : null; };
 
 async function runTrack(order, plan, attempt, myResume) {
   const done = { ...order.steps }, id = order.id, me = game.actors.get(order.fixerActorId);
@@ -356,14 +361,22 @@ async function runTrack(order, plan, attempt, myResume) {
   const mine = async () => { await stillMine(id, myResume); return current(id); };
   /** Money moves next. Whoever walked out before this record wins. */
   const gate = async (step) => { await append('gate', id, { step, attempt }, myResume * 10 + STEP[step], `Goes ahead: ${step}`); if (!stillSettling(id)) throw new Interrupted('the deal was called off first'); };
+  /** What an NPC takes of his own things, before it leaves the sheet. */
+  const record = (gift) => append('gave', id, gift, 0, `${order.npc?.name ?? 'The client'} takes ${gift.items.length} item${gift.items.length === 1 ? '' : 's'} of the Fixer's own.`);
   const end = (how, as, note) => append('ended', id, { how, as, note: note ?? null }, 0, `The deal is off: ${how}${note ? `. ${note}` : ''}`);
   try {
     testStop('claim');
+    const undo = async () => { if (plan.own) await restoreOwn(current(id)); }; // nothing was agreed yet: it is simply his again
+    if (plan.own && !done.stock) { // first of all: set it aside, so nobody else gets it
+      await mine(); const why = await holdOwn(order, plan.own);
+      if (why) { if (done.time) return await wait({ wait: 'goods', problems: [why] }); await append('released', id, { attempt, kind: null, reason: why }, attempt, `Released: ${why}`); return; } // the next pass gives it back to him, to choose again
+      testStop('hold');
+    }
     if (!done.time) {
-      await mine(); const who = unconfirmed(order); if (who) { await append('released', id, { attempt, kind: who.wait, reason: who.problems.join(' '), private: who.private ?? null }, attempt, 'Released.'); return; }
+      await mine(); const who = unconfirmed(order); if (who) { await undo(); await append('released', id, { attempt, kind: who.wait, reason: who.problems.join(' '), private: who.private ?? null }, attempt, 'Released.'); return; }
       try { await stepTime(order, plan); } catch (e) {
         const t = game.actors.get(plan.time.actorId); if (t && (hoursOf(t).tx[id] !== undefined || findSpend(t.id, id))) throw e;
-        await append('released', id, { attempt, kind: 'downtime', reason: `Downtime could not be spent: ${e.message}` }, attempt, `Released: ${e.message}`); return;
+        await undo(); await append('released', id, { attempt, kind: 'downtime', reason: `Downtime could not be spent: ${e.message}` }, attempt, `Released: ${e.message}`); return;
       }
       await mark('time');
     }
@@ -382,7 +395,7 @@ async function runTrack(order, plan, attempt, myResume) {
     }
     if (!done.stock) {
       const o = await mine(); if (verdict(o) === 'rob') return await end('robbed', 'dealer', o.meet.note);
-      if (whereIs(o).at === 'none') await give({ to: order.fixerActorId, uuid: plan.deliver.uuid, amount: plan.deliver.amount, dress: holdData(o) }, 'hold', id, 'The Fixer is missing.');
+      if (!plan.own && whereIs(o).at === 'none') await give({ to: order.fixerActorId, uuid: plan.deliver.uuid, amount: plan.deliver.amount, dress: holdData(o) }, 'hold', id, 'The Fixer is missing.');
       await mark('stock');
     }
     if (!done.extra && current(id).deal === 'extra') {
@@ -391,11 +404,12 @@ async function runTrack(order, plan, attempt, myResume) {
     if (!done.wallet) {
       let o = await mine();
       if (verdict(o) === 'off') return await end('off', 'client', o.meet.note);
-      if (['rob', 'gone'].includes(verdict(o))) { await gate('wallet'); await takeHeld(o); return await end(verdict(o) === 'rob' ? 'robbed' : 'gone', 'client', o.meet.note); }
+      if (['rob', 'gone'].includes(verdict(o))) { await gate('wallet'); await takeHeld(o, record); return await end(verdict(o) === 'rob' ? 'robbed' : 'gone', 'client', o.meet.note); }
       if (!handedOver(o) || o.pending) return await wait({ wait: 'handoff', problems: [o.npc ? 'The goods are with the Fixer.' : 'Ready when they are.'] });
-      const w = whereIs(o);
+      const w = whereIs(o), off = plan.own ? ownTrouble(o) : null;
+      if (off) return await wait({ wait: 'goods', problems: [off] });
       if (w.stuck) return await wait({ wait: 'goods', problems: [`Something is loaded or built into the ${order.line.name}. It has to come out before it changes hands.`] });
-      if (missing(o) || (o.npc && w.at !== 'fixer')) return await wait({ wait: 'goods', problems: [`The ${order.line.name} can't be found where it was.`] });
+      if (missing(o) || (o.npc && !plan.own && w.at !== 'fixer')) return await wait({ wait: 'goods', problems: [`The ${order.line.name} can't be found where it was.`] });
       const who = unconfirmed(order); if (who) return await wait(who);
       const short = buyerShort(o); if (short) return await wait(short);
       if (w.at === 'fixer' && !o.npc && (inCombat(order.customerActorId) || inCombat(order.fixerActorId))) return await wait(FIGHT('One of them'));
@@ -411,7 +425,7 @@ async function runTrack(order, plan, attempt, myResume) {
     let place = null;
     if (!done.item) {
       const o = await mine(); if (testing.beforeItem) { const fn = testing.beforeItem; testing.beforeItem = null; await fn(order); }
-      if (o.npc) await takeHeld(o); else place = await moveHeld(o, plan);
+      if (o.npc) await takeHeld(o, record); else place = await moveHeld(o, plan);
       await mark('item');
     }
     const o = await mine(), sold = { ...plan, charge: o.charge, ...(o.npc ? { npc: { ...plan.npc, ...payParts(o) } } : {}) };
@@ -545,6 +559,7 @@ function pauseCleared(order) {
     if (kind === 'handoff') return (handedOver(order) && !order.pending) || !!verdict(order);
     if (kind === 'funds-fixer') return !dealerShort(order);
     if (kind === 'funds-customer') return !buyerShort(order);
+    if (kind === 'goods' && isOwn(order)) return !ownTrouble(order);
     if (kind === 'goods') { const w = whereIs(order); return !w.stuck && !missing(order) && (!order.npc || w.at === 'fixer'); }
     if (kind === 'combat') return !inCombat(order.fixerActorId) && !inCombat(order.customerActorId);
     if (kind === 'identity') return !unconfirmed(order);
@@ -693,6 +708,7 @@ export async function gmResolve(orderId, choice, { sig, note = '', gmNote = '', 
   // Both can be written in the same moment, yet only one counts: read back which.
   const now = won ? assessOrder(o.id)?.order : null;
   if (!now || now.path !== choice || now.decisions !== o.decisions + 1) throw new Stale('Another GM has already decided this one.');
+  if (choice === 'manual' && isOwn(o)) await freeOwn(o); // it stays where it is, and is nobody's promise any more
   scheduleReconcile('gm decision', 50);
   // The private note is a record of its own, so nothing that players are shown can carry it.
   gmNote = String(gmNote).trim();
@@ -858,10 +874,14 @@ async function runRefund(order) {
     if (ups.length) { await Actor.updateDocuments(ups, { render: false }); await append('rstep', order.id, { step: 'wallet' }, round * 10 + 1, 'Refund: wallets reversed'); stop('wallet'); }
 
     adjust = await left(); if (!adjust) return; const took = [];
-    for (const adj of adjust.filter((x) => x.kind === 'goods')) {
+    if (adjust.some((x) => x.back)) { // his own things, or a stash's: they go back where they were
+      const lost = await restoreOwn(current(order.id), { gift: true }); stop('restore');
+      for (const adj of adjust.filter((x) => x.back)) if (!lost.includes(adj.name)) took.push({ kind: 'goods', back: true, actorId: adj.actorId, name: adj.name, amount: adj.amount, place: adj.place });
+    }
+    for (const adj of adjust.filter((x) => x.kind === 'goods' && !x.back)) {
       await game.actors.get(adj.actorId).deleteEmbeddedDocuments('Item', adj.ids); took.push({ kind: 'goods', actorId: adj.actorId, name: adj.name, amount: adj.amount });
     }
-    if (took.length) { await append('rstep', order.id, { step: 'goods', took }, round * 10 + 3, `Refund: ${took.map((x) => `${x.amount} × ${x.name} taken back from ${actorName(x.actorId)}`).join('; ')}`); stop('goods'); }
+    if (took.length) { await append('rstep', order.id, { step: 'goods', took }, round * 10 + 3, `Refund: ${took.map((x) => (x.back ? `${x.amount} × ${x.name} back in ${x.place}` : `${x.amount} × ${x.name} taken back from ${actorName(x.actorId)}`)).join('; ')}`); stop('goods'); }
 
     adjust = await left(); if (!adjust) return;
     for (const adj of adjust.filter((x) => x.kind === 'hours')) {
@@ -876,7 +896,7 @@ async function runRefund(order) {
     for (const w of [...(after.buy ? [after.buy] : []), ...after.wallets]) if (w.refunded !== null && w.refunded !== 0) { const same = given.find((x) => x.actorId === w.actorId); if (same) same.amount += w.refunded; else given.push({ kind: 'eb', actorId: w.actorId, amount: w.refunded }); }
     given.push(...took);
     if (after.time.refunded !== null) given.push({ kind: 'hours', actorId: after.time.actorId, amount: after.time.refunded });
-    await append('refunded', order.id, { adjust: given }, 0, `Refunded: ${given.map((x) => `${actorName(x.actorId)} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.kind === 'goods' ? `−${x.amount} × ${x.name}` : `+${x.amount}h banked work hours`}`).join('; ') || 'nothing had to be given back'}.`);
+    await append('refunded', order.id, { adjust: given }, 0, `Refunded: ${given.map((x) => `${actorName(x.actorId)} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.back ? `${x.amount} × ${x.name} back in ${x.place}` : x.kind === 'goods' ? `−${x.amount} × ${x.name}` : `+${x.amount}h banked work hours`}`).join('; ') || 'nothing had to be given back'}.`);
   } catch (e) {
     if (e instanceof Interrupted) { warn(`refund ${order.id}: ${e.message}`); if (e.died) throw e; return; }
     await hold(`The refund stopped: ${e.message}`);

@@ -16,6 +16,7 @@ import { categoryOf, reviewFlags } from './prices.js';
 import { resolveOverride } from './overrides.js';
 import { STATE } from './orders.js';
 import { askSaves } from './hours.js';
+import { dealOf } from './haggle.js';
 
 export const WEEK_SECONDS = 7 * 24 * 60 * 60;
 export const weekOf = (worldTime) => Math.floor((Number(worldTime) || 0) / WEEK_SECONDS);
@@ -128,7 +129,7 @@ export function shelfOf(merchant, week, catalogue, { overrides = [] } = {}) {
 /** Orders that hold what they were sent for: sent off and not over, or finished. Refused, cancelled and refunded ones do not. */
 const HOLDING = new Set([STATE.READY, STATE.SETTLING, STATE.DELIVERED, STATE.REVIEW, STATE.RECONCILE, STATE.REFUNDING, STATE.RESOLVED]);
 export function ordersHold(o) {
-  if (!o.live || !o.source || o.source.kind === 'open') return false; // a preview takes nothing from anyone
+  if (!o.live || !o.source || o.source.kind === 'open' || o.source.kind === 'own') return false; // a preview takes nothing from anyone
   if (o.state === STATE.APPROVAL) return o.held?.state === STATE.READY; // sent off, waiting for the GM
   if (o.state === STATE.ATTENTION) return !!o.claim?.live;
   if (o.state === STATE.ENDED) return !!o.steps.buy; // he bought it, whoever has it now
@@ -138,11 +139,16 @@ const sameShelf = (a, b) => a.source.kind === 'shelf' && b.source.kind === 'shel
 const sameFavour = (a, b) => a.source.kind === 'ask' && b.source.kind === 'ask' && a.source.merchantId === b.source.merchantId && a.source.week === b.source.week && a.fixerActorId === b.fixerActorId;
 /** Was `a` there first? What is already being settled comes before what is not; then the earlier click; then the id. */
 const first = (a, b) => { const c = (o) => (o.claim ? 0 : 1); return (c(a) - c(b) || (a.sourcedAt ?? 0) - (b.sourcedAt ?? 0) || (a.id < b.id ? -1 : 1)) < 0; };
+/**
+ * What an order takes off a shelf: what was asked for, and the extra one of a won Haggle (0.22.0; it was not counted before, so a shelf of
+ * five could give six). A deal that is over took the extra one only if he really got it.
+ */
+export const unitsOff = (o) => o.line.qty + (dealOf(o) === 'extra' && (![STATE.ENDED, STATE.RESOLVED].includes(o.state) || !!o.steps?.extra) ? 1 : 0);
 /** Units of this line already spoken for by orders that were there before this one. */
-export const takenBefore = (order, orders) => orders.filter((o) => o.id !== order.id && ordersHold(o) && sameShelf(o, order) && first(o, order)).reduce((n, o) => n + o.line.qty, 0);
+export const takenBefore = (order, orders) => orders.filter((o) => o.id !== order.id && ordersHold(o) && sameShelf(o, order) && first(o, order)).reduce((n, o) => n + unitsOff(o), 0);
 export const favourUsedBefore = (order, orders) => orders.some((o) => o.id !== order.id && ordersHold(o) && sameFavour(o, order) && first(o, order));
 /** For the window: what is left of a line right now, and whether this Fixer already asked this merchant this week. */
-export const leftOf = (line, merchantId, week, orders) => { const like = { source: { kind: 'shelf', merchantId, week }, line }; return Math.max(0, line.qty - orders.filter((o) => ordersHold(o) && sameShelf(o, like)).reduce((n, o) => n + o.line.qty, 0)); };
+export const leftOf = (line, merchantId, week, orders) => { const like = { source: { kind: 'shelf', merchantId, week }, line }; return Math.max(0, line.qty - orders.filter((o) => ordersHold(o) && sameShelf(o, like)).reduce((n, o) => n + unitsOff(o), 0)); };
 export const askedThisWeek = (fixerActorId, merchantId, week, orders) => { const like = { source: { kind: 'ask', merchantId, week }, fixerActorId }; return orders.some((o) => ordersHold(o) && sameFavour(o, like)); };
 
 /**
@@ -151,7 +157,7 @@ export const askedThisWeek = (fixerActorId, merchantId, week, orders) => { const
  * market: { merchant, known, shelf (that week's lines), orders }
  */
 export function sourceProblem(order, product, market) {
-  const s = order.source; if (!s || s.kind === 'open') return null;
+  const s = order.source; if (!s || s.kind === 'open' || s.kind === 'own') return null;
   const m = market?.merchant;
   if (!m) return 'That merchant is not in business any more.';
   if (!market.known) return `${m.name} is not a contact of this Fixer.`;
@@ -161,7 +167,8 @@ export function sourceProblem(order, product, market) {
     return favourUsedBefore(order, market.orders) ? `${m.name} already asked around for this Fixer that week.` : null;
   }
   const line = market.shelf.find((l) => l.uuid === order.line.uuid), left = line ? line.qty - takenBefore(order, market.orders) : 0;
-  if (left >= order.line.qty) return null;
+  if (left >= unitsOff(order)) return null;
+  if (left >= order.line.qty) return `${m.name} has only ${left} left: enough for this job, not for the extra one. Your Haggle still counts there: take the money off instead, or get it elsewhere.`;
   return left > 0 ? `${m.name} has only ${left} left. Someone else was faster.` : line ? `${m.name} is sold out. Someone else was faster.` : `${m.name} doesn't have this any more.`;
 }
 

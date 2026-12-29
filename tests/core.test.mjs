@@ -39,13 +39,14 @@ test('unpriced items need review and are never free; missing sources are configu
 test('Operator reach by rank', () => {
   assert.deepEqual([1, 2, 3, 6, 7, 8, 9, 10].map((r) => operatorCap(r)), [100, 100, 500, 500, 1000, 1000, 5000, Infinity]);
 });
-test('ACCEPTANCE empty merchant world: 100eb ordinary, 500eb via an Operator 3+ Fixer, 1,000eb needs another route', () => {
+test('ACCEPTANCE empty merchant world: 100eb ordinary, 500eb via a Fixer; beyond his reach he can be asked, and it says so', () => {
   const ctx = { fixers: [ivars], overrides: [] };
   assert.deepEqual(availability(agent, ctx, reg).offers.map((o) => o.kind), ['retail', 'fixer']);
   const r = availability(rifle, ctx, reg); assert.deepEqual(r.offers.map((o) => o.routeId), ['fixer:IVARS']);
   assert.equal(availability(rifle, { fixers: [{ ...ivars, rank: 3 }] }, reg).offers.length, 1);
-  assert.equal(availability(rifle, { fixers: [{ ...ivars, rank: 2 }] }, reg).reason, 'Needs another route');
-  const v = availability(sniper, ctx, reg); assert.equal(v.offers.length, 0); assert.equal(v.reason, 'Needs another route'); assert.equal(v.hidden, false);
+  assert.equal(availability(rifle, { fixers: [{ ...ivars, rank: 2 }] }, reg).offers[0].beyond, 100); assert.equal(r.offers[0].beyond, undefined);
+  assert.equal(availability(rifle, { fixers: [] }, reg).reason, 'Needs another route');
+  const v = availability(sniper, ctx, reg); assert.equal(v.offers.length, 1); assert.equal(v.offers[0].beyond, 500); assert.equal(v.reason, null); assert.equal(v.hidden, false);
   assert.equal(availability(sniper, { fixers: [{ ...ivars, rank: 7 }] }, reg).offers.length, 1);
   assert.equal(availability(agent, { fixers: [] }, reg).offers[0].routeId, 'retail'); // no Fixers, no shops: still works
 });

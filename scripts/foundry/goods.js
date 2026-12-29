@@ -3,6 +3,8 @@
  * from the moment the dealer is paid, and are found by that mark wherever someone puts them: on the Fixer, in a stash, a car.
  */
 import { MOD } from './config.js';
+import { isOwn, ownHeld, deliverOwn, giveOwn, restoreOwn } from './own.js';
+import { isLoaded } from '../core/own.js';
 
 const mark = (i) => i.flags?.[MOD] ?? {};
 const amountOf = (items) => items.reduce((n, i) => n + (Number.isFinite(Number(i.system?.amount)) && i.system?.amount !== undefined ? Number(i.system.amount) : 1), 0);
@@ -17,6 +19,7 @@ function* holders(o) {
 const carries = (o, i, keys) => { const m = mark(i); return keys.some((k) => m[k] === o.id); };
 /** Everything with this order's mark, wherever it is: [{ actorId, ids, name, amount, stuck }]. For a reset. */
 export function heldOf(o) {
+  if (isOwn(o)) return ownHeld(o);
   const out = [];
   for (const a of holders(o)) { const items = a.items.filter((i) => carries(o, i, ['hold', 'order', 'extra', 'kept'])); if (items.length) out.push({ actorId: a.id, ids: items.map((i) => i.id), name: o.line.name, amount: amountOf(items), stuck: items.some(loaded) }); }
   return out;
@@ -25,13 +28,14 @@ export function heldOf(o) {
 export function whereIs(o) {
   const want = o.line.qty * (o.line.unitSize ?? 1);
   for (const a of holders(o)) { const items = a.items.filter((i) => carries(o, i, ['hold'])); if (!items.length || amountOf(items) < want) continue;
-    return { at: a.id === o.fixerActorId ? 'fixer' : a.id === o.customerActorId ? 'buyer' : 'place', how: a.type === 'character' ? 'with' : 'in', actorId: a.id, name: a.name, stuck: a.id === o.fixerActorId && items.some(loaded), items }; }
+    return { at: a.id === o.fixerActorId ? 'fixer' : a.id === o.customerActorId ? 'buyer' : 'place', how: a.type === 'character' ? 'with' : 'in', actorId: a.id, name: a.name, stuck: isOwn(o) ? items.some((i) => isLoaded(i, [...a.items])) : a.id === o.fixerActorId && items.some(loaded), items }; }
   return { at: 'none', actorId: null, name: null, stuck: false, items: [] };
 }
 /** The buyer's name on it, so it doesn't blend in with his own gear. */
 export const holdData = (o) => { const who = buyerName(o); return (data) => { data.name = `${data.name} (for ${who})`; }; };
 /** Deal done: from the Fixer to the buyer, or left where it is. Safe to run again. Returns { at, name } for the receipt. */
 export async function moveHeld(o, plan) {
+  if (isOwn(o)) return deliverOwn(o);
   const to = game.actors.get(o.customerActorId), w = whereIs(o), given = to.items.filter((i) => mark(i).order === o.id);
   const from = game.actors.get(o.fixerActorId), left = from.items.filter((i) => mark(i).hold === o.id);
   if (given.length) { if (left.length) await from.deleteEmbeddedDocuments('Item', left.map((i) => i.id)); return { at: 'buyer', name: to.name }; } // a browser died in between: finish it
@@ -43,10 +47,11 @@ export async function moveHeld(o, plan) {
   await from.deleteEmbeddedDocuments('Item', w.items.map((i) => i.id));
   return { at: 'buyer', name: to.name };
 }
-/** An NPC has them now: off the Fixer's sheet. */
-export async function takeHeld(o) { const w = whereIs(o); if (w.at !== 'none') await game.actors.get(w.actorId).deleteEmbeddedDocuments('Item', w.items.map((i) => i.id)); }
-/** The deal fell through: they are his own now. */
+/** An NPC has them now: off the Fixer's sheet. Something of his own is written down first (`record`), so a reset can bring it back. */
+export async function takeHeld(o, record) { if (isOwn(o)) return giveOwn(o, record); const w = whereIs(o); if (w.at !== 'none') await game.actors.get(w.actorId).deleteEmbeddedDocuments('Item', w.items.map((i) => i.id)); }
+/** The deal fell through: they are his own now. Something he had already goes back to where it was. */
 export async function release(o) {
+  if (isOwn(o)) { await restoreOwn(o); return; }
   for (const a of holders(o)) { const items = a.items.filter((i) => mark(i).hold === o.id); if (items.length) await rename(a, items, o.line.name, { hold: null, kept: o.id }); }
 }
 const rename = (actor, items, name, flags) => actor.updateEmbeddedDocuments('Item', items.map((i) => ({ _id: i.id, name, ...Object.fromEntries(Object.entries(flags).map(([k, v]) => [`flags.${MOD}.${k}`, v])) })));

@@ -20,7 +20,8 @@ import { sourceProblem } from './merchants.js';
  *     | { kind: 'no-crewtools' } | { kind: 'no-account' }
  * handOff: false when the world delivers crew orders directly (0.7.0's way). Otherwise the plan names who has to accept first.
  * track: true when a live deal through a Fixer runs on the deal track (core/deal.js). Then only his hours have to be there: he pays the dealer later, the buyer last.
- * market: { merchant, known, shelf, orders } for an order whose goods come from a contact (core/merchants.js), else absent.
+ * market: { merchant, known, trusted, shelf, orders } for an order whose goods come from a contact (core/merchants.js), else absent.
+ * own: { problem } or { own: { from, place, items } } for an order he fills with something he has already (foundry/own.js checkOwn), else absent.
  * A result with `giveBack` means the chosen source cannot supply it: nothing moves and the Fixer chooses again.
  * A result with `wait` means "not yet": the order stays Ready and nothing moves.
  */
@@ -48,7 +49,6 @@ export function buildPlan(order, facts) {
   if (override.status === 'restricted') { if (!order.approved) return { ok: false, needsApproval: true, problems: ['Restricted item: needs GM approval.'] }; }
   else { const gate = filterOffers([route], override); if (!gate.offers.length) problems.push(gate.reason ?? 'This item is not available by this route.'); }
   // Eligibility is judged on the unit's market price, never on the order total or a discounted price.
-  if (viaFixer && product.price > operatorCap(fixer.rank, reach)) problems.push('Beyond this Fixer\'s reach: needs another route.');
   if (!viaFixer && !retailOk(product.price, reach)) problems.push('Not an ordinary retail item: needs a Fixer or another route.');
   if (problems.length) return { ok: false, problems };
 
@@ -57,11 +57,11 @@ export function buildPlan(order, facts) {
   if (!Number.isSafeInteger(charge) || charge < 0 || charge > order.authorizedTotal) problems.push('The charge is above what the customer approved.');
   if (!viaFixer && listTotal > order.authorizedTotal) problems.push(`The price is now ${listTotal}eb, above the approved ${order.authorizedTotal}eb.`);
   // The supplier is abstract and sells at market, or at what a won Haggle made of it. The Fixer keeps the difference.
-  const supplierCost = viaFixer ? supplierPays(order, product.price) : listTotal;
+  const mine = order.source?.kind === 'own', supplierCost = viaFixer ? supplierPays(order, product.price) : listTotal;
   const finalCharge = viaFixer ? charge : listTotal;  // retail never charges more than list, nor more than approved
   if (problems.length) return { ok: false, problems };
 
-  if (viaFixer) { const why = sourceProblem(order, product, facts.market); if (why) return giveBack(why); }
+  if (viaFixer) { const why = cannotGet(order, product, fixer.rank, facts); if (why) return giveBack(why); }
   // Money that is not there yet is a wait, not a failure: the order is kept and settles when the funds are.
   // The shortfall is for the affected player only (`private`); everyone else just sees the kind of wait.
   const track = viaFixer && !!facts.track && !!facts.live && order.customerActorId !== order.fixerActorId;
@@ -88,7 +88,7 @@ export function buildPlan(order, facts) {
     charge: finalCharge, supplierCost, category, unit,
     wallets: [{ actorId: order.customerActorId, delta: -finalCharge, lines: [[-finalCharge, `Fixer order ${order.id}: ${order.line.name} ×${order.line.qty}`]] }],
     deliver: { uuid: product.uuid, name: product.name, amount, qty: order.line.qty, unitSize: unit.size, to: order.customerActorId, mode: 'inventory' }, ...more,
-    time, ...(handoff ? { handoff } : {}), ...(track ? { track: true, dealer: hasDealer(product.price), list: listTotal } : {}),
+    time, ...(handoff ? { handoff } : {}), ...(track ? { track: true, dealer: !mine && hasDealer(product.price), list: mine ? 0 : listTotal } : {}), ...(mine && facts.own?.own ? { own: facts.own.own } : {}),
   };
   if (viaFixer) plan.wallets.push({ actorId: order.fixerActorId, delta: finalCharge - supplierCost, private: true,
     lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [finalCharge, `Customer payment, order ${order.id}`]] });
@@ -107,7 +107,7 @@ export function walletsOf(plan) {
 }
 
 /** What the supplier gets for this order's goods at this unit price. */
-export const supplierPays = (order, unitPrice) => (dealHolds(order) && dealOf(order) === 'off' ? buyAfter(unitPrice, order.line.qty, order.haggle.buy.rank) : lineTotal(unitPrice, order.line.qty));
+export const supplierPays = (order, unitPrice) => (order.source?.kind === 'own' ? 0 : dealHolds(order) && dealOf(order) === 'off' ? buyAfter(unitPrice, order.line.qty, order.haggle.buy.rank) : lineTotal(unitPrice, order.line.qty));
 /** The extra unit of a Haggle deal: one sale unit of the same thing, into the Fixer's own inventory. {} when there is none. */
 const extraUnit = (order, product, unit) => (order.fixerActorId && dealOf(order) === 'extra' ? { extra: { uuid: product.uuid, name: product.name, amount: unit.size, to: order.fixerActorId } } : {});
 const giveBack = (why) => ({ ok: false, giveBack: true, problems: [why] });
@@ -124,12 +124,12 @@ function npcPlan(order, facts) {
   if (!fixer?.exists) return no('The Fixer character is missing.');
   if (!fixer.identity?.ok) return identityWait('fixer', order.fixerActorId, fixer.identity);
   if (product.uuid !== order.line.uuid) return no('The item is not the one that was offered for.');
-  const quoted = { ...product, price: order.line.unitPrice }, bad = offerProblems(quoted, fixer.rank, facts);
+  const quoted = { ...product, price: order.line.unitPrice }, bad = offerProblems(quoted, facts), mine = order.source?.kind === 'own';
   if (bad.length) return no(...bad);
   if (!handoffsOf(npc).includes(order.handoff)) return no('The offer does not allow that handoff.');
   const charge = npcTotal(order, order.handoff, order.met), delivered = order.handoff === 'delivery', bonus = bonusFor(npc, order.handoff, order.met), fee = delivered ? order.fee?.total ?? 0 : 0;
   if (!Number.isSafeInteger(charge) || order.charge !== charge) return no('The payment is not what the offer says.');
-  const why = sourceProblem(order, quoted, facts.market); if (why) return giveBack(why);
+  const why = cannotGet(order, quoted, fixer.rank, facts); if (why) return giveBack(why);
   const unit = purchaseUnit(product), supplierCost = supplierPays(order, quoted.price);
   const track = !!facts.track && !!facts.live;
   const short = track ? null : fundsShort({ fixerActorId: order.fixerActorId, customerActorId: null }, { customer: Infinity, fixer: fixer.wealth }, { charge, supplierCost });
@@ -144,22 +144,39 @@ function npcPlan(order, facts) {
     wallets: [{ actorId: order.fixerActorId, delta: charge - supplierCost, private: true,
       lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [charge - bonus - fee, `Payment from ${npc.name}, order ${order.id}`], ...(fee ? [[fee, `Delivery to ${npc.name}, order ${order.id}`]] : []), ...(bonus ? [[bonus, `${npc.condition ? 'Bonus' : 'Delivery bonus'} from ${npc.name}, order ${order.id}`]] : [])] }],
     deliver: { uuid: product.uuid, name: product.name, amount: order.line.qty * unit.size, qty: order.line.qty, unitSize: unit.size, to: null, mode: 'npc' }, ...more,
-    time: t.time, ...(track ? { track: true, dealer: hasDealer(quoted.price), list: lineTotal(quoted.price, order.line.qty), handoff: ['fixer', 'npc'] } : npc.play || order.kept ? { handoff: ['npc'] } : {}), // before the track his own click was the Fixer's side
+    time: t.time, ...(mine && facts.own?.own ? { own: facts.own.own } : {}), ...(track ? { track: true, dealer: !mine && hasDealer(quoted.price), list: mine ? 0 : lineTotal(quoted.price, order.line.qty), handoff: ['fixer', 'npc'] } : npc.play || order.kept ? { handoff: ['npc'] } : {}), // before the track his own click was the Fixer's side
   };
 }
-/** Why this Fixer cannot source this item for an NPC. Asked when the GM writes the offer and again when it settles. */
-export function offerProblems(product, rank, { reach = DEFAULT_REACH, overrides = [], options } = {}) {
+/** What a Fixer of this rank can go and find: null, or the highest price of one item. */
+export const beyondReach = (price, rank, reach = DEFAULT_REACH) => (price > operatorCap(rank, reach) ? operatorCap(rank, reach) : null);
+/**
+ * Why the goods cannot come from where he said; null: they can. Above his reach he cannot search, and nobody asks around for him: it takes a
+ * thing that is there already. His own, or one on the shelf of a contact whose word for him is "Trusted" (Lawless, 2026-12-28).
+ */
+function cannotGet(order, product, rank, facts) {
+  const s = order.source, cap = beyondReach(product.price, rank, facts.reach);
+  if (s?.kind === 'own') {
+    if (order.customerActorId && order.customerActorId === order.fixerActorId) return 'That is yours already.';
+    if (facts.live && !facts.track) return 'Things you have already can only go through a deal that is played out. A GM can switch that on.';
+    return facts.own?.own ? null : facts.own?.problem ?? 'It is not where it was.';
+  }
+  if (cap !== null && s?.kind !== 'shelf') return `Beyond your reach (${cap}eb an item): nobody can go looking for it. It takes one you have already, or a contact who trusts you with one on the shelf.`;
+  if (cap !== null && !facts.market?.trusted) return `${facts.market?.merchant?.name ?? 'They'} only ${facts.market?.merchant ? 'sells' : 'sell'} a piece like this to somebody they trust.`;
+  return sourceProblem(order, product, facts.market);
+}
+/** Why nobody can be asked for this item. Asked when the GM writes an offer and again when it settles. A Fixer's reach is no reason: see cannotGet. */
+export function offerProblems(product, { overrides = [], options } = {}) {
   const review = reviewFlags(product, options);
   if (review.length) return [`Item needs review: ${review.join(', ')}.`];
   const override = resolveOverride(product, overrides);
   if (override.status !== 'restricted') { const gate = filterOffers([{ routeId: 'fixer', kind: 'fixer' }], override); if (!gate.offers.length) return [gate.reason ?? 'This item is not available by this route.']; }
-  if (product.price > operatorCap(rank, reach)) return [`Beyond this Fixer's reach (Operator ${rank}: up to ${operatorCap(rank, reach)}eb an item).`];
   return [];
 }
 /** The work hours one side spends: { time } when it can be charged now (or needs no charge), else the wait that says why not. */
 function timeFor(actorId, side, who, hours, live) {
   const whoName = side === 'fixer' ? 'The Fixer' : 'The buyer', t = who.time ?? { kind: 'no-crewtools' };
   const time = { actorId, hours, charge: false, known: false, drawDays: 0, daysAfter: null, bankAfter: null };
+  if (hours === 0) return { time: { ...time, known: true } }; // nothing to spend: it needs no downtime account
   if (t.kind === 'ok') {
     const spend = spendHours({ days: t.days, bank: t.bank ?? 0 }, hours);
     // Like a wallet, someone's downtime balance is theirs: the other side only learns that the order is waiting for it.

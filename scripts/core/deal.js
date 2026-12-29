@@ -75,7 +75,7 @@ export function stage(o) {
 export function trackOf(o, { live = o.live } = {}) {
   if (['cancelled', 'declined', 'resolved'].includes(o.state)) return null; // it never got anywhere
   if (!live || !o.fixerActorId || o.fixerActorId === o.customerActorId || (o.claim?.live && !o.track)) return null;
-  const s = o.steps ?? {}, over = o.state === 'delivered', dealer = o.track ? o.track.dealer : hasDealer(o.line.unitPrice);
+  const s = o.steps ?? {}, over = o.state === 'delivered', dealer = o.track ? o.track.dealer : o.source?.kind !== 'own' && hasDealer(o.line.unitPrice);
   const list = [['ordered', 'Ordered', true], ['negotiation', 'Negotiation', !!o.claim || !(['requested', 'accepted', 'revised'].includes(o.state) || (o.state === 'approval' && o.held?.state !== 'ready'))], ['sourcing', 'Sourcing', !!s.buy || (dealer && atDealer(o))], ...(dealer ? [['dealer', 'The dealer', !!s.stock]] : []), ['ready', o.npc ? 'The client' : "Order's ready", o.npc ? !!s.wallet || over : !!o.hands.fixer], ...(o.npc ? [] : [['paid', 'Paid', over]])];
   let now = !['refunded', 'ended', 'refunding'].includes(o.state);
   return list.map(([id, label, done]) => { const at = done ? 'done' : now ? 'now' : ''; if (!done) now = false; return { id, label, at, tip: STEP[o.npc && id === 'ready' ? 'client' : id] }; });

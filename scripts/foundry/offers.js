@@ -37,7 +37,7 @@ export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1
   if (!Number.isSafeInteger(qty) || qty < 1 || qty > 99) throw new Error('The quantity has to be 1 to 99.');
   const p = await resolveProduct(uuid);
   if (!p) throw new Error('Choose an item from the list.');
-  const bad = offerProblems(p, target.rank, { overrides: setting('overrides'), options: { requireSources: setting('requireSources') } });
+  const bad = offerProblems(p, { overrides: setting('overrides'), options: { requireSources: setting('requireSources') } });
   if (bad.length) throw new Error(bad.join(' '));
   // Who the Fixer would be haggling with: a sheet's own numbers, or one of the presets. Kept as it is now.
   const actor = opponentActorId ? game.actors.get(opponentActorId) : null, own = actor ? bargainBase(actor) : null;

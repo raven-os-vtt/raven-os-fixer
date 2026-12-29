@@ -44,6 +44,7 @@ export const contactHours = (table = DEFAULT_ACTIVITIES) => table.locateSupplier
  * source: 'open' (an ordinary search), 'ask' (a contact asks around) or 'shelf' (a contact has it: nothing to search for).
  */
 export function fixerSourcingHours(category, { haggle = false, delivery = true, qty = 1, source = 'open' } = {}, table = DEFAULT_ACTIVITIES) {
+  if (source === 'own') return (delivery ? table.arrangeDelivery : 0) + (haggle ? table.haggle : 0); // nobody to find and nobody to meet
   const search = searchHours([{ category, qty }], { ask: source === 'ask' }, table);
   return (source === 'shelf' ? 0 : search) + table.contactSupplier + (delivery ? table.arrangeDelivery : 0) + (haggle ? table.haggle : 0);
 }
