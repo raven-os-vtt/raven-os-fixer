@@ -43,12 +43,17 @@ export const extraAllowed = (qty, rank) => rank >= 3 && qty >= 5;
  * never widened: what is added later is bought at the list price, and a deal does not move to another purchase. Less of it is less off.
  */
 export const coversOf = (order) => order && { purchase: purchaseId(order.id), covers: [{ part: order.id, uuid: order.line.uuid, qty: order.line.qty, price: order.line.unitPrice }] };
-/** That part of a record, read back against the order as it was at the roll: never more than there was. {}: an attempt from before 0.24.0, which counts for the whole order as it always did. */
+/**
+ * That part of a record, read back against the order as it was at the roll: never more than there was. An attempt from before 0.24.0 says nothing about
+ * it; the replay knows what was on the list then (`old`). A deal that was claimed by such a version keeps the terms it was claimed on (`oldTerms`).
+ */
 export function readCovers(e, order) {
-  if (e?.side !== 'buy' || !Array.isArray(e.covers)) return {};
+  if (e?.side !== 'buy') return {}; if (!Array.isArray(e.covers)) return { ...coversOf(order), old: true };
   const said = (now) => e.covers.find((c) => c?.part === now.part && c.uuid === now.uuid && Number.isSafeInteger(c.qty) && c.qty >= 1), was = coversOf(order);
   return { purchase: String(e.purchase ?? ''), covers: was.covers.flatMap((now) => { const c = said(now); return c ? [{ ...now, qty: Math.min(c.qty, now.qty) }] : []; }) };
 }
+/** The attempts of an order that a version before 0.24.0 has claimed: one of that time counts for the whole order, as it did when he agreed to it. */
+export function oldTerms(haggle, plan) { const b = haggle?.buy; if (!b?.old || !plan || plan.job) return haggle; const { covers, purchase, old, ...rest } = b; return { ...haggle, buy: rest }; }
 /** How many of the units he buys now his Haggle was about. */
 export function coveredQty(order) {
   const h = order.haggle?.buy; if (!h?.covers) return order.line.qty;

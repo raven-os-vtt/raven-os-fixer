@@ -123,3 +123,23 @@ export function ownText(items, name) {
 }
 /** Is any of it more than a plain one from the catalogue? Then it is named, not only counted. */
 export const special = (items, name) => (items ?? []).some((i) => i.name !== name || i.parts?.length > 0);
+
+/* ---------------- which deals a thing has been in ---------------- */
+
+/**
+ * The marks of an item say which deal it belongs to now (`order`, `hold`), and since 0.24.1 `own` keeps everything from before: `before`, the whole
+ * mark it had, so that taking a deal back gives that mark back however many there were, and `past`, every earlier deal in one list.
+ * Until 0.24.0 only one step was kept, and of a stack he took some from, none: then there is a `gap`. `doubt`: such an item, back from a deal,
+ * with nothing left on it to tell. Returns { deals: [ids], gap }: every deal its marks speak of, and whether there may have been more.
+ */
+export function pastOf(m) {
+  const own = m && (m.hold || m.order) ? m.own : null;
+  return { deals: [...new Set([m?.order, m?.extra, m?.kept, own?.before?.order, ...(own?.past ?? [])].filter(Boolean))], gap: !!m?.doubt || (!!own && gapIn(own)) };
+}
+const gapIn = (own) => (own.past ? own.gap === true : own.before === undefined || !!own.cut || !!own.before?.own);
+/** The mark for something of his own that goes into a deal. */
+export const ownMark = (m, { id, from, cut = false, eq = null }) => { const { deals, gap } = pastOf(m); return { id, from, cut, eq, before: { order: m.order ?? null, own: m.order && m.own ? whole(m.own) : null }, past: deals, gap }; };
+/** Every key is there, because Foundry merges what it is given into what was there. */
+const whole = (own) => ({ id: own.id, from: own.from, cut: !!own.cut, eq: own.eq ?? null, before: own.before ?? null, past: own.past ?? [own.before?.order].filter(Boolean), gap: gapIn(own) });
+/** The marks it had before this deal, for when the deal falls through or is taken back. */
+export const markBefore = (m) => { const b = m.own?.before; return { hold: null, order: b?.order ?? null, own: b?.order && b.own ? whole(b.own) : null, ...(m.own && !b?.order && gapIn(m.own) ? { doubt: true } : {}) }; };

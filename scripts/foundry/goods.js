@@ -4,7 +4,7 @@
  */
 import { MOD } from './config.js';
 import { isOwn, ownHeld, deliverOwn, giveOwn, restoreOwn, thirdParty } from './own.js';
-import { isLoaded, isPlace } from '../core/own.js';
+import { isLoaded, isPlace, pastOf } from '../core/own.js';
 
 const mark = (i) => i.flags?.[MOD] ?? {};
 const amountOf = (items) => items.reduce((n, i) => n + (Number.isFinite(Number(i.system?.amount)) && i.system?.amount !== undefined ? Number(i.system.amount) : 1), 0);
@@ -24,16 +24,26 @@ export function heldOf(o) {
   for (const a of holders(o)) { const items = a.items.filter((i) => carries(o, i, ['hold', 'order', 'extra', 'kept'])); if (items.length) out.push({ actorId: a.id, ids: items.map((i) => i.id), name: o.line.name, amount: amountOf(items), stuck: items.some(loaded), third: thirdParty(o, a) }); }
   return out;
 }
+/** Are some of the goods this deal brought missing? What an NPC took is not. */
+function missing(o, held) {
+  if (!o.steps.stock) return false; const size = o.line.unitSize ?? 1;
+  return isOwn(o) ? held.length < o.claim.plan.own.items.length : held.reduce((n, h) => n + h.amount, 0) < (o.npc && o.steps.item ? 0 : o.line.qty * size) + (o.steps.extra ? size : 0);
+}
 /**
- * Goods of this deal that went on into another one: the free one he sold on, or what he kept of a deal that ended. [{ name, order, line, who }].
- * That other deal has been paid for them, so they are not this one's to take back any more. A deal that was itself taken back gave them up.
+ * Goods of this deal that went on into another one, however many deals ago: sold on, the free one, or what he kept of a deal that ended.
+ * [{ name, order, line, who, unsure? }]. That other deal has been paid for them, so they are not this one's to take back any more. A deal that was
+ * itself taken back gave them up. `unsure`: goods of this deal are missing, and there is one of the kind whose marks don't say where it came from.
  */
-export function tiedTo(o, orders) {
-  const out = new Map(), from = (m) => m.extra === o.id || m.kept === o.id || m.own?.before?.order === o.id;
-  const add = (id, name) => { if (id === o.id || out.has(id)) return; const x = orders.find((y) => y.id === id); if (x?.state === 'refunded') return; out.set(id, { order: id, name, line: x?.line.name ?? null, who: x ? buyerName(x) : null }); };
-  for (const a of game.actors) for (const i of a.items) { const m = mark(i), at = m.hold ?? m.order; if (at && from(m)) add(at, i.name); }
-  for (const x of orders) for (const g of x.gave?.items ?? []) { const i = g.data?.[0]; if (i && from(mark(i))) add(x.id, i.name); } // an NPC has it: only the record knows
-  return [...out.values()];
+export function tiedTo(o, orders, held) {
+  const out = new Map(), maybe = new Map(), gone = !o.began && missing(o, held);
+  const look = (i, at) => {
+    const m = mark(i), x = at ? orders.find((y) => y.id === at) : null; if (at === o.id || x?.state === 'refunded') return;
+    const { deals, gap } = pastOf({ ...m, order: at === m.order ? null : m.order, hold: at }), of = { order: at, name: i.name, line: x?.line.name ?? null, who: x ? buyerName(x) : null };
+    if (deals.includes(o.id)) { if (at) out.set(at, of); } else if (gap && gone && i.type === o.line.type) maybe.set(at, { ...of, unsure: true });
+  };
+  for (const a of game.actors) for (const i of a.items) { const m = mark(i); if (m.own || m.doubt || m.extra || m.kept) look(i, m.hold ?? m.order ?? null); }
+  for (const x of orders) for (const g of x.gave?.items ?? []) if (g.data?.[0]) look(g.data[0], x.id); // an NPC has it: only the record knows
+  return [...out.values(), ...(out.size ? [] : maybe.values())];
 }
 /** Where all of the goods are now: { at: 'fixer' | 'buyer' | 'place' | 'none', actorId, name, stuck, items }. */
 export function whereIs(o) {

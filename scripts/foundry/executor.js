@@ -628,6 +628,7 @@ export const hasOpenWork = () => allOrders().some((o) => o.state === STATE.READY
 
 /** Read the proof each step left on the characters themselves (core/recovery.js says what it means). */
 export function proofsOf(order) {
+  const held = order.claim?.plan?.track ? heldOf(order) : [];
   const plan = order.claim?.plan ?? null, K = keysOf(order), A = (id) => (id ? game.actors.get(id) : null);
   const t = plan?.time ?? {}, ta = A(t.actorId), h = ta ? hoursOf(ta) : null;
   const time = { applies: !!t.charge, actorId: t.actorId ?? null, exists: !!ta,
@@ -643,7 +644,7 @@ export function proofsOf(order) {
   const item = { applies: !order.npc, actorId: buyer?.id ?? null, exists: !!buyer, want: got.length ? (stack ? 1 : amount) : 1, have: got.length, name: plan?.deliver?.name ?? order.line.name, amount };
   const keeper = A(plan?.extra?.to), kept = keeper ? keeper.items.filter((i) => i.flags?.[MOD]?.extra === order.id) : [];
   const extra = { applies: !!plan?.extra, actorId: plan?.extra?.to ?? null, exists: !!keeper, want: kept.length && kept[0].system?.amount === undefined ? plan.extra.amount : 1, have: kept.length, name: plan?.extra?.name ?? order.line.name, amount: plan?.extra?.amount ?? 0 };
-  return { time, wallets, item, extra: track ? { applies: false } : extra, ...(track ? { buy: wallet(order.fixerActorId, K.dealer), goods: heldOf(order), tied: tiedTo(order, allOrders()) } : {}) };
+  return { time, wallets, item, extra: track ? { applies: false } : extra, ...(track ? { buy: wallet(order.fixerActorId, K.dealer), goods: held, tied: tiedTo(order, allOrders(), held) } : {}) };
 }
 /** Everything a GM is shown about one order, with the fingerprint that must still match when they confirm. */
 export function assessOrder(orderId) {

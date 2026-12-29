@@ -10,7 +10,7 @@
  * All writes run on a GM's client, under the till (executor.js).
  */
 import { MOD } from './config.js';
-import { GO_BAG, isPlace, treeOf, isLoaded, amountOf, choicesIn, blocked, changedText, sigOf, fits, partsOf, otherText } from '../core/own.js';
+import { GO_BAG, isPlace, treeOf, isLoaded, amountOf, choicesIn, blocked, changedText, sigOf, fits, partsOf, otherText, ownMark, markBefore } from '../core/own.js';
 import { purchaseUnit } from '../core/prices.js';
 import { lookup } from './catalogue.js';
 
@@ -117,8 +117,8 @@ function dataFor(actor, tree, { flags, bag = null, name = null, eq = null }) {
 /** Set them aside where they lie. Safe to run again. Returns null, or why it cannot be done (then nothing is set aside). */
 export async function holdOwn(o, own) {
   const a = game.actors.get(own.from);
-  // `before`: an item bought in an earlier deal carries that deal's mark. It gets it back if this one falls through, so the earlier one can still be undone.
-  const as = (p, i, cut = false) => { const m = mark(i); return { hold: o.id, order: null, back: null, own: { id: p.id, from: own.from, cut, eq: i.system?.equipped ?? null, before: cut ? null : { order: m.order ?? null, own: m.order && m.own ? { id: m.own.id, from: m.own.from } : null } } }; };
+  // It keeps the marks of the deals it was in before (core/own.js). They come back if this one falls through, so an earlier one can still be undone.
+  const as = (p, i, cut = false) => ({ hold: o.id, order: null, back: null, own: ownMark(mark(i), { id: p.id, from: own.from, cut, eq: i.system?.equipped ?? null }) });
   const no = async (why) => { await letGo(o, own); return why; };
   for (const p of own.items) {
     if (one({ ...o, claim: { plan: { own } } }, p.id, ['hold'])) { if (p.n !== null) await cut(o, own, p); continue; }
@@ -169,7 +169,7 @@ export async function restoreOwn(o, { gift = false } = {}) {
     const bag = p.bag && home.items.get?.(p.bag) ? p.bag : p.bag && [...home.items].some((i) => i.id === p.bag) ? p.bag : null;
     const rest = () => [...home.items].find((i) => i.id === p.id), isBack = () => [...home.items].find((i) => mark(i).back === `${o.id}/${p.id}`);
     let f = one(o, p.id, ['hold', 'order']);
-    const was = (i) => { const m = mark(i).own; return { hold: null, order: m?.before?.order ?? null, own: m?.before?.own ?? null, back: `${o.id}/${p.id}` }; }, eq = (i) => mark(i).own?.eq ?? null;
+    const was = (i) => ({ ...markBefore(mark(i)), back: `${o.id}/${p.id}` }), eq = (i) => mark(i).own?.eq ?? null;
     // Some of a stack: they go back onto it, and the part he took off is gone. The stack's own mark says whether that has been done.
     const whole = p.n !== null && rest(), cuts = whole ? mark(whole).cuts : null;
     if (elsewhere(o, f)) { if (cuts?.[o.id]) await write(home, [flagged(p.id, { [`cuts.${o.id}`]: null })]); await write(f.actor, [flagged(f.item._id, was(f.item))]); continue; } // only our mark comes off

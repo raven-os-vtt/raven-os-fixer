@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.1 (2026-12-29, Requisitions C1, correction, branch `requisitions-c1`, local only)
+From Orrin's review of 0.24.0.
+- **A thing remembers every deal it has been in, not only the last one.** The same rifle sold three times: undoing the first deal gave the money back while the other two stood. Now it is refused until the later ones are undone, also when the last one is only set aside, was called off, or went to an NPC. Undone one after the other from the last to the first, nobody is left with a rifle he never paid for.
+- **Where an older version left a gap, a GM settles it.** Things that were sold on by 0.22 to 0.24.0 kept one step only. If goods of a deal are missing and one like that is about, Undo says that it may be one of them and gives nothing back by itself.
+- A Haggle from before 0.24.0 now counts for what was on the list at the roll as well. A deal that such a version has claimed keeps its terms.
+- Tests: the runs across versions really change the version now. In 0.24.0 they stayed on the old one without saying so.
+
 ## 0.24.0 (2026-12-29, Requisitions C1, branch `requisitions-c1`, local only)
 The ground for several items in one job (Kieran's go for C1). The windows look and work as before.
 - **An order is written down as what it is: one part, one purchase, one handover** (`core/requisition.js`, `plan.job` in the claim). Hours and the dealer's money are marked by purchase, the client's money and the receipt by handover. The first of each has the order's own id, so every mark is the one it always was. Nothing is converted. What 0.23.1 began goes on, and a browser that was not reloaded yet can stay at the table.

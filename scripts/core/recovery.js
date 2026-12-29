@@ -105,7 +105,7 @@ export function refundPlan(order, a, proofs) {
  */
 function resetPlan(proofs) {
   const adjust = [], blocked = [], short = [], sums = new Map(), t = proofs.time;
-  for (const x of proofs.tied ?? []) blocked.push(`${x.name} from this deal went on into another deal${x.who ? ` (${x.line} for ${x.who})` : ''}. Undo that one first, or settle it at the table.`);
+  for (const x of proofs.tied ?? []) blocked.push(x.unsure ? `Some of these goods are not where this deal left them, and ${x.name}${x.who ? ` (${x.line} for ${x.who})` : ''} may be one of them. Its old record doesn't say. Nothing is given back by itself: settle it at the table.` : `${x.name} from this deal went on into another deal${x.who ? ` (${x.line} for ${x.who})` : ''}. Undo that one first, or settle it at the table.`);
   for (const x of [proofs.buy, ...(proofs.wallets ?? [])]) {
     if (x.paid === null || x.paid === 0 || x.refunded !== null) continue;
     if (!x.exists) { blocked.push('A character in this deal no longer exists.'); continue; }

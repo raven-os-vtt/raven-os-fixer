@@ -14,9 +14,12 @@ import { dealerPrice } from '../scripts/core/deal.js';
 import { npcTotal, feeFor, goodsPay } from '../scripts/core/orders.js';
 import { coversOf } from '../scripts/core/haggle.js';
 
-const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'), OLD = (() => { try { const dir = mkdtempSync(join(tmpdir(), 'rfx-old-')); execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['-C', HERE, 'archive', '430a59d', 'scripts'], { maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'ignore'] }) }); return dir; } catch { return null; } })();
-const opts = { skip: OLD ? false : 'the 0.23.1 commit is not here' }; test.after(() => { if (OLD) rmSync(OLD, { recursive: true, force: true }); });
-const NEW = undefined, is = (c) => c.root !== OLD; // is this browser on the new version?
+/** Which version the "old" side is: 0.23.1, or with RFX_OLD another commit. */
+const FROM = process.env.RFX_OLD || '430a59d', C1 = 'e006cfd';
+const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'), code = (commit) => { try { const dir = mkdtempSync(join(tmpdir(), 'rfx-old-')); execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['-C', HERE, 'archive', commit, 'scripts'], { maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'ignore'] }) }); return dir; } catch { return null; } }, OLD = code(FROM), OLD24 = code(C1);
+const opts = { skip: OLD ? false : 'the 0.23.1 commit is not here' }; test.after(() => { for (const d of [OLD, OLD24]) if (d) rmSync(d, { recursive: true, force: true }); });
+/** By name, never by leaving it out: until 0.24.1 this was `undefined`, which the simulated world read as "the version it started with", so nothing here ever changed over. */
+const NEW = HERE, is = (c) => c.root === HERE; // is this browser on the new version?
 
 const run = async (w) => { for (let i = 0; i < 2; i++) { await w.gm.executor.reconcile(); await w.settle(); } };
 const O = (w, id) => w.order(id, w.gm), say = async (w, who, type, id, x = {}) => { await w[who].store.appendNext(type, id, { attempt: O(w, id).attempt, ...x }); await w.settle(); await run(w); };
@@ -45,15 +48,19 @@ const DEALS = {
 const books = (w) => { const o = O(w, 'o'), f = (id) => w.A(id).flags[MOD] ?? {}, keys = (x) => Object.entries(x ?? {}).sort(); return { state: o.state, charge: o.charge, fee: o.fee?.total ?? null, eb: [w.eb('RONIN'), w.eb('IVARS')], hours: w.bank('IVARS') + 8 * w.daysOf('IVARS'),
   things: ['RONIN', 'IVARS', 'STASH'].flatMap((a) => w.A(a).items.filter((i) => i.type !== 'role').map((i) => `${a}:${i.name}:${['hold', 'order', 'extra', 'kept'].filter((k) => i.flags?.[MOD]?.[k]).join('+')}`)).sort(), marks: ['RONIN', 'IVARS'].map((a) => [keys(f(a).paid), keys(f(a).refunded), keys(f(a).hours?.tx), keys(f(a).hours?.rtx)]), result: o.result, lines: w.A('IVARS').system.wealth.transactions }; };
 const start = async (root) => { const w = await world({ buyer: 9000, fixer: 9000, days: 5, handOff: true, root }); w.s.run('gm', { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.steven': 3 }] }); w.s.run('gm', { op: 'createItems', actor: 'STASH', items: structuredClone(STASHED), keepId: true }); await w.settle(); return w; };
-const swap = async (w, whom, root) => { for (const id of whom) { w[id].close(); w[id] = await w.join(id, root); } await w.settle(); };
+const swap = async (w, whom, root) => { assert.ok(root, 'say which version'); for (const id of whom) { w[id].close(); w[id] = await w.join(id, root); assert.equal(w[id].root, root); } await w.settle(); };
 const play = async (deal, root, at = -1, whom = ['gm', 'peon', 'steven'], to = NEW) => { const w = await start(root); for (const [i, act] of deal.entries()) { if (i === at) await swap(w, whom, to); await act(w); } if (at === deal.length) { await swap(w, whom, to); await run(w); } const b = books(w); w.close(); return b; };
 
 test('the old side really is the old version: its claims have no record of parts, purchase and handover, the new ones do', opts, async () => {
+  const w = await start(OLD); await ask('o', 5)(w); await swap(w, ['gm', 'peon', 'steven'], NEW); await lock('o')(w); assert.ok(O(w, 'o').claim.plan.job, 'after the update it is the new version that claims'); w.close();
   for (const [root, has] of [[OLD, false], [NEW, true]]) { const w = await start(root); for (const act of DEALS['five for a crewmate, money off'].slice(0, 3)) await act(w); const o = O(w, 'o'); assert.equal(!!o.claim.plan.job, has); assert.equal(!!o.haggle.buy.covers, has); w.close(); }
 });
 for (const [name, deal] of Object.entries(DEALS)) test(`updated in the middle of it: ${name}`, opts, async () => {
   const old = await play(deal, OLD); assert.deepEqual(await play(deal, NEW), old, 'the new version alone comes to the same');
   for (let at = 1; at <= deal.length; at++) assert.deepEqual(await play(deal, OLD, at), old, `updated before step ${at + 1}`);
+});
+for (const [name, deal] of Object.entries(DEALS)) test(`the same from 0.24.0: ${name}`, { skip: OLD24 ? false : 'that commit is not here' }, async () => {
+  const old = await play(deal, OLD24); assert.deepEqual(await play(deal, NEW), old); for (let at = 1; at <= deal.length; at++) assert.deepEqual(await play(deal, OLD24, at), old, `updated before step ${at + 1}`);
 });
 for (const [name, deal] of Object.entries(DEALS)) test(`one browser is still on the old version: ${name}`, opts, async () => {
   const old = await play(deal, OLD);
@@ -66,7 +73,7 @@ for (const [first, then] of [['old', 'new'], ['new', 'old']]) test(`the GM's bro
     for (const step of ['claim', 'hold', 'time', 'buy', 'stock', 'extra', 'wallet', 'item']) {
       const w = await start(OLD); await swap(w, ['gm'], root[first]); w.gm.executor.testing.failAfter = step; let dead = false;
       for (const act of deal) { await act(w).catch((e) => { if (!/died|test stop|busy/.test(e.message)) throw e; });
-        if (!dead && w.gm.executor.testing.failAfter === null) { dead = true; died++; w.gm.close(); const next = await w.join('gm2', root[then]); await w.wait(90); await w.takeOver(next); w.gm = next; await run(w); } }
+        if (!dead && w.gm.executor.testing.failAfter === null) { dead = true; died++; w.gm.close(); const next = await w.join('gm2', root[then]); assert.equal(next.root, root[then]); await w.wait(90); await w.takeOver(next); w.gm = next; await run(w); } }
       const now = books(w), where = step === 'item' && !process.env.PLACE ? (b) => ({ ...b, result: { ...b.result, place: undefined } }) : (b) => b; // where it lies is only in the head of the browser that moved it, in both versions
       assert.deepEqual(where(now), where(right), `deal ${name}, died after ${step}`); w.close();
     } }
@@ -84,4 +91,23 @@ test('two GMs at the same moment, one on each version: every deal is settled onc
     for (const act of deal) { const bg = [other.executor.reconcile()]; if (r(2)) bg.push(w.wait(r(9)).then(() => other.executor.reconcile())); await act(w); await Promise.all(bg); await w.settle(); }
     await run(w); await other.executor.reconcile(); await w.settle(); const now = books(w); delete now.lines; const was = { ...right }; delete was.lines; assert.deepEqual(now, was, `run ${i}, deal ${name}`); w.close();
   }
+});
+
+/* ---------------- one rifle through several deals, across versions (0.24.1) ---------------- */
+const things = (w, a) => w.A(a).items.filter((i) => i.type !== 'role' && i._id !== 'mine'), sums = (w) => [w.eb('RONIN'), w.eb('IVARS'), things(w, 'RONIN').length, things(w, 'IVARS').length, 40 - w.bank('IVARS') - 8 * w.daysOf('IVARS')];
+const carry = async (w) => { const its = structuredClone(things(w, 'RONIN')); w.s.run('gm', { op: 'createItems', actor: 'IVARS', items: its.map(({ _id, ...i }) => i) }); w.s.run('gm', { op: 'deleteItems', actor: 'RONIN', ids: its.map((i) => i._id) }); await w.settle(); };
+const round = (id) => async (w) => { if (id !== 'a') await carry(w); await ask(id, 1)(w); if (id === 'a') { await lock(id)(w); await buy(id)(w); } else { const c = (await w.steven.own.ownChoices(w.order(id, w.steven), RIFLE)).find((x) => !x.no && x.items[0].id !== 'mine'); await lock(id, { source: { kind: 'own', from: c.from, items: c.items } })(w); } await give(id)(w); await pay(id)(w); assert.equal(O(w, id).state, 'delivered'); };
+const TIED = /into another deal/, DOUBT = /old record doesn't say/, no = async (w, id, why) => { const was = sums(w); await assert.rejects(w.gm.executor.gmUndo(id), why); await run(w); assert.deepEqual([O(w, id).state, ...sums(w)], ['delivered', ...was]); };
+for (const [name, root] of [['0.23.1', () => OLD], ['0.24.0', () => OLD24]]) test(`one rifle sold three times, updated from ${name} somewhere on the way: nothing is given back over a deal that stands, or where nobody can tell`, { skip: root() ? false : 'that commit is not here' }, async () => {
+  for (let at = 1; at <= 3; at++) {
+    const w = await start(root()); for (const [i, id] of ['a', 'b', 'c'].entries()) { if (i === at) await swap(w, ['gm', 'peon', 'steven'], NEW); await round(id)(w); } if (at === 3) await swap(w, ['gm', 'peon', 'steven'], NEW);
+    // The old version kept one step only: what it did to the third deal can't be told any more, and that is said.
+    const lost = at === 3; await no(w, 'a', lost ? DOUBT : TIED); await no(w, 'b', TIED);
+    await undo('c')(w); assert.equal(O(w, 'c').state, 'refunded'); await no(w, 'a', lost ? DOUBT : TIED); await undo('b')(w); assert.equal(O(w, 'b').state, 'refunded'); assert.deepEqual(sums(w).slice(2, 4), [0, 1]);
+    if (lost) { await no(w, 'a', DOUBT); assert.deepEqual(sums(w).slice(0, 2), [8500, 9000], 'he keeps the rifle and nobody is paid twice'); } else { await undo('a')(w); assert.deepEqual(sums(w), [9000, 9000, 0, 0, 0]); } w.close();
+  }
+});
+test('a GM still on 0.24.0 sells it on in between: the new version notices that a step is missing, or still knows', { skip: OLD24 ? false : 'that commit is not here' }, async () => {
+  for (const by of ['b', 'c']) { const w = await start(NEW); for (const id of ['a', 'b', 'c']) { if (id === by) await swap(w, ['gm'], OLD24); await round(id)(w); if (id === by) await swap(w, ['gm'], NEW); }
+    await no(w, 'b', TIED); await no(w, 'a', /into another deal|old record doesn't say/); await undo('c')(w); await no(w, 'a', /into another deal|old record doesn't say/); await undo('b')(w); assert.deepEqual(sums(w).slice(2, 4), [0, 1]); const v = w.gm.executor.assessOrder('a').refund; if (v.ok) { await undo('a')(w); assert.deepEqual(sums(w), [9000, 9000, 0, 0, 0]); } else assert.match(v.blocked.join(), DOUBT); w.close(); }
 });
