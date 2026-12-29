@@ -81,7 +81,8 @@ test('one rifle, two jobs: the second hears it is set aside, and keeps his job',
 });
 test('not his: a stash he cannot open, a shop, the buyer\'s own things, and his own order', async () => {
   const w = await setup({ stash: WIDOW() }); await ask(w); const c = await pick(w, 'o1'); w.s.run('gm', { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.steven': 0 }] }); await w.settle(); assert.equal(await pick(w, 'o1'), undefined); await send(w, 'o1', c); await run(w); assert.match(w.order('o1').returned.reason, /not yours to take/);
-  w.s.run('gm', { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.steven': 3, 'flags.cyberpunk-red-core.container-type': 'shop' }] }); await w.settle(); assert.equal(await pick(w, 'o1'), undefined); w.close();
+  w.s.run('gm', { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.steven': 3, 'flags.cyberpunk-red-core.container-type': 'shop' }] }); await w.settle(); assert.equal(await pick(w, 'o1'), undefined);
+  w.s.run('gm', { op: 'updateActors', updates: [{ _id: 'STASH', 'flags.cyberpunk-red-core.container-type': 'stash', 'flags.pneuma-crewtools': { projectsFor: 'IVARS' } }] }); await w.settle(); assert.equal(await pick(w, 'o1'), undefined, 'what a Tech is working on is no stock'); w.close();
 });
 test('part of a stack: only that many leave, the rest stays; called off or undone, the stack is whole again', async () => {
   const stack = { _id: 'box', type: 'ammo', name: AMMO.name, _stats: { compendiumSource: AMMO.uuid }, system: { amount: 50, variety: 'rifle' }, flags: {} };
