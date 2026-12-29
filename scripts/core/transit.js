@@ -19,6 +19,8 @@ export function leadHours(category, source = 'open', table = DEFAULT_LEAD) {
   const h = table[category] ?? 0; return source === 'ask' ? h / 2 : h;
 }
 
+/** Goods ordered together arrive together, with the slowest of them. lines: [{ category, kind }] */
+export const leadOf = (lines, table = DEFAULT_LEAD) => Math.max(0, ...lines.map((l) => leadHours(l.category, l.kind, table)));
 /** Has it still to arrive? `at` 0 is "a GM said it is here". */
 export const onTheWay = (eta, now) => !!eta && Number(now) < eta.at;
 /** How far along it is, 0 to 100. */

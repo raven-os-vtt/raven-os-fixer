@@ -25,17 +25,21 @@ import { pick01 } from './ids.js';
 export const SMALL = 100;
 /** Does buying this mean meeting a dealer? Judged by the price of one, like how long it takes to arrive. */
 export const hasDealer = (unitPrice) => unitPrice > SMALL;
+/** Goods bought together: one meeting for all of it, when there is anything among them that takes one. */
+export const listDealer = (lines) => lines.some((l) => hasDealer(l.unitPrice));
 /** What the dealer asks for all of it: the market price, or what a GM made of it. */
 export const asking = (o) => o.ask?.total ?? o.track?.list ?? o.line.unitPrice * o.line.qty;
 /** What the Fixer pays him: with a won Haggle less, unless he takes one extra unit instead. */
 export const dealerPrice = (o, deal = o.buy?.deal ?? o.deal) => (dealHolds(o) && deal !== 'extra' ? wonPrice(o, asking(o)) : asking(o));
 
+/** A list: is money or a thing on its way from a dealer to him this very moment? Then nobody walks out until it has landed. */
+export const moving = (o) => !!o.buys?.some((b) => b.state === 'settling' && !b.steps.stock && (b.gates.buy || b.steps.buy));
 /** The goods are here and the dealer waits for the Fixer. */
 export const atDealer = (o) => !!o.track?.dealer && o.state === 'settling' && !!o.steps.time && !o.steps.buy && !!o.paused && o.paused.kind !== 'transit';
 /** The Fixer has the goods and nobody has paid him yet. */
 export const onHim = (o) => !!o.track && o.state === 'settling' && !!o.steps.stock && !o.steps.wallet;
 /** May this deal still be ended by the people in it? Not once money is about to move for good. */
-export const canEnd = (o) => !!o.track && o.state === 'settling' && !o.steps.wallet && !o.gates.wallet && !(o.gates.buy && !o.steps.buy);
+export const canEnd = (o) => !!o.track && !o.of && !moving(o) && o.state === 'settling' && !o.steps.wallet && !o.gates.wallet && !(o.gates.buy && !o.steps.buy);
 const TALK = ['say', 'shit'];
 /** Has the dealer or client a GM plays made up his mind? 'hand', 'rob', 'off', 'take', 'gone', or null. */
 export const verdict = (o) => (o.meet && !TALK.includes(o.meet.go) ? o.meet.go : null);
@@ -65,6 +69,7 @@ export function bidLine(o, noFee = false) { if (o.bid?.note) return o.bid.note; 
 /** Where a deal on the track is, in one word. For messages and lists: 'way', 'found', 'dealer', 'has', 'ready', 'paid', 'held'; null: not on the track, or over. */
 export function stage(o) {
   if (!o.track || o.state !== 'settling') return null;
+  if (o.buys && !o.steps.stock) return 'parts'; // several things, and not all of them are here
   if (o.paused?.kind === 'transit') return 'way';
   if (o.paused?.kind === 'dealer') return 'dealer';
   if (atDealer(o)) return o.buy ? 'held' : 'found';
@@ -75,9 +80,16 @@ export function stage(o) {
 export function trackOf(o, { live = o.live } = {}) {
   if (['cancelled', 'declined', 'resolved'].includes(o.state)) return null; // it never got anywhere
   if (!live || !o.fixerActorId || o.fixerActorId === o.customerActorId || (o.claim?.live && !o.track)) return null;
+  if (o.buys) return listTrack(o);
   const s = o.steps ?? {}, over = o.state === 'delivered', dealer = o.track ? o.track.dealer : o.source?.kind !== 'own' && hasDealer(o.line.unitPrice);
   const list = [['ordered', 'Ordered', true], ['negotiation', 'Negotiation', !!o.claim || !(['requested', 'accepted', 'revised'].includes(o.state) || (o.state === 'approval' && o.held?.state !== 'ready'))], ['sourcing', 'Sourcing', !!s.buy || (dealer && atDealer(o))], ...(dealer ? [['dealer', 'The dealer', !!s.stock]] : []), ['ready', o.npc ? 'The client' : "Order's ready", o.npc ? !!s.wallet || over : !!o.hands.fixer], ...(o.npc ? [] : [['paid', 'Paid', over]])];
   let now = !['refunded', 'ended', 'refunding'].includes(o.state);
   return list.map(([id, label, done]) => { const at = done ? 'done' : now ? 'now' : ''; if (!done) now = false; return { id, label, at, tip: STEP[o.npc && id === 'ready' ? 'client' : id] }; });
 }
-const STEP = { ordered: 'Asked for.', negotiation: 'The price, both Haggles and the delivery are settled here, before any sourcing hours are spent.', sourcing: "The Fixer's hours are spent and the goods are on their way.", dealer: 'Found it. The Fixer buys it from the dealer with their own money.', ready: 'The Fixer has the goods and says when they are ready.', client: 'The Fixer meets the client, hands it over and is paid.', paid: 'The buyer pays, with a click of their own.' };
+/** A list has the same track without the dealer: there may be several of them, and each says so on its own. */
+function listTrack(o) {
+  const over = o.state === 'delivered', all = !!o.steps.stock || over; let now = !['refunded', 'ended', 'refunding'].includes(o.state);
+  return [['negotiation', 'Negotiation', !!o.claim || over], ['sourcing', 'Sourcing', all], ['have', o.npc ? 'You have it' : 'All of it', !!o.hands.fixer || over], o.npc ? ['client', 'The client', !!o.steps.wallet || over] : ['paid', 'Paid', over]]
+    .map(([id, label, done]) => { const at = done ? 'done' : now ? 'now' : ''; if (!done) now = false; return { id, label, at, tip: STEP[id] }; });
+}
+const STEP = { have: 'Everything on the list is there. It is handed over together.', ordered: 'Asked for.', negotiation: 'The price, both Haggles and the delivery are settled here, before any sourcing hours are spent.', sourcing: "The Fixer's hours are spent and the goods are on their way.", dealer: 'Found it. The Fixer buys it from the dealer with their own money.', ready: 'The Fixer has the goods and says when they are ready.', client: 'The Fixer meets the client, hands it over and is paid.', paid: 'The buyer pays, with a click of their own.' };

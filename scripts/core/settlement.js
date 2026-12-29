@@ -6,12 +6,13 @@
 import { operatorCap, retailOk, DEFAULT_REACH } from './reach.js';
 import { categoryOf, purchaseUnit, lineTotal, reviewFlags } from './prices.js';
 import { resolveOverride, filterOffers } from './overrides.js';
-import { fixerSourcingHours, retailHours, spendHours } from './hours.js';
+import { fixerSourcingHours, purchaseHours, retailHours, spendHours, DEFAULT_ACTIVITIES } from './hours.js';
 import { identityWait } from './identity.js';
-import { handoffsOf, npcTotal, bonusFor } from './orders.js';
+import { handoffsOf, npcTotal, bonusFor, goodsPay } from './orders.js';
 import { wonPrice, dealOf, dealHolds } from './haggle.js';
-import { jobFor } from './requisition.js';
-import { hasDealer } from './deal.js';
+import { jobFor, listJob, listTotal, unitsIn } from './requisition.js';
+import { termsFor } from './job.js';
+import { hasDealer, listDealer } from './deal.js';
 import { sourceProblem } from './merchants.js';
 
 /**
@@ -27,6 +28,7 @@ import { sourceProblem } from './merchants.js';
  * A result with `wait` means "not yet": the order stays Ready and nothing moves.
  */
 export function buildPlan(order, facts) {
+  if (order.of) return buyPlan(order, facts);
   if (order.npc) return npcPlan(order, facts);
   const problems = [];
   const { product, customer, fixer } = facts;
@@ -155,6 +157,59 @@ function npcPlan(order, facts) {
     time: t.time, ...(mine && facts.own?.own ? { own: facts.own.own } : {}), ...(track ? { track: true, dealer: !mine && hasDealer(quoted.price), list: mine ? 0 : lineTotal(quoted.price, order.line.qty), handoff: ['fixer', 'npc'] } : npc.play || order.kept ? { handoff: ['npc'] } : {}), // before the track his own click was the Fixer's side
   };
 }
+/* ---------------- a requisition for several things (0.25.0) ---------------- */
+
+/**
+ * One purchase of a list: everything he gets from one supplier in one go. The same questions as for an order, thing by thing, and one more: is it still what he
+ * said yes to? What it costs and how long it takes were on the button (`quote`). Anything else than that comes back to him before a single hour is spent.
+ * facts: as for an order, with `products` by line id instead of `product`, and `job`: the requisition as it is now.
+ */
+function buyPlan(buy, facts) {
+  const no = (...problems) => ({ ok: false, problems }), { fixer, customer, job } = facts, own = buy.source?.kind === 'own', T = facts.activities ?? DEFAULT_ACTIVITIES;
+  if (!fixer?.exists) return no('The Fixer character is missing.');
+  if (!fixer.identity?.ok) return identityWait('fixer', buy.fixerActorId, fixer.identity);
+  if (!job.npc) {
+    if (!customer?.exists) return no('The customer character is missing.');
+    if (!customer.identity?.ok) return identityWait('customer', job.customerActorId, customer.identity);
+    if (!fixer.sameGroup) return giveBack('You are not in the same crew any more.');
+  }
+  const goods = [];
+  for (const l of buy.lines) {
+    const product = facts.products?.[l.id]; if (!product || product.uuid !== l.uuid) return giveBack(`${l.name} is no longer in the catalogue.`);
+    const price = job.npc ? job.lines.find((x) => x.id === l.id).unitPrice : product.price; // an NPC's offer keeps the prices it was written with
+    if (l.unitPrice !== price) return giveBack(`${l.name} costs ${price}eb now, not ${l.unitPrice}eb. Look at it again before you lock it in.`);
+    const bad = offerProblems({ ...product, price }, facts); if (bad.length) return giveBack(`${l.name}: ${bad.join(' ')}`);
+    if (resolveOverride(product, facts.overrides).status === 'restricted' && !job.approved) return { ok: false, needsApproval: true, problems: ['Restricted item: needs GM approval.'] };
+    const why = cannotGet({ ...buy, line: l, source: l.source, customerActorId: job.npc ? null : job.customerActorId }, { ...product, price }, fixer.rank, facts); if (why) return giveBack(why);
+    const unit = purchaseUnit(product); goods.push({ part: l.id, uuid: product.uuid, name: product.name, qty: l.qty, unitSize: unit.size, amount: l.qty * unit.size, category: categoryOf(price, facts.tiers), kind: l.source.kind });
+  }
+  const list = own ? 0 : listTotal(buy.lines), cost = own ? 0 : dealHolds(buy) && dealOf(buy) === 'off' ? wonPrice(buy, list) : list, hours = purchaseHours(goods, T);
+  if (buy.deal !== 'extra' && buy.extraPart) return giveBack('The free one you chose is not part of this deal any more. Look at it again.');
+  const q = buy.quote; if (q && (q.total !== cost || q.hours !== hours)) return giveBack(`${q.total !== cost ? `It costs ${cost}eb now, not ${q.total}eb` : `It takes ${hours}h now, not ${q.hours}h`}. Look at it again before you lock it in.`);
+  const t = timeFor(buy.fixerActorId, 'fixer', fixer, hours, facts.live); if (!t.time) return t;
+  return { ok: true, problems: [], charge: 0, supplierCost: cost, goods, wallets: [], time: t.time, track: true, dealer: !own && listDealer(buy.lines), list, ...(own ? { own: facts.own.own } : {}),
+    deliver: { uuid: buy.line.uuid, name: buy.line.name, amount: unitsIn(buy.lines), qty: unitsIn(buy.lines), unitSize: 1, to: null, mode: 'npc' },
+    job: { v: 2, id: job.id, purchase: { id: buy.id, supplier: buy.supplier, units: buy.lines.map((l) => ({ part: l.id, qty: l.qty })), hours: t.time.charge ? hours : 0 } } };
+}
+/** What `buyPlan` will say it costs and takes: the quote on the button. lines: [{ ...line, unitPrice, source }]; `buy` carries haggle, deal and extraPart. */
+export function quoteFor(buy, { tiers, activities } = {}) {
+  const own = buy.lines[0]?.source?.kind === 'own', list = own ? 0 : listTotal(buy.lines), won = !own && dealHolds(buy);
+  return { list, total: won && dealOf(buy) === 'off' ? wonPrice(buy, list) : list, hours: purchaseHours(buy.lines.map((l) => ({ category: categoryOf(l.unitPrice, tiers), qty: l.qty, kind: l.source.kind })), activities ?? DEFAULT_ACTIVITIES) };
+}
+/**
+ * What the client and he are held to from the first purchase on, kept in that purchase's claim: the terms, and the plan for the one meeting. The trip is half an
+ * hour of its own, spent once, apart from what any purchase takes.
+ */
+export function jobClaim(job, facts) {
+  const t = termsFor(job, job.sending ?? {}), delivered = t.handoff === 'delivery', bonus = job.npc ? bonusFor(job.npc, t.handoff, t.met) : 0, fee = t.fee?.total ?? 0, trip = delivered ? (facts.activities ?? DEFAULT_ACTIVITIES).arrangeDelivery : 0;
+  const pays = facts.fixer.time?.kind === 'off' ? 0 : trip, goods = job.npc ? goodsPay(job) : t.charge, n = unitsIn(job.lines);
+  const plan = { ok: true, problems: [], charge: t.charge, supplierCost: 0, track: true, dealer: false, list: 0, wallets: [], handoff: ['fixer', job.npc ? 'npc' : 'customer'],
+    time: { actorId: job.fixerActorId, hours: pays, charge: pays > 0, known: true }, deliver: { uuid: 'list', name: job.line.name, amount: n, qty: n, unitSize: 1, to: job.npc ? null : job.customerActorId, mode: job.npc ? 'npc' : 'inventory' }, unit: { size: 1, label: '' },
+    ...(job.npc ? { npc: { name: job.npc.name, handoff: t.handoff, bonus, condition: !!job.npc.condition, ...(fee ? { fee } : {}) } } : {}), job: listJob(job, { goods, fee, bonus, hours: pays }) };
+  const { created, customerUserId, customerActorId, fixerUserId, fixerActorId, routeId, delivery, npc, who } = job;
+  return { plan, terms: { ...t, haggle: { sale: job.haggle.sale } }, ask: { created, time: created, author: customerUserId, customerUserId, customerActorId, fixerUserId, fixerActorId, routeId, delivery, who, ...(npc ? { npc: { ...npc } } : {}), lines: job.lines.map((l) => ({ ...l })), total: job.originalTotal } };
+}
+
 /** What a Fixer of this rank can go and find: null, or the highest price of one item. */
 export const beyondReach = (price, rank, reach = DEFAULT_REACH) => (price > operatorCap(rank, reach) ? operatorCap(rank, reach) : null);
 /**

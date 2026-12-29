@@ -7,7 +7,11 @@
  *
  * Every order so far has one of each. The first of each carries the order's own id, so the marks on wallets, hours and items are
  * the ones they always were: an order that was begun by an older version goes on, and a browser that has not been reloaded yet
- * finds what a newer one did. A second purchase or handover would get an id of its own; nothing makes one yet.
+ * finds what a newer one did.
+ *
+ * A requisition for several things (0.25.0) has a list of parts (`lines`), a purchase for every supplier it buys from (`buys`) and one handover.
+ * Each purchase has an id of its own, made of the requisition, the supplier and how many times he bought there before (`buyId`): known at the moment
+ * he haggles, so a deal can name the purchase it is for, and the same however many windows are open. core/job.js replays it.
  *
  * The claim keeps this record (`plan.job`). What was agreed is read from there, never worked out again by a later version. A claim
  * from before 0.24.0 has none: it is read from the order, and comes to the same ids.
@@ -35,7 +39,53 @@ export function jobFor(order, { hours = { purchase: 0, handover: 0 }, fee = 0, b
 }
 /** The record this order was claimed with, or what an older claim comes to. */
 export const jobOf = (order, plan = order.claim?.plan) => { const j = plan?.job; return j?.v === 1 && j.purchases?.length && j.handovers?.length ? j : jobFor(order); };
-/** The marks of an order with one purchase and one handover: { hours, dealer, client }. */
-export const keysOf = (order, plan) => { const j = jobOf(order, plan); return { hours: hoursKey(j.purchases[0]), dealer: dealerKey(j.purchases[0]), client: clientKey(j.handovers[0]) }; };
+/** The marks of an order with one purchase and one handover: { hours, dealer, client }. A purchase of a list, and the list itself, carry their own ids: hours and dealer with the first, the trip and the client's money with the second. */
+export const keysOf = (order, plan) => { if (order.of || isList(order)) return { hours: order.id, dealer: `${order.id}-buy`, client: order.id }; const j = jobOf(order, plan); return { hours: hoursKey(j.purchases[0]), dealer: dealerKey(j.purchases[0]), client: clientKey(j.handovers[0]) }; };
 /** What one handover came to, for the receipt. `waived`: agreed, and let go at the meeting. */
 export const receiptOf = (job, { agreed, paid, fee = 0, bonus = 0 }) => { const h = job.handovers[0]; return { handover: h.id, units: h.units, agreed, paid, waived: Math.max(0, agreed - paid), goods: paid - fee - bonus, fee, bonus }; };
+
+/* ---------------- a requisition for several things (0.25.0) ---------------- */
+
+/** A list has 2 to this many different things on it. */
+export const LIST_MAX = 20;
+/** Is this order for several things? Then its goods and purchases are in `lines` and `buys`, and its own `line` only says "8 items". */
+export const isList = (o) => Array.isArray(o?.buys);
+/** The lines of any order, each with where it comes from. An order for one thing has one, under the order's own id. */
+export const linesOf = (o) => o.lines ?? [{ ...o.line, id: o.id, source: o.source }];
+/** An order and, for a list, its purchases: everything that holds goods, hours or a dealer. */
+export const withBuys = (orders) => orders.flatMap((o) => (isList(o) ? [o, ...o.buys] : [o]));
+/** Whom one line is bought from, as one word that can be part of an id. An ordinary search in a trade finds one dealer of that trade. */
+export const lineSupplier = (source, line) => (source?.kind === 'own' ? `own_${line.id}` : source?.merchantId || `open_${line.trade ?? 'other'}`);
+export const isOpenSupplier = (s) => String(s).startsWith('open');
+export const buyId = (orderId, supplier, n = 1) => `${orderId}-${supplier}-${n}`;
+/** The requisition a purchase belongs to. An order's own id has no dash in it. */
+export const jobIdOf = (id) => String(id).split('-')[0];
+export const linePrice = (l) => l.unitPrice * l.qty;
+export const listTotal = (lines) => lines.reduce((n, l) => n + linePrice(l), 0);
+/** "5 × Heavy Pistol" */
+export const lineText = (l) => (l.qty > 1 ? `${l.qty} × ${l.name}` : l.name);
+export const unitsIn = (lines) => lines.reduce((n, l) => n + l.qty, 0);
+/** A list as one line, for everything that shows or sums an order: "8 items" at the market price of all of it. */
+export const asOne = (lines) => (lines.length === 1 ? { ...lines[0] } : { uuid: 'list', name: `${unitsIn(lines)} items`, img: 'icons/svg/item-bag.svg', type: 'list', unitPrice: listTotal(lines), qty: 1, unitSize: 1 });
+/** The lines of a request made safe to use, with an id each; null when it is no list. */
+export function readLines(list) {
+  const whole = (n, low) => Number.isSafeInteger(n) && n >= low;
+  if (!Array.isArray(list) || list.length < 2 || list.length > LIST_MAX || !list.every((l) => l?.uuid && String(l.name ?? '').trim() && whole(l.unitPrice, 0) && whole(l.qty, 1) && l.qty <= 99) || new Set(list.map((l) => l.uuid)).size !== list.length || !Number.isSafeInteger(listTotal(list))) return null;
+  return list.map((l, i) => ({ id: `L${i + 1}`, uuid: l.uuid, name: l.name, img: l.img, type: l.type, trade: /^[a-z]{1,20}$/.test(l.trade ?? '') ? l.trade : null, unitPrice: l.unitPrice, qty: l.qty, unitSize: l.unitSize ?? 1 }));
+}
+/** `total` divided in whole eurobucks in proportion to `weights`: what is left over goes to those who were cut shortest, the earlier one first. The sum is always the total. */
+export function divide(total, weights) {
+  const all = weights.reduce((n, w) => n + w, 0), exact = weights.map((w) => (all ? (total * w) / all : total / weights.length)), out = exact.map(Math.floor);
+  const order = exact.map((x, i) => [x - out[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (let left = total - out.reduce((n, x) => n + x, 0), k = 0; left > 0; left--, k++) out[order[k % order.length][1]] += 1;
+  return out;
+}
+/** What each thing on the list, and each unit of it, is worth of an agreed total: by market price, once, over the lines as they were asked for (D47). */
+export function shareOut(lines, total) { const of = divide(total, lines.map(linePrice)); return lines.map((l, i) => ({ id: l.id, agreed: of[i], each: divide(of[i], Array.from({ length: l.qty }, () => 1)) })); }
+/** The record of a list, for its claim and its receipt: the parts with what was agreed for each unit. The purchases are added as they are made. */
+export function listJob(order, { goods, fee = 0, bonus = 0, hours = 0 }) {
+  const share = shareOut(order.lines, goods);
+  return { v: 2, id: order.id, parts: order.lines.map((l, i) => ({ id: l.id, uuid: l.uuid, name: l.name, qty: l.qty, size: l.unitSize ?? 1, price: l.unitPrice, agreed: share[i].agreed, each: share[i].each })), handover: { id: handoverId(order.id), hours, fee, bonus } };
+}
+/** One handover of a list: every unit, the purchase it came out of and what was agreed for it. */
+export const listReceipt = (order, job, { agreed, paid, fee = 0, bonus = 0 }) => ({ handover: job.handover.id, units: job.parts.map((p) => ({ part: p.id, qty: p.qty, from: order.buys.find((b) => b.lines.some((l) => l.id === p.id) && !!b.steps.stock)?.id ?? null, agreed: p.agreed })), agreed, paid, waived: Math.max(0, agreed - paid), goods: paid - fee - bonus, fee, bonus });

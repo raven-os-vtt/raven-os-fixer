@@ -10,6 +10,8 @@
  *   wallets: [{ actorId, exists, paid: delta | null, refunded: delta | null, wealth }],
  *   item:    { actorId, exists, want, have, name, amount, applies? (false: an NPC's order, nothing is put on a sheet) },
  *   buy?:    { actorId, exists, paid, refunded } the Fixer's payment to the dealer (0.13.0; only on a deal track)
+ *   buys?, times?: a list (0.25.0): the same as `buy` and `time`, one for each purchase (and the trip). `buy` and `time` then say what they add up to.
+ *   part?:   this is one purchase of a list: nobody pays the Fixer for it alone.
  *   goods?:  [{ actorId, ids, name, amount, stuck }] everything that carries this order's mark, wherever it is now (deal track)
  *   tied?:   [{ name, order, line, who }] goods of this deal that another deal was filled with (0.24.0; only on a deal track): that one comes first
  *   extra?:  the same shape, for the one extra unit a Haggle deal gives the Fixer (none: no such deal),
@@ -38,7 +40,8 @@ export function assess(order, proofs) {
   }
 
   const w = proofs.wallets ?? [], paid = w.filter((x) => x.paid !== null);
-  if (w.some((x) => !x.exists)) steps.wallet = { status: 'uncertain', text: 'A character in this order no longer exists.' };
+  if (proofs.part) steps.wallet = { status: 'na', text: 'The client pays for the whole list, when it is handed over.' };
+  else if (w.some((x) => !x.exists)) steps.wallet = { status: 'uncertain', text: 'A character in this order no longer exists.' };
   else if (paid.length === w.length && w.length) steps.wallet = { status: 'done', text: 'Payment made.' };
   else if (paid.length) steps.wallet = { status: 'done', partial: true, text: `Payment made for ${paid.length} of ${w.length} wallets.` };
   else if (mark.wallet) steps.wallet = { status: 'uncertain', text: 'The record says payment was made, but neither wallet carries this order\'s mark.' };
@@ -63,7 +66,7 @@ export function assess(order, proofs) {
 
   const list = (status) => STEPS.filter((s) => steps[s].status === status);
   const committed = {
-    eb: [...(b ? [b] : []), ...w].filter((x) => x.paid !== null).map((x) => ({ actorId: x.actorId, delta: x.paid, refunded: x.refunded })),
+    eb: [...(proofs.buys ?? (b ? [b] : [])), ...w].filter((x) => x.paid !== null).map((x) => ({ actorId: x.actorId, delta: x.paid, refunded: x.refunded })),
     hours: t?.applies && (t.charged !== null || t.spendDays) ? { actorId: t.actorId, hours: t.charged !== null ? t.charged : t.spendDays * DAY_HOURS, refunded: t.refunded } : null,
     items: i && i.applies !== false ? { actorId: i.actorId, have: i.have, want: i.want, name: i.name, amount: i.amount, delivered: steps.item.status === 'done' } : null,
     extra: x?.applies && steps.extra.status === 'done' ? { actorId: x.actorId, name: x.name, amount: x.amount } : null,
@@ -104,22 +107,24 @@ export function refundPlan(order, a, proofs) {
  * used, stacked with others) cannot be taken; that is said, not guessed. Something loaded or built into them stops it first.
  */
 function resetPlan(proofs) {
-  const adjust = [], blocked = [], short = [], sums = new Map(), t = proofs.time;
+  const adjust = [], blocked = [], short = [], sums = new Map();
   for (const x of proofs.tied ?? []) blocked.push(x.unsure ? `Some of these goods are not where this deal left them, and ${x.name}${x.who ? ` (${x.line} for ${x.who})` : ''} may be one of them. Its old record doesn't say. Nothing is given back by itself: settle it at the table.` : `${x.name} from this deal went on into another deal${x.who ? ` (${x.line} for ${x.who})` : ''}. Undo that one first, or settle it at the table.`);
-  for (const x of [proofs.buy, ...(proofs.wallets ?? [])]) {
+  for (const x of [...(proofs.buys ?? [proofs.buy]), ...(proofs.wallets ?? [])]) {
     if (x.paid === null || x.paid === 0 || x.refunded !== null) continue;
     if (!x.exists) { blocked.push('A character in this deal no longer exists.'); continue; }
     adjust.push({ kind: 'eb', actorId: x.actorId, amount: -x.paid, key: x.key }); sums.set(x.actorId, { sum: (sums.get(x.actorId)?.sum ?? 0) - x.paid, wealth: x.wealth });
   }
   for (const [actorId, { sum, wealth }] of sums) if (sum < 0 && wealth + sum < 0) short.push({ actorId, by: -(wealth + sum), needs: -sum });
   for (const g of proofs.goods ?? []) if (g.stuck) blocked.push(`${g.name} has something loaded or built in. Take that out first.`); else adjust.push({ kind: 'goods', actorId: g.actorId, ids: g.ids, name: g.name, amount: g.amount, ...(g.third ? { third: true } : {}), ...(g.back ? { back: true, gift: !!g.gift, place: g.place, ...(g.from ? { from: g.from } : {}), ...(g.stays ? { stays: true } : {}) } : {}) });
-  const hours = t?.applies ? t.charged ?? (t.spendDays ? t.spendDays * DAY_HOURS : null) : null;
-  if (hours && t.refunded === null) adjust.push({ kind: 'hours', actorId: t.actorId, amount: hours });
+  for (const t of proofs.times ?? [proofs.time]) {
+    const hours = t?.applies ? t.charged ?? (t.spendDays ? t.spendDays * DAY_HOURS : null) : null;
+    if (hours && t.refunded === null) adjust.push({ kind: 'hours', actorId: t.actorId, amount: hours, ...(t.key ? { key: t.key } : {}) });
+  }
   return { ok: !blocked.length && !short.length, blocked, adjust, short, nothing: !adjust.length };
 }
 
 /** Has anything already been given back for this order? Judged from the characters' own marks. */
-export const compensated = (proofs) => (proofs.time?.refunded ?? null) !== null || (proofs.buy?.refunded ?? null) !== null || (proofs.wallets ?? []).some((x) => (x.refunded ?? null) !== null);
+export const compensated = (proofs) => (proofs.time?.refunded ?? null) !== null || (proofs.times ?? []).some((x) => x.refunded !== null) || (proofs.buys ?? []).some((x) => x.refunded !== null) || (proofs.buy?.refunded ?? null) !== null || (proofs.wallets ?? []).some((x) => (x.refunded ?? null) !== null);
 /**
  * May a refund request be withdrawn (back to "Paused for review")? Only with positive proof that nothing was given
  * back, nothing has been started and no outcome is uncertain. Everything else stays with reconciliation.

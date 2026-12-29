@@ -8,6 +8,7 @@ import { products } from './catalogue.js';
 import { append, allEvents, allOrders, ledger, outboxOf } from './store.js';
 import { fixerCandidates, identity } from './crew.js';
 import { eventId } from '../core/ids.js';
+import { linesOf } from '../core/requisition.js';
 import { onPhones, tellGrant, trusts } from './people.js';
 import { STARTERS, readMerchant, readStock, stockable, STOCK_MAX, shelfOf, weekOf, contactsFrom, contactId, contactRev, knows, pendingOf } from '../core/merchants.js';
 
@@ -36,7 +37,7 @@ export const contacts = () => onPhones(recorded());
 export async function marketFor(order) {
   const s = order.source; if (!s || s.kind === 'open' || s.kind === 'own') return undefined;
   const merchant = merchantById(s.merchantId), c = contacts().find((x) => x.actorId === order.fixerActorId && x.merchantId === s.merchantId);
-  return { merchant, known: knows(c, order.live), trusted: trusts(order.fixerActorId, s.merchantId), shelf: merchant && s.kind === 'shelf' ? await shelf(merchant, s.week) : [], orders: allOrders() };
+  return { merchant, known: knows(c, order.live), trusted: trusts(order.fixerActorId, s.merchantId), shelf: merchant && linesOf(order).some((l) => l.source?.kind === 'shelf') ? await shelf(merchant, s.week) : [], orders: allOrders() };
 }
 
 /* ---- the Fixer goes looking ---- */

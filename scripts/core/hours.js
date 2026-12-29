@@ -48,6 +48,14 @@ export function fixerSourcingHours(category, { haggle = false, delivery = true, 
   const search = searchHours([{ category, qty }], { ask: source === 'ask' }, table);
   return (source === 'shelf' ? 0 : search) + table.contactSupplier + (delivery ? table.arrangeDelivery : 0) + (haggle ? table.haggle : 0);
 }
+/**
+ * One purchase of several things from one supplier (0.25.0): the search for what is not on their shelf, in groups, then the supplier once. The trip to the
+ * client is not in here. lines: [{ category, qty, kind }], kind 'open', 'ask' or 'shelf' (core/source.js). What he has already costs nothing to get.
+ */
+export function purchaseHours(lines, table = DEFAULT_ACTIVITIES) {
+  if (lines.every((l) => l.kind === 'own')) return 0; const seek = lines.filter((l) => l.kind !== 'shelf');
+  return (seek.length ? searchHours(seek, { ask: seek.some((l) => l.kind === 'ask') }, table) : 0) + table.contactSupplier;
+}
 /** Ordinary shopping methods are alternatives: charge the one used, once. */
 export const retailHours = (method = 'onlineRetail', table = DEFAULT_ACTIVITIES) => table[method];
 export const stockHours = (table = DEFAULT_ACTIVITIES) => table.fulfilFromStock;

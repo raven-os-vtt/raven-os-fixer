@@ -6,7 +6,7 @@
  * Not handled: 5–6 and 10 (pay for a Job) and 7–8 (half now, half in a month): they are not about the price of an order.
  * House rules: each attempt costs HAGGLE work hours (Lawless), a lost attempt leaves the original terms, no second try.
  */
-import { purchaseId } from './requisition.js';
+import { purchaseId, linePrice } from './requisition.js';
 
 export const SIDES = Object.freeze(['sale', 'buy']);
 /**
@@ -57,8 +57,20 @@ export function readCovers(e, order) {
  * it was about, then whoever claimed it (up to 0.24.0) counted it for the whole order, and that is what was agreed and paid. 0.24.1 and later write them down.
  */
 export function oldTerms(haggle, { plan, terms } = {}) { const b = haggle?.buy; if (!b?.old || !plan || (terms?.haggle?.buy ? terms.haggle.buy.covers : plan.job)) return haggle; const { covers, purchase, old, ...rest } = b; return { ...haggle, buy: rest }; }
+/* ---- a purchase of several things (0.25.0): the same rules, thing by thing ---- */
+const coverFor = (h, line) => h?.covers?.find((c) => c.part === line.id && c.uuid === line.uuid) ?? null;
+/** What of this purchase the deal is about: [{ line, qty, price }]. The price is the one at the roll; a thing that got cheaper since counts at what it costs. */
+export const coveredLines = (order) => (order.haggle?.buy?.purchase !== order.id ? [] : order.lines.map((line) => { const c = coverFor(order.haggle.buy, line); return { line, qty: Math.min(line.qty, c?.qty ?? 0), price: Math.min(line.unitPrice, c?.price ?? line.unitPrice) }; }).filter((x) => x.qty > 0));
+/** Which things of this purchase could he have one more of? */
+export const extraParts = (order) => (dealHolds(order) ? order.lines ? coveredLines(order).filter((x) => extraAllowed(x.qty, order.haggle.buy.rank)).map((x) => x.line.id) : extraAllowed(coveredQty(order), order.haggle.buy.rank) ? [order.id] : [] : []);
+/** The line the free one is of. */
+export const extraLine = (order) => (order.lines ? order.lines.find((l) => l.id === order.extraPart) ?? null : order.line);
+/** What a Haggle over these lines is about, written with the roll. `purchase` is the purchase it is for (core/requisition.js, buyId). */
+export const coversList = (purchase, lines) => ({ purchase, covers: lines.map((l) => ({ part: l.id, uuid: l.uuid, qty: l.qty, price: l.unitPrice })) });
+
 /** How many of the units he buys now his Haggle was about. */
 export function coveredQty(order) {
+  if (order.lines) return coveredLines(order).reduce((n, x) => n + x.qty, 0);
   const h = order.haggle?.buy; if (!h?.covers) return order.line.qty;
   return h.purchase !== purchaseId(order.id) ? 0 : Math.min(order.line.qty, h.covers.find((c) => c.part === order.id && c.uuid === order.line.uuid)?.qty ?? 0);
 }
@@ -68,11 +80,12 @@ export function coveredQty(order) {
  */
 export const dealHolds = (order) => !!order.haggle?.buy?.won && order.source?.kind !== 'own' && (order.haggle.buy.merchantId ?? null) === (order.source?.merchantId ?? null) && (!order.haggle.buy.covers || coveredQty(order) > 0);
 /** May he take one more instead? Counted over the units the deal is about. */
-export const extraOpen = (order) => dealHolds(order) && extraAllowed(coveredQty(order), order.haggle.buy.rank);
+export const extraOpen = (order) => (order.lines ? extraParts(order).includes(order.extraPart) : dealHolds(order) && extraAllowed(coveredQty(order), order.haggle.buy.rank));
 /** The deal an order really carries: 'extra' only when it was chosen, won and allowed. Never both. */
 export const dealOf = (order) => (order.deal === 'extra' && extraOpen(order) ? 'extra' : 'off');
 /** What the supplier's price for all of it (`total`) comes to with the money off. Only the units the deal is about get cheaper. */
-export const wonPrice = (order, total) => { const n = coveredQty(order), all = order.line?.qty, part = !order.haggle.buy.covers || n === all ? total : Math.round((total * n) / all); return total - share(part, order.haggle.buy.rank); };
+export const wonPrice = (order, total) => { if (order.lines) { const all = order.lines.reduce((n, l) => n + linePrice(l), 0), on = coveredLines(order).reduce((n, x) => n + x.qty * x.price, 0); return total - share(on === all || !all ? total : Math.round((total * on) / all), order.haggle.buy.rank); }
+  const n = coveredQty(order), all = order.line?.qty, part = !order.haggle.buy.covers || n === all ? total : Math.round((total * n) / all); return total - share(part, order.haggle.buy.rank); };
 /** A recorded attempt, read back: who won is worked out from the two totals, never taken from the record. */
 export function readAttempt(e) {
   const ok = SIDES.includes(e?.side) && [e.mine, e.theirs, e.rank].every(Number.isSafeInteger) && e.rank >= 1 && e.rank <= 10;
@@ -87,3 +100,10 @@ export function dieOf(roll) {
 }
 /** The key under which an attempt's work hours are charged: its own charge, apart from the order's. */
 export const haggleKey = (orderId, side) => `${orderId}-h${side}`;
+/**
+ * Every attempt of an order with its key (0.25.0): with the client, and one with each supplier. The first with a supplier keeps the key it always had, so the
+ * half hour an older version charged for it is found again.
+ */
+export const attemptsOf = (o) => [...(o.haggle?.sale ? [{ key: haggleKey(o.id, 'sale'), try: o.haggle.sale }] : []), ...(o.tries && Object.keys(o.tries).length ? Object.entries(o.tries).map(([supplier, t], i) => ({ key: i ? `${haggleKey(o.id, 'buy')}-${supplier}` : haggleKey(o.id, 'buy'), try: t })) : o.haggle?.buy && !o.of ? [{ key: haggleKey(o.id, 'buy'), try: o.haggle.buy }] : [])];
+/** Has he haggled with this supplier on this job? One try each (D49, D52): not again by another route, another window or a later purchase. */
+export const triedWith = (o, supplier) => o.tries?.[supplier] ?? null;
