@@ -22,14 +22,14 @@ export function watchDeck(all, h) {
   if (w) {
     const places = [...new Map([...w.fresh, ...w.there].flatMap((o) => o.at).map((a) => [a.id, a])).values()], shelf = w.fresh.some((o) => o.kind === 'shelf') || (!w.fresh.length && w.there.some((o) => o.kind === 'shelf'));
     const go = [...(w.order ? [{ to: 'job', text: 'Go to the job' }] : []), ...(!w.order ? places.map((a) => ({ to: a.id, text: a.id === w.actorId ? 'Open your sheet' : `Open ${a.name}` })) : []), ...(!w.order && shelf ? [{ to: 'shop', text: 'See it in the Shop' }] : [])];
-    const before = w.there.map((x) => x.say).join(' ');
+    const before = w.there.map((x) => x.where).join(', ');
     one = { ...r, item: w.item, uuid: w.item.uuid, mine: !w.of, job: !!w.order, label: w.of ? 'Your crew is looking for this' : w.order ? `For ${h.client(w.order)} · on a job` : w.since ? `Watching since ${h.since(w.since)}` : 'On your Watchlist',
       state: r.hit ? r.turn : w.of ? `${h.first(w.by)} is looking for one` : 'Watching',
-      note: w.gone ? 'This is not sold here any more, so nothing can turn up.' : w.hit ? w.hit : w.of ? (before ? `You could help: ${before}` : 'Nothing where you look.') : before ? `Nothing new. This was there before: ${before}` : 'Nothing yet.',
+      note: w.gone ? 'This is not sold here any more, so nothing can turn up.' : w.hit ? w.hit : w.of ? (before ? `You could help: there is one ${before}.` : 'Nothing where you look.') : before ? `Nothing new. You know about: ${before}.` : 'Nothing yet.',
       more: w.of ? `Only you see this. ${h.first(w.by)} is not told what you have: that is up to you.` : null, main: r.hit ? go[0] ?? null : null, go: r.hit ? go.slice(1) : go, keep: r.hit, got: r.hit && !w.order,
       share: w.of ? null : { any: h.crew.length > 0, ticks: h.crew.map((c) => ({ id: c.id, name: c.name, on: w.to === 'crew' || w.to.includes(c.id) })), all: h.crew.length > 1 ? { on: w.to === 'crew' } : null,
         note: !h.crew.length ? 'You are in no crew yet, so there is nobody to tell.' : `${w.to.length ? `${whom(w.to)[0].toUpperCase()}${whom(w.to).slice(1)} ${w.to === 'crew' || w.to.length === 1 || whom(w.to) === 'the whole crew' ? 'sees' : 'see'} it.` : 'Only you, until you tick somebody.'} They read the item and your name${w.order ? ', not the job, the client or your contacts' : ''}.` },
-      where: `Your own gear, and the stashes and vehicles you can use${h.fixer ? ', and the shelves of the people you know' : ''}.` };
+      where: h.fixer ? 'Your own gear, the stashes and vehicles you can use, and the shelves of the people you know.' : 'Your own gear, and the stashes and vehicles you can use.' };
   }
   return { sel, open: h.open && !!one, groups, one, empty: 'Nothing yet. Pick something in the Shop and choose “Keep an eye out”. It is free.', pick: lost ? 'That entry is no longer here. Pick one on the left.' : 'Pick something on the left.' };
 }

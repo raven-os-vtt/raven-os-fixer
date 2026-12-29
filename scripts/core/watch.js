@@ -88,13 +88,15 @@ export function step(w, opps, now) {
 /* ---------------- in words ---------------- */
 
 const list = (l) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
-/** Where something is: "In The Last Haiku", "On you". `me`: his own sheet. */
-export const placeText = (o, me) => { const t = list(o.at.map((a) => (a.id === me ? 'on you' : `in ${a.name}`))); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
+/** Where something is: "in The Last Haiku (“Widowmaker”)", "on you", "on Brass Tacks' shelf". `me`: his own sheet. */
+export function whereText(o, { name, me = null }) {
+  if (o.kind === 'shelf') return `on ${o.who}${/s$/i.test(o.who) ? "'" : "'s"} shelf`;
+  return `${list(o.at.map((a) => (a.id === me ? 'on you' : `in ${a.name}`)))}${o.text !== name && !/^\d+ × /.test(o.text) ? ` (${o.text})` : ''}`;
+}
 /** One opportunity as a sentence. A match by name alone says so, and is never called more than possible. */
 export function oppText(o, { name, me = null, qty = 1 }) {
   if (o.kind === 'shelf') return `${o.who} has ${qty > 1 ? `${qty} of them` : 'one'} this week.`;
-  const named = o.text !== name && !/^\d+ × /.test(o.text) ? `: ${o.text}` : '';
-  return `${placeText(o, me)}${named}.${o.sure ? '' : ' Only the name says it is the same thing: look at it first.'}`;
+  return `There ${qty > 1 ? `are ${qty}` : 'is one'} ${whereText(o, { name, me })}.${o.sure ? '' : ' Only the name says it is the same thing: look at it first.'}`;
 }
 /** May this character read that record? He has to be meant by it, and be in a crew with whoever wrote it, now and not only then. `groups` as core/groups.js settles them. */
 export function meant(wanted, { by, me }, groups) {

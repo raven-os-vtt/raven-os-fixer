@@ -19,9 +19,9 @@ import { joinContacts, syncSoon } from './foundry/people.js';
 import { STATUSES } from './core/overrides.js';
 import { deckStyle, openFixer, refreshFixer, onOffer, postFromForm, fixerTab } from './ui/app.js';
 import { joinConsole, tasks } from './foundry/console.js';
-import { look, watchPings, catchUp, restingBy, sayWatch } from './ui/pings.js';
+import { look, watchPings, catchUp, restingBy, sayWatch, dropWatch } from './ui/pings.js';
 import { isPlace } from './core/own.js';
-import { startWatch, lookSoon, lookNow, watched, eyeOf } from './foundry/watch.js';
+import { startWatch, lookSoon, lookNow, watched, eyeOf, watches } from './foundry/watch.js';
 import { watchNews } from './ui/news.js';
 import { gigForm } from './ui/gig-form.js';
 import { visibleGigs, postGig, payoutApplied } from './foundry/gigs.js';
@@ -61,7 +61,7 @@ Hooks.once('ready', async () => {
   if (game.user.isGM) await reconcile('ready');
   look(); // how things are now: only what changes from here on is worth a message
   // Watchlists (foundry/watch.js): what he keeps an eye out for is looked at first, so one line about what was already waiting leaves those out.
-  startWatch({ tell: (w) => sayWatch(w, openFixer), redraw: refreshFixer }); restingBy((orderId) => { const w = eyeOf(orderId); return !!w && !w.hit; });
+  startWatch({ tell: (w) => sayWatch(w, openFixer), redraw: () => { dropWatch((id) => watches().some((w) => w.hit && (w.order === id || `watch-${w.id}` === id))); refreshFixer(); } }); restingBy((orderId) => { const w = eyeOf(orderId); return !!w && !w.hit; });
   lookNow().catch((e) => warn('Watchlist', e)).finally(() => catchUp(openFixer));
   watchNews(openFixer, 3000); // what happened while this player was away
   addHudButton();

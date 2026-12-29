@@ -17,7 +17,7 @@ import { STATE } from '../core/orders.js';
 import { purchaseUnit } from '../core/prices.js';
 import { beyondReach } from '../core/settlement.js';
 import { tradeOf, knows, leftOf } from '../core/merchants.js';
-import { readWatch, readWanted, presence, together, markOf, step, seenAll, oppText, meant, WATCH_MAX } from '../core/watch.js';
+import { readWatch, readWanted, presence, together, markOf, step, seenAll, oppText, whereText, meant, WATCH_MAX } from '../core/watch.js';
 
 const raw = (i) => (typeof i?.toObject === 'function' ? i.toObject() : i), me = () => game.user.id;
 const box = () => outboxOf(me());
@@ -83,20 +83,23 @@ export function lookNow() {
 }
 const drop = async (page) => { try { await page?.delete(); } catch { /* gone already */ } };
 async function once() {
+  if (!box()) { state = []; return; } // no GM has been here since this player was added: there is nowhere to keep anything yet
   const mine = saved(), wants = crewWants(), chars = new Set(charactersOf().map((a) => a.id)), orders = visibleOrders(), out = [], now = Date.now();
   for (const w of wants) if (!mine.some((m) => m.of === w.id && m.actorId === w.actorId)) { // new to him: what he has already is no news, the card says it
     const id = stableId('follow', w.actorId, w.id), opps = await oppsFor(id, w.actorId, w.item) ?? [], marks = seenAll([], opps); await write(id, { v: 1, actorId: w.actorId, item: w.item, order: null, of: w.id, share: null, since: 0, seen: marks, told: marks }); const p = box()?.pages.get(id); if (p) mine.push({ ...readWatch(p.flags[MOD].watch), id, page: p });
   }
   for (const w of mine) {
+    if (!game.actors.get(w.actorId)) { await remove(w); continue; }
     if (!chars.has(w.actorId)) continue; // not his to play any more: it rests, and nobody reads what it shared (crewWants)
     const want = w.of ? wants.find((x) => x.id === w.of && x.actorId === w.actorId) : null, o = w.order ? orders.find((x) => x.id === w.order) : null;
     if (w.of ? !want : w.order && !(o && (OPEN.has(o.state) || resting(o)))) { await remove(w); continue; } // taken back, or the job has gone on or ended
     const item = want?.item ?? w.item, opps = o && resting(o) ? [] : await oppsFor(w.id, w.actorId, item, o), s = opps && !(o && resting(o)) ? step(w, opps, now) : { seen: w.seen, told: w.told, fresh: [], tell: [], changed: false };
     if (s.changed) { const p = box()?.pages.get(w.id); if (!p) continue; await p.update({ [`flags.${MOD}.watch.seen`]: s.seen, [`flags.${MOD}.watch.told`]: s.told }); }
-    const share = w.share ? readWanted(box()?.pages.get(w.share)?.flags?.[MOD]?.wanted) : null, say = (x) => oppText(x, { name: item.name, me: w.actorId, qty: o?.line.qty ?? 1 });
-    const one = { id: w.id, actorId: w.actorId, item, order: w.order, of: w.of, by: want?.by ?? null, since: w.since, to: share?.to ?? [], price: lookup().get(item.uuid)?.price ?? null, gone: !opps, fresh: s.fresh.map((x) => ({ ...x, say: say(x) })), there: (opps ?? []).filter((x) => x.ok > 0 && !s.fresh.includes(x)).map((x) => ({ ...x, say: say(x) })) };
+    const share = w.share ? readWanted(box()?.pages.get(w.share)?.flags?.[MOD]?.wanted) : null, how = { name: item.name, me: w.actorId, qty: o?.line.qty ?? 1 }, say = (x) => oppText(x, how), words = (x) => ({ ...x, say: say(x), where: whereText(x, how) });
+    const one = { id: w.id, actorId: w.actorId, item, order: w.order, of: w.of, by: want?.by ?? null, since: w.since, to: share?.to ?? [], price: lookup().get(item.uuid)?.price ?? null, gone: !opps, fresh: s.fresh.map(words), there: (opps ?? []).filter((x) => x.ok > 0 && !s.fresh.includes(x)).map(words) };
     one.hit = one.fresh.length ? one.fresh.map((x) => x.say).join(' ') : null; out.push(one);
-    if (s.tell.length) try { tellers.tell({ ...one, news: s.tell.map(say).join(' ') }); } catch (e) { warn('Watchlist', e); }
+    const tell = w.order || w.of ? s.tell : s.tell.filter((x) => x.kind === 'shelf' || x.at.some((a) => a.id !== w.actorId)); // what he looks for himself and has on him now, he put there: no message about that
+    if (tell.length) try { tellers.tell({ ...one, news: tell.map(say).join(' ') }); } catch (e) { warn('Watchlist', e); }
   }
   const was = JSON.stringify(state); state = out; if (JSON.stringify(out) !== was) tellers.redraw();
 }
