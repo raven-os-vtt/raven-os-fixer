@@ -2,7 +2,7 @@
  * 0.24.0: what 0.23.1 began, this version finishes, and the other way round. The old side is the real 0.23.1 code, taken out of git: a world
  * that is updated in the middle of a deal, and browsers of both versions at the same table. Without that commit (a plain download) this is skipped.
  */
-import test from 'node:test';
+import node from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
@@ -14,6 +14,8 @@ import { dealerPrice } from '../scripts/core/deal.js';
 import { npcTotal, feeFor, goodsPay } from '../scripts/core/orders.js';
 import { coversOf } from '../scripts/core/haggle.js';
 
+/** The deals of 0.24.1 run in a process of their own (legacy241.test.mjs): every simulated browser loads the module anew, and together they take more memory than there is. */
+const PART = process.env.RFX_PART, test = Object.assign((name, ...a) => (name.startsWith('the same from 0.24.1') === (PART === '0.24.1') ? node(name, ...a) : null), { after: node.after });
 /** Which version the "old" side is: 0.23.1, or with RFX_OLD another commit. */
 const FROM = process.env.RFX_OLD || '430a59d', C1 = 'e006cfd';
 const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'), code = (commit) => { try { const dir = mkdtempSync(join(tmpdir(), 'rfx-old-')); execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['-C', HERE, 'archive', commit, 'scripts', 'module.json'], { maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'ignore'] }) }); return dir; } catch { return null; } }, OLD = code(FROM), OLD24 = code(C1), OLD241 = code('be728aa'), versionOf = (root) => JSON.parse(readFileSync(join(root, 'module.json'), 'utf8')).version, has = (root, v) => versionOf(root).localeCompare(v, undefined, { numeric: true }) >= 0;
