@@ -68,13 +68,17 @@
  * Meeting the client (0.17.0). Every NPC's job on the track ends with a GM's click: the Fixer goes to meet them (`give`), and a GM pays what
  * is asked (`stand`), offers less (`bid`), or makes trouble (`meet`). Less takes the Fixer's yes (`fine`), or he keeps the goods (`walk`).
  *
+ * Requisition, part, purchase, handover (0.24.0, core/requisition.js). An order is one of each, and the claim says so (`plan.job`). A Haggle with a supplier
+ * is about the goods that were on the list at the roll (`covers`): added later costs the list price. The client's own Haggle ends when the Fixer sends
+ * the job off, also when he fills it with something he has.
+ *
  * "Awaiting authority" is not a stored state: it is a Ready order while no executor is connected, and it
  * settles by itself when one connects. "Awaiting GM approval" IS a stored state and stays until a GM decides.
  * The Foundry adapter supplies, for each event: author (server-stamped user id), time (server-stamped),
  * edited (changed after it was written) and role ('customer' | 'fixer' | 'executor', from which record it sits in).
  * Nothing here moves money. A click is an authorization; only the executor settles.
  */
-import { readAttempt, saleAfter, saleAfterOld, validOpponent, dealOf } from './haggle.js';
+import { readAttempt, readCovers, saleAfter, saleAfterOld, validOpponent, dealOf, extraOpen } from './haggle.js';
 import { readSource } from './source.js';
 import { readRate, rateFee } from './delivery.js';
 import { dealerPrice, atDealer, onHim, canEnd, verdict, playing, mayMove, mayBid } from './deal.js';
@@ -246,7 +250,7 @@ export function foldOrder(events) {
         // A Haggle at the dealer is still read, for deals of before 0.18.0; nothing offers it any more.
         const h = readAttempt(e), talking = o.state === STATE.REQUESTED || (!!o.npc && o.state === STATE.ACCEPTED), open = h && (h.side === 'sale' ? !!o.npc && talking : talking || (atDealer(o) && !o.buy && o.fixerActorId));
         if (!open || !o.fixerActorId || o.haggle[h.side]) { notes.push('Ignored a Haggle that no longer applied.'); break; }
-        o.haggle[h.side] = h;
+        o.haggle[h.side] = { ...h, ...readCovers(e, o) };
         break;
       }
       case 'revise': {
@@ -351,7 +355,7 @@ export function foldOrder(events) {
         else notes.push('Ignored a yes to an offer that is no longer on the table.');
         break;
       case 'buy': // the Fixer pays the dealer: exactly what is asked at that moment
-        if (atDealer(o) && !o.buy && e.attempt === o.attempt && e.total === dealerPrice(o, e.deal === 'extra' ? 'extra' : 'off')) { o.buy = { total: e.total, deal: e.deal === 'extra' ? 'extra' : 'off', at: e.time }; o.deal = dealOf({ ...o, deal: o.buy.deal }); o.noExtra = false; }
+        if (atDealer(o) && !o.buy && e.attempt === o.attempt && e.total === dealerPrice(o, e.deal === 'extra' ? 'extra' : 'off') && !(e.deal === 'extra' && o.haggle.buy?.covers && !extraOpen(o))) { o.buy = { total: e.total, deal: e.deal === 'extra' ? 'extra' : 'off', at: e.time }; o.deal = dealOf({ ...o, deal: o.buy.deal }); o.noExtra = false; }
         else notes.push('Ignored a payment for a price that is no longer current.');
         break;
       case 'nobuy': // executor: the extra one was gone when he put the money down. Nothing was paid; he won, so he chooses again without a roll

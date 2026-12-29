@@ -9,7 +9,8 @@ import { resolveOverride, filterOffers } from './overrides.js';
 import { fixerSourcingHours, retailHours, spendHours } from './hours.js';
 import { identityWait } from './identity.js';
 import { handoffsOf, npcTotal, bonusFor } from './orders.js';
-import { buyAfter, dealOf, dealHolds } from './haggle.js';
+import { wonPrice, dealOf, dealHolds } from './haggle.js';
+import { jobFor } from './requisition.js';
 import { hasDealer } from './deal.js';
 import { sourceProblem } from './merchants.js';
 
@@ -80,7 +81,7 @@ export function buildPlan(order, facts) {
   const hours = viaFixer ? fixerSourcingHours(category, { qty: order.line.qty, source: order.source?.kind, delivery: !track }, facts.activities) : retailHours('onlineRetail', facts.activities);
   const t = timeFor(viaFixer ? order.fixerActorId : order.customerActorId, viaFixer ? 'fixer' : 'buyer', viaFixer ? fixer : customer, hours, facts.live);
   if (!t.time) return t;
-  const time = t.time;
+  const time = t.time, job = viaFixer ? { job: jobFor(order, { hours: workOf(order, category, !track, time, facts) }) } : {};
 
   const amount = order.line.qty * unit.size;
   const plan = {
@@ -88,7 +89,7 @@ export function buildPlan(order, facts) {
     charge: finalCharge, supplierCost, category, unit,
     wallets: [{ actorId: order.customerActorId, delta: -finalCharge, lines: [[-finalCharge, `Fixer order ${order.id}: ${order.line.name} ×${order.line.qty}`]] }],
     deliver: { uuid: product.uuid, name: product.name, amount, qty: order.line.qty, unitSize: unit.size, to: order.customerActorId, mode: 'inventory' }, ...more,
-    time, ...(handoff ? { handoff } : {}), ...(track ? { track: true, dealer: !mine && hasDealer(product.price), list: mine ? 0 : listTotal } : {}), ...(mine && facts.own?.own ? { own: facts.own.own } : {}),
+    time, ...(handoff ? { handoff } : {}), ...(track ? { track: true, dealer: !mine && hasDealer(product.price), list: mine ? 0 : listTotal } : {}), ...(mine && facts.own?.own ? { own: facts.own.own } : {}), ...job,
   };
   if (viaFixer) plan.wallets.push({ actorId: order.fixerActorId, delta: finalCharge - supplierCost, private: true,
     lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [finalCharge, `Customer payment, order ${order.id}`]] });
@@ -106,8 +107,14 @@ export function walletsOf(plan) {
   return [...by.values()];
 }
 
+/** Whose the charged hours are: the trip to the client belongs to the handover, everything else to the purchase. */
+function workOf(order, category, delivery, time, facts) {
+  if (!time.charge) return { purchase: 0, handover: 0 };
+  const purchase = fixerSourcingHours(category, { qty: order.line.qty, source: order.source?.kind, delivery: false }, facts.activities);
+  return { purchase, handover: delivery ? time.hours - purchase : 0 };
+}
 /** What the supplier gets for this order's goods at this unit price. */
-export const supplierPays = (order, unitPrice) => (order.source?.kind === 'own' ? 0 : dealHolds(order) && dealOf(order) === 'off' ? buyAfter(unitPrice, order.line.qty, order.haggle.buy.rank) : lineTotal(unitPrice, order.line.qty));
+export const supplierPays = (order, unitPrice) => (order.source?.kind === 'own' ? 0 : dealHolds(order) && dealOf(order) === 'off' ? wonPrice(order, lineTotal(unitPrice, order.line.qty)) : lineTotal(unitPrice, order.line.qty));
 /** The extra unit of a Haggle deal: one sale unit of the same thing, into the Fixer's own inventory. {} when there is none. */
 const extraUnit = (order, product, unit) => (order.fixerActorId && dealOf(order) === 'extra' ? { extra: { uuid: product.uuid, name: product.name, amount: unit.size, to: order.fixerActorId } } : {});
 const giveBack = (why) => ({ ok: false, giveBack: true, problems: [why] });
@@ -144,6 +151,7 @@ function npcPlan(order, facts) {
     wallets: [{ actorId: order.fixerActorId, delta: charge - supplierCost, private: true,
       lines: [[-supplierCost, `Supplier payment, order ${order.id}`], [charge - bonus - fee, `Payment from ${npc.name}, order ${order.id}`], ...(fee ? [[fee, `Delivery to ${npc.name}, order ${order.id}`]] : []), ...(bonus ? [[bonus, `${npc.condition ? 'Bonus' : 'Delivery bonus'} from ${npc.name}, order ${order.id}`]] : [])] }],
     deliver: { uuid: product.uuid, name: product.name, amount: order.line.qty * unit.size, qty: order.line.qty, unitSize: unit.size, to: null, mode: 'npc' }, ...more,
+    job: jobFor(order, { hours: workOf(order, category, delivered, t.time, facts), fee, bonus }),
     time: t.time, ...(mine && facts.own?.own ? { own: facts.own.own } : {}), ...(track ? { track: true, dealer: !mine && hasDealer(quoted.price), list: mine ? 0 : lineTotal(quoted.price, order.line.qty), handoff: ['fixer', 'npc'] } : npc.play || order.kept ? { handoff: ['npc'] } : {}), // before the track his own click was the Fixer's side
   };
 }

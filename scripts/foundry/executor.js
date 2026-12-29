@@ -45,7 +45,7 @@
  */
 import { MOD, setting, liveAllowed, leadTable, dealTrack, log, warn } from './config.js';
 import { dealerPrice, atDealer, onHim, verdict, mayMove } from '../core/deal.js';
-import { heldOf, whereIs, holdData, moveHeld, takeHeld, release } from './goods.js';
+import { heldOf, tiedTo, whereIs, holdData, moveHeld, takeHeld, release } from './goods.js';
 import { isOwn, checkOwn, holdOwn, ownTrouble, restoreOwn, freeOwn } from './own.js';
 import { HOUR, leadHours, onTheWay, etaText } from '../core/transit.js';
 import { categoryOf } from '../core/prices.js';
@@ -56,6 +56,7 @@ import { resolveOverride } from '../core/overrides.js';
 import { DAY_HOURS, DEFAULT_ACTIVITIES, spendHours, contactHours } from '../core/hours.js';
 import { pendingOf, contactRev, contactId, knows, extraGone } from '../core/merchants.js';
 import { SIDES, haggleKey } from '../core/haggle.js';
+import { jobOf, keysOf, receiptOf } from '../core/requisition.js';
 import { eligibleFixers } from '../core/groups.js';
 import { append, setWait, allOrders, allEvents, provision, acquireTill, releaseTill, holdTill, learnClock, serverNow } from './store.js';
 import { resolveProduct, packOf, priceTiers, products } from './catalogue.js';
@@ -69,8 +70,6 @@ export const testing = { failAfter: null, stuckMs: 30000, noBackoff: false, befo
 class Interrupted extends Error { constructor(msg, died = false) { super(msg); this.died = died; } }
 const now = serverNow; // records carry the server's time stamps
 const STEP = { time: 1, wallet: 2, item: 3, extra: 4, buy: 5, stock: 6, release: 7 };
-/** The mark of the Fixer's payment to the dealer, apart from the buyer's payment to him. */
-const buyKey = (orderId) => `${orderId}-buy`;
 let queue = Promise.resolve(), timer = null;
 
 export const isExecutor = () => game.user.isGM;
@@ -104,7 +103,7 @@ async function stepTime(order, plan) {
   if (!t.charge) return;
   const actor = game.actors.get(t.actorId);
   if (!actor) throw new Error('The character who spends the time is missing.');
-  await chargeHours(actor, order.id, t.hours, `${order.line.name} ×${order.line.qty}`);
+  await chargeHours(actor, keysOf(order, plan).hours, t.hours, `${order.line.name} ×${order.line.qty}`);
 }
 /** Spend work hours once under this key: whatever was already done for it is found again and not repeated. */
 async function chargeHours(actor, key, hours, label) {
@@ -213,7 +212,7 @@ function walletUpdate(actor, w, key0) {
 }
 /** Right now, can the wallets that still have to pay for this order cover it? null, or the wait that says who is short. */
 function shortNow(order, plan) {
-  const unpaid = (actorId) => game.actors.get(actorId)?.flags?.[MOD]?.paid?.[order.id] === undefined;
+  const unpaid = (actorId) => game.actors.get(actorId)?.flags?.[MOD]?.paid?.[keysOf(order, plan).client] === undefined;
   const wealth = (actorId) => Number(game.actors.get(actorId)?.system?.wealth?.value) || 0;
   return fundsShort({ customerActorId: order.customerActorId, fixerActorId: order.fixerActorId && unpaid(order.fixerActorId) ? order.fixerActorId : null },
     { customer: order.customerActorId && unpaid(order.customerActorId) ? wealth(order.customerActorId) : Infinity, fixer: order.fixerActorId ? wealth(order.fixerActorId) : 0 },
@@ -226,12 +225,12 @@ function unconfirmed(order) {
   const f = identity(order.fixerUserId, order.fixerActorId); return f.ok ? null : identityWait('fixer', order.fixerActorId, f);
 }
 async function stepWallet(order, plan) {
-  const updates = [];
+  const updates = [], key = keysOf(order, plan).client;
   for (const w of walletsOf(plan)) {
     const actor = game.actors.get(w.actorId);
     if (!actor) throw new Error('A character in this order is missing.');
-    if (actor.flags?.[MOD]?.paid?.[order.id] !== undefined) continue; // this wallet was already settled for this order
-    updates.push(walletUpdate(actor, w, order.id));
+    if (actor.flags?.[MOD]?.paid?.[key] !== undefined) continue; // this wallet was already settled for this order
+    updates.push(walletUpdate(actor, w, key));
   }
   if (updates.length) await Actor.updateDocuments(updates, { render: false }); // all wallets in one request, one update per sheet
 }
@@ -299,7 +298,7 @@ async function runLive(order, plan, attempt, myResume) {
       catch (e) {
         if (e instanceof Interrupted) throw e;
         // Crew Tools said no (short balance, reserved day, journal missing) before anything of ours moved: give the order back.
-        const t = game.actors.get(plan.time.actorId), charged = t && hoursOf(t).tx[order.id] !== undefined, spent = t && findSpend(t.id, order.id);
+        const t = game.actors.get(plan.time.actorId), mark = keysOf(order, plan).hours, charged = t && hoursOf(t).tx[mark] !== undefined, spent = t && findSpend(t.id, mark);
         if (charged || spent) throw e;
         await append('released', order.id, { attempt, kind: 'downtime', reason: `Downtime could not be spent: ${e.message}` }, attempt, `Released: ${e.message}`);
         return;
@@ -354,7 +353,7 @@ const missing = (o) => { if (isOwn(o)) return null; // ownTrouble says it better
   const w = whereIs(o); return w.at === 'none' && o.hands.customer?.where && o.hands.customer.where !== 'none' ? w : null; };
 
 async function runTrack(order, plan, attempt, myResume) {
-  const done = { ...order.steps }, id = order.id, me = game.actors.get(order.fixerActorId);
+  const done = { ...order.steps }, id = order.id, job = jobOf(order, plan), K = keysOf(order, plan), me = game.actors.get(order.fixerActorId);
   const testStop = (step) => { if (testing.failAfter === step) { testing.failAfter = null; throw new Interrupted(`test stop after ${step}`, true); } };
   const mark = async (step) => { await append('step', id, { step, attempt }, attempt * 10 + STEP[step], `Done: ${step}`); done[step] = true; testStop(step); };
   const wait = async (w) => { await append('pause', id, { attempt, kind: w.wait, reason: w.problems.join(' '), private: w.private ?? null }, myResume, `Waiting: ${w.problems.join(' ')}`); };
@@ -376,7 +375,7 @@ async function runTrack(order, plan, attempt, myResume) {
     if (!done.time) {
       await mine(); const who = unconfirmed(order); if (who) { await undo(); await append('released', id, { attempt, kind: who.wait, reason: who.problems.join(' '), private: who.private ?? null }, attempt, 'Released.'); return; }
       try { await stepTime(order, plan); } catch (e) {
-        const t = game.actors.get(plan.time.actorId); if (t && (hoursOf(t).tx[id] !== undefined || findSpend(t.id, id))) throw e;
+        const t = game.actors.get(plan.time.actorId); if (t && (hoursOf(t).tx[K.hours] !== undefined || findSpend(t.id, K.hours))) throw e;
         await undo(); await append('released', id, { attempt, kind: 'downtime', reason: `Downtime could not be spent: ${e.message}` }, attempt, `Released: ${e.message}`); return;
       }
       await mark('time');
@@ -392,7 +391,7 @@ async function runTrack(order, plan, attempt, myResume) {
       if (testing.beforeWallet) { const fn = testing.beforeWallet; testing.beforeWallet = null; await fn(order); }
       if (o.buy?.deal === 'extra' && extraGone(o, await marketFor(o))) { await append('nobuy', id, { attempt }, myResume, 'The extra one was gone from the shelf. Nothing was paid; he can take the money off instead.'); return await wait({ wait: 'found', problems: ['The dealer has it.'] }); }
       await gate('buy'); o = await mine(); const cost = o.took ? 0 : dealerPrice(o), actor = game.actors.get(order.fixerActorId);
-      if (actor.flags?.[MOD]?.paid?.[buyKey(id)] === undefined) await Actor.updateDocuments([walletUpdate(actor, { delta: 0 - cost, lines: cost ? [[-cost, `The dealer, ${order.line.name} ×${order.line.qty}`]] : [] }, buyKey(id))], { render: false });
+      if (actor.flags?.[MOD]?.paid?.[K.dealer] === undefined) await Actor.updateDocuments([walletUpdate(actor, { delta: 0 - cost, lines: cost ? [[-cost, `The dealer, ${order.line.name} ×${order.line.qty}`]] : [] }, K.dealer)], { render: false });
       await mark('buy');
     }
     if (!done.stock) {
@@ -420,7 +419,7 @@ async function runTrack(order, plan, attempt, myResume) {
       const from = o.npc ? o.npc.name : actorName(o.customerActorId), { bonus, fee } = o.npc ? payParts(o) : { bonus: 0, fee: 0 };
       const pays = [...(o.npc ? [] : [{ actorId: o.customerActorId, delta: -o.charge, lines: [[-o.charge, `${me?.name ?? 'The Fixer'}, for ${order.line.name} ×${order.line.qty}`]] }]),
         { actorId: o.fixerActorId, delta: o.charge, lines: [[o.charge - bonus - fee, `${from}, for ${order.line.name} ×${order.line.qty}`], ...(fee ? [[fee, `${from}, for the delivery`]] : []), ...(bonus ? [[bonus, `Bonus from ${from}`]] : [])] }];
-      const ups = pays.filter((p) => game.actors.get(p.actorId).flags?.[MOD]?.paid?.[id] === undefined).map((p) => walletUpdate(game.actors.get(p.actorId), p, id));
+      const ups = pays.filter((p) => game.actors.get(p.actorId).flags?.[MOD]?.paid?.[K.client] === undefined).map((p) => walletUpdate(game.actors.get(p.actorId), p, K.client));
       if (ups.length) await Actor.updateDocuments(ups, { render: false });
       await mark('wallet');
     }
@@ -431,7 +430,7 @@ async function runTrack(order, plan, attempt, myResume) {
       await mark('item');
     }
     const o = await mine(), sold = { ...plan, charge: o.charge, ...(o.npc ? { npc: { ...plan.npc, ...payParts(o) } } : {}) };
-    await append('settled', id, { ok: true, simulated: false, result: { ...publicPlan(sold), place, simulated: false }, gmOnly: { ...sold, supplierCost: -(game.actors.get(o.fixerActorId)?.flags?.[MOD]?.paid?.[buyKey(id)] ?? 0) } }, 0, `Settled: ${order.line.name} ×${order.line.qty}, ${eb(o.charge)}.`);
+    await append('settled', id, { ok: true, simulated: false, result: { ...publicPlan(sold), place, simulated: false }, gmOnly: { ...sold, supplierCost: -(game.actors.get(o.fixerActorId)?.flags?.[MOD]?.paid?.[K.dealer] ?? 0), receipt: receiptOf(job, { agreed: o.asked ?? o.charge, paid: o.charge, ...(o.npc ? payParts(o) : {}) }) } }, 0, `Settled: ${order.line.name} ×${order.line.qty}, ${eb(o.charge)}.`);
   } catch (e) {
     if (e instanceof Interrupted) { warn(`order ${id}: ${e.message}`); if (e.died) throw e; return; }
     const progress = ['time', 'buy', 'stock', 'wallet', 'item'].map((s) => `${s}: ${done[s] ? 'done' : 'not done'}`).join(', ');
@@ -629,14 +628,14 @@ export const hasOpenWork = () => allOrders().some((o) => o.state === STATE.READY
 
 /** Read the proof each step left on the characters themselves (core/recovery.js says what it means). */
 export function proofsOf(order) {
-  const plan = order.claim?.plan ?? null, A = (id) => (id ? game.actors.get(id) : null);
+  const plan = order.claim?.plan ?? null, K = keysOf(order), A = (id) => (id ? game.actors.get(id) : null);
   const t = plan?.time ?? {}, ta = A(t.actorId), h = ta ? hoursOf(ta) : null;
   const time = { applies: !!t.charge, actorId: t.actorId ?? null, exists: !!ta,
-    charged: h && h.tx[order.id] !== undefined ? h.tx[order.id] : null, spendDays: ta ? (findSpend(ta.id, order.id)?.days ?? null) : null,
-    refunded: h && h.rtx[order.id] !== undefined ? h.rtx[order.id] : null };
+    charged: h && h.tx[K.hours] !== undefined ? h.tx[K.hours] : null, spendDays: ta ? (findSpend(ta.id, K.hours)?.days ?? null) : null,
+    refunded: h && h.rtx[K.hours] !== undefined ? h.rtx[K.hours] : null };
   const track = !!plan?.track, wallet = (actorId, key) => { const a = A(actorId), f = a?.flags?.[MOD]; return { actorId, key, exists: !!a, paid: f?.paid?.[key] ?? null, refunded: f?.refunded?.[key] ?? null, wealth: Number(a?.system?.wealth?.value) || 0 }; };
-  const wallets = track ? [...(order.npc ? [] : [wallet(order.customerActorId, order.id)]), wallet(order.fixerActorId, order.id)] : walletsOf(plan).map((w) => { const a = A(w.actorId), f = a?.flags?.[MOD];
-    return { actorId: w.actorId, exists: !!a, paid: f?.paid?.[order.id] ?? null, refunded: f?.refunded?.[order.id] ?? null, wealth: Number(a?.system?.wealth?.value) || 0 }; });
+  const wallets = track ? [...(order.npc ? [] : [wallet(order.customerActorId, K.client)]), wallet(order.fixerActorId, K.client)] : walletsOf(plan).map((w) => { const a = A(w.actorId), f = a?.flags?.[MOD];
+    return { actorId: w.actorId, exists: !!a, paid: f?.paid?.[K.client] ?? null, refunded: f?.refunded?.[K.client] ?? null, wealth: Number(a?.system?.wealth?.value) || 0 }; });
   const buyer = A(plan?.deliver?.to ?? order.customerActorId);
   const got = buyer ? buyer.items.filter((i) => i.flags?.[MOD]?.order === order.id) : [];
   const amount = plan?.deliver?.amount ?? order.line.qty * (order.line.unitSize ?? 1);
@@ -644,7 +643,7 @@ export function proofsOf(order) {
   const item = { applies: !order.npc, actorId: buyer?.id ?? null, exists: !!buyer, want: got.length ? (stack ? 1 : amount) : 1, have: got.length, name: plan?.deliver?.name ?? order.line.name, amount };
   const keeper = A(plan?.extra?.to), kept = keeper ? keeper.items.filter((i) => i.flags?.[MOD]?.extra === order.id) : [];
   const extra = { applies: !!plan?.extra, actorId: plan?.extra?.to ?? null, exists: !!keeper, want: kept.length && kept[0].system?.amount === undefined ? plan.extra.amount : 1, have: kept.length, name: plan?.extra?.name ?? order.line.name, amount: plan?.extra?.amount ?? 0 };
-  return { time, wallets, item, extra: track ? { applies: false } : extra, ...(track ? { buy: wallet(order.fixerActorId, buyKey(order.id)), goods: heldOf(order) } : {}) };
+  return { time, wallets, item, extra: track ? { applies: false } : extra, ...(track ? { buy: wallet(order.fixerActorId, K.dealer), goods: heldOf(order), tied: tiedTo(order, allOrders()) } : {}) };
 }
 /** Everything a GM is shown about one order, with the fingerprint that must still match when they confirm. */
 export function assessOrder(orderId) {
@@ -843,7 +842,7 @@ export async function gmAck(orderId) {
  * the server whether it is still the one, and works out what is left from the marks as they are then.
  */
 async function runRefund(order) {
-  const round = order.decisions;
+  const round = order.decisions, K = keysOf(order);
   const hold = (reason) => append('reconcile', order.id, { reason, from: 'refund' }, round, `Refund held: ${reason}`);
   const look = () => { const o = allOrders().find((x) => x.id === order.id), proofs = proofsOf(o), a = assess(o, proofs); return { o, plan: refundPlan(o, a, proofs) }; };
   /** Throws if this client is no longer the one, holds the refund if it cannot be done; else returns what is still to give back. */
@@ -865,7 +864,7 @@ async function runRefund(order) {
 
     let adjust = await left(); if (!adjust) return;
     const ups = [], sums = new Map();
-    for (const x of adjust.filter((y) => y.kind === 'eb')) { const s = sums.get(x.actorId) ?? { actorId: x.actorId, amount: 0, marks: {} }; s.amount += x.amount; s.marks[`flags.${MOD}.refunded.${x.key ?? order.id}`] = x.amount; sums.set(x.actorId, s); } // one write per wallet
+    for (const x of adjust.filter((y) => y.kind === 'eb')) { const s = sums.get(x.actorId) ?? { actorId: x.actorId, amount: 0, marks: {} }; s.amount += x.amount; s.marks[`flags.${MOD}.refunded.${x.key ?? K.client}`] = x.amount; sums.set(x.actorId, s); } // one write per wallet
     for (const adj of sums.values()) {
       const actor = game.actors.get(adj.actorId);
       const value = (Number(actor.system?.wealth?.value) || 0) + adj.amount; // from the balance as it is now: later activity is kept
@@ -890,7 +889,7 @@ async function runRefund(order) {
     for (const adj of adjust.filter((x) => x.kind === 'hours')) {
       const actor = game.actors.get(adj.actorId), h = hoursOf(actor);
       // Hours go back into the banked work hours, which have no upper limit. A Crew Tools day is never restored as well, so nothing is counted twice.
-      await actor.update({ [`flags.${MOD}.hours.bank`]: Math.round((h.bank + adj.amount) * 100) / 100, [`flags.${MOD}.hours.rtx.${order.id}`]: adj.amount }, { render: false });
+      await actor.update({ [`flags.${MOD}.hours.bank`]: Math.round((h.bank + adj.amount) * 100) / 100, [`flags.${MOD}.hours.rtx.${K.hours}`]: adj.amount }, { render: false });
       await append('rstep', order.id, { step: 'time' }, round * 10 + 2, `Refund: ${adj.amount} work hours put back in the bank`); stop('time');
     }
     if (!(await left())) return;

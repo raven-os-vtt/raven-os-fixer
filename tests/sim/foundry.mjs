@@ -116,7 +116,8 @@ export class Server {
 }
 
 export class Client {
-  constructor(server, userId, { latency = () => 1 } = {}) {
+  constructor(server, userId, { latency = () => 1, root = ROOT } = {}) {
+    this.root = root; // another version of the module, for a browser that has not been reloaded
     this.server = server; this.userId = userId; this.latency = latency; this.inbox = []; this.busy = false; this.open = true;
     this.pausedIn = null; this.gates = []; this.fails = []; this.hooks = []; this.notices = [];
     this.world = clone(server.world);
@@ -214,7 +215,7 @@ export class Client {
     // The real files, copied once per client with this client's globals put in front, so each client has its own module state.
     const dir = this.dir = mkdtempSync(join(tmpdir(), 'rfx-sim-')); const key = `__rfx_${newId()}`; globalThis[key] = env;
     writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
-    for (const sub of ['core', 'foundry', 'ui']) { mkdirSync(join(dir, sub)); for (const f of readdirSync(join(ROOT, 'scripts', sub))) writeFileSync(join(dir, sub, f), `const { ${GLOBALS.join(', ')} } = globalThis['${key}'];\n${readFileSync(join(ROOT, 'scripts', sub, f), 'utf8')}`); }
+    for (const sub of ['core', 'foundry', 'ui']) { mkdirSync(join(dir, sub)); for (const f of readdirSync(join(this.root, 'scripts', sub))) writeFileSync(join(dir, sub, f), `const { ${GLOBALS.join(', ')} } = globalThis['${key}'];\n${readFileSync(join(this.root, 'scripts', sub, f), 'utf8')}`); }
     const imp = (f) => import(pathToFileURL(join(dir, f)).href);
     this.game = game; this.executor = await imp('foundry/executor.js'); this.store = await imp('foundry/store.js'); this.downtime = await imp('foundry/downtime.js'); this.merchants = await imp('foundry/merchants.js'); this.orders = await imp('core/orders.js'); this.gigs = await imp('foundry/gigs.js'); this.goods = await imp('foundry/goods.js'); this.config = await imp('foundry/config.js'); this.catalogue = await imp('foundry/catalogue.js'); this.watch = await imp('foundry/watch.js'); this.people = await imp('foundry/people.js'); this.own = await imp('foundry/own.js'); this.tasks = async () => (await imp('foundry/console.js')).tasks(); this.ui = await imp('ui/app.js');
     await imp('foundry/console.js'); rmSync(dir, { recursive: true, force: true });

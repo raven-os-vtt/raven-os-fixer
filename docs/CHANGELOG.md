@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.0 (2026-12-29, Requisitions C1, branch `requisitions-c1`, local only)
+The ground for several items in one job (Kieran's go for C1). The windows look and work as before.
+- **An order is written down as what it is: one part, one purchase, one handover** (`core/requisition.js`, `plan.job` in the claim). Hours and the dealer's money are marked by purchase, the client's money and the receipt by handover. The first of each has the order's own id, so every mark is the one it always was. Nothing is converted. What 0.23.1 began goes on, and a browser that was not reloaded yet can stay at the table.
+- **A won Haggle with a supplier is about what was on the list at the roll.** More of it later costs the list price and never makes up a free one, less of it is less off, something else gets nothing off. A lock-in that fails uses up nothing: the win stands for the same goods, there is no second roll, and the half hour is charged once. A Haggle from before counts for the whole order, as it did.
+- **A delivery fee in percent is an amount from the moment the terms are locked in.** It was so already; the claim and the receipt now say it, with what was agreed, paid and let go.
+- **Undo leaves goods alone that another deal was filled with.** The free one of a deal, or something kept from one that ended, sold on to somebody else: until now undoing the first deal took it from whoever had paid for it, without a word. Now it says which deal has to be undone first.
+- Watchlists: two known ones taken out and one put back within half an hour is no news later on. The second one coming back late still is.
+
 ## 0.23.1 (2026-12-29, Requisitions B corrections, branch `requisitions-b-fixes`, local only)
 From Orrin's review of 0.23.0 and Kieran's own play test, on Kieran's go.
 - **Stopping, or taking back what you shared, ends it for everybody at once, or says that it did not go through.** What is shared counts only while the watch behind it stands and its job is open, so one write ends it, also when the connection breaks, two browsers do it at the same moment, or the Fixer is away when the job is called off. What a broken change leaves behind is read by nobody and is tidied up at the next look.

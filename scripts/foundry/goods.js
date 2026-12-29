@@ -24,6 +24,17 @@ export function heldOf(o) {
   for (const a of holders(o)) { const items = a.items.filter((i) => carries(o, i, ['hold', 'order', 'extra', 'kept'])); if (items.length) out.push({ actorId: a.id, ids: items.map((i) => i.id), name: o.line.name, amount: amountOf(items), stuck: items.some(loaded), third: thirdParty(o, a) }); }
   return out;
 }
+/**
+ * Goods of this deal that went on into another one: the free one he sold on, or what he kept of a deal that ended. [{ name, order, line, who }].
+ * That other deal has been paid for them, so they are not this one's to take back any more. A deal that was itself taken back gave them up.
+ */
+export function tiedTo(o, orders) {
+  const out = new Map(), from = (m) => m.extra === o.id || m.kept === o.id || m.own?.before?.order === o.id;
+  const add = (id, name) => { if (id === o.id || out.has(id)) return; const x = orders.find((y) => y.id === id); if (x?.state === 'refunded') return; out.set(id, { order: id, name, line: x?.line.name ?? null, who: x ? buyerName(x) : null }); };
+  for (const a of game.actors) for (const i of a.items) { const m = mark(i), at = m.hold ?? m.order; if (at && from(m)) add(at, i.name); }
+  for (const x of orders) for (const g of x.gave?.items ?? []) { const i = g.data?.[0]; if (i && from(mark(i))) add(x.id, i.name); } // an NPC has it: only the record knows
+  return [...out.values()];
+}
 /** Where all of the goods are now: { at: 'fixer' | 'buyer' | 'place' | 'none', actorId, name, stuck, items }. */
 export function whereIs(o) {
   const want = o.line.qty * (o.line.unitSize ?? 1);

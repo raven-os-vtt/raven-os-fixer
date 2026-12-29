@@ -19,7 +19,7 @@
  *   executor: gate (from here on nobody can walk away: money is about to move) · ended
  * An order carries `track: { dealer, list }` from its claim on. Orders claimed before 0.13.0 have none and finish the old way.
  */
-import { buyAfter, dealHolds } from './haggle.js';
+import { wonPrice, dealHolds } from './haggle.js';
 import { pick01 } from './ids.js';
 
 export const SMALL = 100;
@@ -28,7 +28,7 @@ export const hasDealer = (unitPrice) => unitPrice > SMALL;
 /** What the dealer asks for all of it: the market price, or what a GM made of it. */
 export const asking = (o) => o.ask?.total ?? o.track?.list ?? o.line.unitPrice * o.line.qty;
 /** What the Fixer pays him: with a won Haggle less, unless he takes one extra unit instead. */
-export const dealerPrice = (o, deal = o.buy?.deal ?? o.deal) => (dealHolds(o) && deal !== 'extra' ? buyAfter(asking(o), 1, o.haggle.buy.rank) : asking(o));
+export const dealerPrice = (o, deal = o.buy?.deal ?? o.deal) => (dealHolds(o) && deal !== 'extra' ? wonPrice(o, asking(o)) : asking(o));
 
 /** The goods are here and the dealer waits for the Fixer. */
 export const atDealer = (o) => !!o.track?.dealer && o.state === 'settling' && !!o.steps.time && !o.steps.buy && !!o.paused && o.paused.kind !== 'transit';

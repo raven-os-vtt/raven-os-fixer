@@ -11,6 +11,7 @@
  *   item:    { actorId, exists, want, have, name, amount, applies? (false: an NPC's order, nothing is put on a sheet) },
  *   buy?:    { actorId, exists, paid, refunded } the Fixer's payment to the dealer (0.13.0; only on a deal track)
  *   goods?:  [{ actorId, ids, name, amount, stuck }] everything that carries this order's mark, wherever it is now (deal track)
+ *   tied?:   [{ name, order, line, who }] goods of this deal that another deal was filled with (0.24.0; only on a deal track): that one comes first
  *   extra?:  the same shape, for the one extra unit a Haggle deal gives the Fixer (none: no such deal),
  * }
  */
@@ -104,6 +105,7 @@ export function refundPlan(order, a, proofs) {
  */
 function resetPlan(proofs) {
   const adjust = [], blocked = [], short = [], sums = new Map(), t = proofs.time;
+  for (const x of proofs.tied ?? []) blocked.push(`${x.name} from this deal went on into another deal${x.who ? ` (${x.line} for ${x.who})` : ''}. Undo that one first, or settle it at the table.`);
   for (const x of [proofs.buy, ...(proofs.wallets ?? [])]) {
     if (x.paid === null || x.paid === 0 || x.refunded !== null) continue;
     if (!x.exists) { blocked.push('A character in this deal no longer exists.'); continue; }

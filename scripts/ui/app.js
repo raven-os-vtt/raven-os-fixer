@@ -33,7 +33,7 @@ import { downtimeStatus } from '../foundry/downtime.js';
 import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, canWithdraw, gmQueue, legacyCommitted, openOffers, npcTotal, goodsPay, bonusFor, feeFor, haggledPay, handoffsOf, stepsDone, fulfilRev, inHand, inTransit, atHand, handsLeft, payParts } from '../core/orders.js';
 import { offerFigures } from '../foundry/offers.js';
 import { rollHaggle } from '../foundry/haggle.js';
-import { saleAfter, buyAfter, buyDeal, extraAllowed, dealOf, dealHolds } from '../core/haggle.js';
+import { saleAfter, buyAfter, buyDeal, extraAllowed, extraOpen, dealOf, dealHolds, coversOf, wonPrice } from '../core/haggle.js';
 import { supplierPays, beyondReach } from '../core/settlement.js';
 import { npcOfferForm } from './offer-form.js';
 import { dealView, endedText } from './deal-view.js';
@@ -530,7 +530,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     let deal = null;
     if (o.track && (o.state === STATE.SETTLING || (isGM && can.undo))) {
       const me = isGM ? 'gm' : o.fixerUserId === game.user.id ? 'fixer' : 'customer', nm = (id) => first(id);
-      deal = dealView(o, can, { me, fixer: nm(o.fixerActorId), buyer: npc ? npc.name : nm(o.customerActorId), eb, online, where: o.steps.stock && o.state === STATE.SETTLING ? whereIs(o) : null, own: o.source?.kind === 'own' || !!o.exact, wait: o.paused ? why(o.paused) : '', extra: this.extra.has(o.id) && !!o.haggle.buy?.won });
+      deal = dealView(o, can, { me, fixer: nm(o.fixerActorId), buyer: npc ? npc.name : nm(o.customerActorId), eb, online, where: o.steps.stock && o.state === STATE.SETTLING ? whereIs(o) : null, own: o.source?.kind === 'own' || !!o.exact, wait: o.paused ? why(o.paused) : '', extra: this.extra.has(o.id) && extraOpen(o) });
       if (o.state === STATE.SETTLING) { label = deal.label; cls = deal.cls; note = deal.note; }
     }
     if (o.state === STATE.ENDED) { cls = 'resolved'; note = endedText(o, { me: isGM ? 'gm' : o.fixerUserId === game.user.id ? 'fixer' : 'customer', fixer: first(o.fixerActorId), buyer: npc ? npc.name : first(o.customerActorId), eb }); }
@@ -625,15 +625,15 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** What a Haggle did or could do, for the Fixer whose order it is and the GM. One line per attempt, one button per attempt still open. */
   #haggleView(o, can, isGM) {
     const list = o.track ? asking(o) : o.line.unitPrice * o.line.qty, off = (rank) => buyAfter(list, 1, rank), lines = [], open = [], fixer = game.actors.get(o.fixerActorId), rank = operatorRank(fixer), first = isGM ? (fixer?.name ?? 'The Fixer').split(' ')[0] : 'You';
-    const s = o.haggle.sale, b = o.haggle.buy, p = this.#picked(o), here = dealHolds(p), them = b?.merchantId ? b.opponent : onTrack(o) ? 'the dealer' : 'the supplier', shop = can['haggle-buy'] && p.source?.merchantId ? merchantById(p.source.merchantId) : null, choice = !isGM && b?.won && here && (can.handover || can.fulfil || can.buy || can.take) && extraAllowed(o.line.qty, b.rank);
+    const s = o.haggle.sale, b = o.haggle.buy, p = this.#picked(o), here = dealHolds(p), them = b?.merchantId ? b.opponent : onTrack(o) ? 'the dealer' : 'the supplier', shop = can['haggle-buy'] && p.source?.merchantId ? merchantById(p.source.merchantId) : null, choice = !isGM && b?.won && here && (can.handover || can.fulfil || can.buy || can.take) && extraOpen(p), won = here ? wonPrice(p, list) : list;
     if (s) lines.push({ side: 'sale', won: s.won, text: `${first} haggled with ${o.npc.name}: ${s.mine} against ${s.theirs}. ${s.won ? `Won: ${eb(haggledPay(o))} for the goods.` : `${s.mine === s.theirs ? 'A tie is no deal' : 'No deal'}: the original offer stands.`}` });
-    if (b) lines.push({ side: 'buy', won: b.won, text: `${first} haggled with ${them}: ${b.mine} against ${b.theirs}. ${b.won ? (!here ? (o.source ? 'Won, but the goods came from elsewhere.' : `Won, but the deal only counts if you buy ${b.merchantId ? `from ${b.opponent}` : 'through an ordinary search'}.`) : choice ? 'Won: choose your deal.' : dealOf(o) === 'extra' ? `Won: ${eb(list)} for ${o.line.qty + 1}. ${first === 'You' ? 'You keep' : `${first} keeps`} the extra one.` : `Won: ${eb(off(b.rank))} instead of ${eb(list)} (${buyDeal(b.rank)}).`) : `${b.mine === b.theirs ? 'A tie is no deal' : 'No deal'}: the list price stands.`}` });
+    if (b) lines.push({ side: 'buy', won: b.won, text: `${first} haggled with ${them}: ${b.mine} against ${b.theirs}. ${b.won ? (!here ? (o.source ? 'Won, but the goods came from elsewhere.' : `Won, but the deal only counts if you buy ${b.merchantId ? `from ${b.opponent}` : 'through an ordinary search'}.`) : choice ? 'Won: choose your deal.' : dealOf(o) === 'extra' ? `Won: ${eb(list)} for ${o.line.qty + 1}. ${first === 'You' ? 'You keep' : `${first} keeps`} the extra one.` : `Won: ${eb(won)} instead of ${eb(list)} (${buyDeal(b.rank)}).`) : `${b.mine === b.theirs ? 'A tie is no deal' : 'No deal'}: the list price stands.`}` });
     if (rank >= 1 && !isGM) {
       const h = `${DEFAULT_ACTIVITIES.haggle}h`;
       if (can['haggle-sale']) { const more = saleAfter(o.authorizedTotal, rank) - o.authorizedTotal; if (more > 0) open.push({ side: 'sale', action: 'haggle', id: o.id, who: o.npc.name, win: `they pay ${eb(more)} more for the goods`, lose: 'the offer stays as it is', rule: `One try · ${h} of work · COOL + Trading + Operator Rank against ${o.npc.opponent?.label ?? 'a regular buyer'}`, button: `Haggle · ${h}`, text: `Haggle · ${h} · win +${eb(more)}`, title: `Roll against ${o.npc.opponent?.label ?? 'a regular buyer'}. If you lose, the offer stays as it is. Ctrl-click to add LUCK or a modifier.` }); }
       if (can['haggle-buy'] && (p.source ? p.source.kind !== 'own' : !!o.track || !OPEN_FOR_DEAL.has(o.state))) { const less = list - off(rank), more = extraAllowed(o.line.qty, rank); if (less > 0 || more) open.push({ side: 'buy', action: 'haggle', id: o.id, who: shop?.name ?? (onTrack(o) ? 'the dealer' : 'the supplier'), win: `${less > 0 ? `you pay ${eb(less)} less` : ''}${less > 0 && more ? ', or ' : ''}${more ? 'you keep 1 extra' : ''}`, lose: 'you pay the list price', rule: `One try on this job · ${h} of work · COOL + Trading + Operator Rank${shop ? ` against ${levelLabel(shop).toLowerCase()}` : ''} · only counts if you buy there`, button: `Haggle · ${h}`, text: `Haggle with ${shop?.name ?? (onTrack(o) ? 'the dealer' : 'the supplier')} · ${h} · win −${eb(less)}${more ? ' or 1 extra' : ''}`, title: `${shop ? `${levelLabel(shop)}. ` : ''}What you save is yours. If you lose, you pay the list price. You get one try on this job, and the deal only counts with whoever you haggled with. Ctrl-click to add LUCK or a modifier.` }); }
     }
-    const pick = choice ? { id: o.id, extra: this.extra.has(o.id), no: this.#extraShut(p), off: `${buyDeal(b.rank)}: pay ${eb(off(b.rank))}`,
+    const pick = choice ? { id: o.id, extra: this.extra.has(o.id), no: this.#extraShut(p), off: `${buyDeal(b.rank)}: pay ${eb(won)}`,
       one: `Pay ${eb(list)} · ${o.npc?.name ?? game.actors.get(o.customerActorId)?.name ?? 'the client'} gets ${o.line.qty} · you keep 1${o.line.unitSize > 1 ? ` (a pack of ${o.line.unitSize})` : ''}` } : null;
     return lines.length || open.length ? { lines, open, pick, tries: open } : null;
   }
@@ -858,7 +858,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #may(el, what) { const o = this.#order(el.dataset.id); if (!o || !actionsFor(o, { userId: game.user.id, isGM: game.user.isGM }).includes(what)) throw new Error('That deal has changed. Nothing was sent.'); return o; }
   /** The Fixer pays the dealer: exactly what the button said. */
   static #buy(ev, el) { return this.#do(async () => {
-    const o = this.#may(el, 'buy'), deal = this.extra.has(o.id) && o.haggle.buy?.won && extraAllowed(o.line.qty, o.haggle.buy.rank) ? 'extra' : 'off', total = dealerPrice(o, deal), has = Number(game.actors.get(o.fixerActorId)?.system?.wealth?.value) || 0;
+    const o = this.#may(el, 'buy'), deal = this.extra.has(o.id) && extraOpen(o) ? 'extra' : 'off', total = dealerPrice(o, deal), has = Number(game.actors.get(o.fixerActorId)?.system?.wealth?.value) || 0;
     if (deal === 'extra') { this.market.orders = allOrders(); const shut = this.#extraShut(o); if (shut) throw new Error(shut); }
     if (has < total) throw new Error(`That is ${eb(total)}, and you have ${eb(has)}. Get the money or walk away.`);
     await appendNext('buy', o.id, { attempt: o.attempt, total, deal }, `Pays the dealer ${eb(total)} for ${o.line.name} ×${o.line.qty}.`); return `You put ${eb(total)} on the table. ${executorOnline() ? '' : 'It goes on when a GM is connected.'}`.trim(); }); }
@@ -1001,7 +1001,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const r = await rollHaggle(actor, opponent, { ask: !!(ev?.ctrlKey || ev?.metaKey) }); // straight away; Ctrl opens RED's dialog for LUCK
       if (!r) return this.#say('No roll was made. Nothing was spent.');
       if (!ask()) return this.#say('That order changed while you were rolling. The roll does not count and nothing was spent.');
-      await append('haggle', o.id, { side, mine: r.mine, theirs: r.theirs, rank: r.rank, opponent: opponent.label, ...(side === 'buy' ? { merchantId: opponent.merchantId ?? null } : { onOffer: true }), hours: cost }, side === 'sale' ? 0 : 1, `Haggled with ${opponent.label}: ${r.mine} against ${r.theirs}.`);
+      await append('haggle', o.id, { side, mine: r.mine, theirs: r.theirs, rank: r.rank, opponent: opponent.label, ...(side === 'buy' ? { merchantId: opponent.merchantId ?? null, ...coversOf(o) } : { onOffer: true }), hours: cost }, side === 'sale' ? 0 : 1, `Haggled with ${opponent.label}: ${r.mine} against ${r.theirs}.`);
       if (at?.key) this.from.set(id, at.key); // still buying where he haggled, until he says otherwise
       const now = this.#order(id), can = Object.fromEntries(actionsFor(now, { userId: game.user.id }).map((a) => [a, true]));
       const line = this.#haggleView(now, can, false).lines.at(side === 'sale' ? 0 : -1);

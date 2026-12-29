@@ -64,7 +64,7 @@ export function together(id, places) {
 
 /**
  * A mark: [k, ok, gone, not, left]. `ok`: how many he could take and knows about. `not`: how many more were there that he could not take (equipped, loaded):
- * those were never offered, so one of them put away is new. `gone`: since when some of the known ones are missing, and `left`: how many had stayed.
+ * those were never offered, so one of them put away is new. `gone`: since when some of the known ones are missing, and `left`: how many of them were there at the last look.
  * This brings the marks up to date. One he knows about that is only equipped now is still that one, however long. One that went away is remembered
  * for GRACE, so taking it out and putting it back calls nobody; after that it is another one, whether or not anybody looked in between. A shelf has no such rest.
  */
@@ -78,7 +78,7 @@ export function settle(marks, opps, now) {
     if (!s) continue;
     if (ok >= s) out.push([k, s, 0, off, 0]);
     else if (own && there >= s) out.push([k, s, 0, not, 0]);
-    else if (own) out.push([k, s, gone || now, Math.min(not, off), gone ? Math.min(left, there) : there]);
+    else if (own) out.push([k, s, gone || now, Math.min(not, off), there]); // one that came back in time has stayed (0.24.0); the rest is still on the clock
     else if (ok) out.push([k, ok, 0, 0, 0]);
   }
   return out;

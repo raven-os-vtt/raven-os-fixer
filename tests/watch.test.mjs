@@ -213,3 +213,12 @@ test('whoever asked sees that her Fixer keeps an eye out, and nothing else; noth
   const { one, all } = await at(); assert.match(`${one.label} ${one.note}`, QUIET); assert.doesNotMatch(all, /Haiku|A way opened|There is one/, 'not where, and not that something turned up'); const t = (await w.peon.tasks()).find((x) => x.orderId === 'o1'); assert.deepEqual([t.state, t.detail], ['waiting', 'Ivars is keeping an eye out.']); assert.deepEqual(news(w, 'peon'), []); assert.doesNotMatch(JSON.stringify([(await open(w.alex, 'orders')).ctx, await w.alex.tasks()]), QUIET);
   await w.steven.watch.stopWatching(w.steven.watch.eyeOf('o1').id); await w.settle(); assert.doesNotMatch((await at()).all, QUIET); w.close();
 });
+test('two known, both taken out, one put back in time: that one is known for good, and the other one coming later still calls (Orrin, 0.23.1)', () => {
+  const MIN = 60 * 1000, look = (n, not = 0) => (n + not ? [{ k: 'oX', kind: 'own', n: n + not, ok: n, sure: true, text: 'Assault Rifle', at: [{ id: 'STASH', name: 'The Last Haiku' }] }] : []);
+  /** Looks at [minute, how many he could take, how many he could not]; which of them had something to tell. */
+  const day = (looks, start = 2) => { let w = { seen: seenAll([], look(start)), told: [] }; return looks.flatMap(([t, n, not]) => { const r = step(w, look(n, not), 1e12 + t * MIN); w = { seen: r.seen, told: r.told }; return r.tell.length ? [t] : []; }); };
+  assert.deepEqual(day([[0, 0], [5, 1], [31, 1], [90, 1]]), [], 'the one that came back after five minutes is not news at minute 31');
+  assert.deepEqual(day([[0, 0], [5, 1], [31, 1], [40, 2]]), [40], 'the second one after 40 minutes is'); assert.deepEqual(day([[0, 0], [5, 1], [40, 2]]), [40], 'also when nobody looked in between');
+  assert.deepEqual(day([[0, 0], [5, 1], [10, 2], [60, 2]]), [], 'both in time: nothing'); assert.deepEqual(day([[0, 0], [31, 1]]), [31], 'late is late'); assert.deepEqual(day([[0, 0], [5, 1], [31, 1], [32, 0], [70, 1]]), [70], 'and that one can go for good like any other');
+  assert.deepEqual(day([[0, 1], [5, 0], [31, 0], [32, 1]]), [32], 'both gone, one after the other'); assert.deepEqual(day([[0, 0], [5, 1], [6, 1, 1], [31, 1, 1], [32, 2]]), [], 'one that turns up equipped is the missing one, worn');
+});
