@@ -65,3 +65,9 @@ test('several dealers with something for one job: one card, and a long job names
   await payAll(w, { only: 'open_gear' }); n = cards(); assert.deepEqual([n.length, n[0].id, n[0].title, /^“.+”$/.test(n[0].text)], [1, 'found-j1', 'Assault Rifle, 5 × Heavy Pistol, Light Melee Weapon', true]);
   const l = (await s.see()).deck.one.list; assert.equal(l.bar ?? null, null); w.close();
 });
+test('calling a half-bought job off: the words say what he keeps, and the question stands above the list', async () => {
+  const w = await deck({ lead: { expensive: 24 } }); await askList(w, [L(RIFLE), L(TOOL)]); const s = chair(w, 'fixer'), b = chair(w, 'buyer'); await s.see(); await s.click('lockList', { id: 'j1' });
+  assert.deepEqual([job(w).buys.map((x) => x.state), money(w)], [['settling', 'delivered'], [0, -100]]);
+  await w.peon.store.appendNext('out', 'j1', { say: 'yes', side: 'customer' }); await run(w); let o = (await s.see()).deck.one; assert.equal(o.list.below, true); assert.match(o.note, /Ronin wants out\. You put in your hours and your own money\. If you agree, the goods are yours to keep\./); assert.equal((await b.see()).deck.one.list.below, false);
+  await w.steven.store.appendNext('out', 'j1', { say: 'yes', side: 'fixer' }); await run(w); s.app.hist = true; o = (await s.see()).deck.one; assert.match(o.note, /called it off together\. What you bought stays with you\. The hours stay spent\./); assert.deepEqual([job(w).state, money(w), has(w, 'IVARS')['Tech Tool']], ['ended', [0, -100], 1]); w.close();
+});

@@ -30,7 +30,7 @@ const hasText = (o, n) => (n ? `${n} of ${o.lines.length} things ${n === 1 ? 'is
 /** Who or what an open order waits for, in a few words. `me`: 'fixer', 'customer' or 'gm'; what waits for them themselves is not said here. */
 export function waitsOn(o, { who, me, online = true }) {
   const at = stage(o), fixer = me === 'fixer' ? 'you' : who.fixer, buyer = me === 'customer' ? 'you' : who.buyer, on = (n) => `Waiting for ${n}`;
-  if (at === 'parts') { const p = parts(o); return p.stuck || p.trouble ? 'Waiting for the GM' : p.way.length && !p.dealer && !p.open.length ? 'Items being delivered' : on(me === 'fixer' ? 'you' : `${fixer} to get all of it`); }
+  if (at === 'parts') { const p = parts(o); return p.stuck || p.trouble ? 'Waiting for the GM' : p.way.length && !p.dealer && !p.open.length ? 'Items being delivered' : me === 'fixer' && !p.dealer && !p.open.length ? 'Under way' : on(me === 'fixer' ? 'you' : `${fixer} to get all of it`); }
   if (inTransit(o)) return 'Items being delivered';
   if (at) {
     if (inTrouble(o)) return me === 'gm' ? on('you') : 'Waiting for the GM';

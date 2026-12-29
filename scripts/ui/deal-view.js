@@ -59,7 +59,7 @@ export function dealView(o, can, x) {
   const more = [];
   if (o.pending) more.push(hers ? `${fixer} asks ${eb(o.pending.total)} now. Say no and it stays ${eb(o.pending.original)}.` : `${his ? 'You' : fixer} asked for ${eb(o.pending.total)}. No answer yet.`);
   else if (o.refused && !hers) more.push(`${buyer} said no to ${eb(o.refused.total)}: it stays ${due}.`);
-  if (o.state === 'settling' && (o.out.customer || o.out.fixer)) { const who = o.out.customer ? 'customer' : 'fixer', bought = o.steps.buy;
+  if (o.state === 'settling' && (o.out.customer || o.out.fixer)) { const who = o.out.customer ? 'customer' : 'fixer', bought = o.buys ? boughtOf(o).length > 0 : o.steps.buy;
     more.push(me === who ? `You want out. Waiting for ${who === 'customer' ? fixer : buyer} to agree.` : gm ? `${who === 'customer' ? buyer : fixer} wants to end this deal.` : who === 'customer' ? `${buyer} wants out. You put in ${o.hours ?? 'your'}${o.hours ? 'h' : ' hours'}${bought ? ' and your own money. If you agree, the goods are yours to keep' : '. If you agree, those stay spent'}.` : `${fixer} wants to end the deal. You paid nothing.`); }
   if (gm && o.npc && onHim(o) && !o.hands.fixer) more.push(`You answer for ${buyer} when they meet.`); else if (gm && o.kept && !o.npc && !o.hands.fixer) more.push('You are holding this deal: it waits for you at the end.');
   // What this person can do, the one thing that moves it on first.
@@ -93,10 +93,12 @@ export function dealView(o, can, x) {
   return { label, cls, note: [note, ...more].filter(Boolean).join(' '), first: b.slice(0, mid).map((x) => tipped(x, o)), rest: b.slice(mid).map((x) => tipped(x, o)) };
 }
 /** How it ended when nobody got what they asked for. */
+/** Of a list: what he paid a dealer for, as it stands (not what a GM took back). His own things are not bought. */
+export const boughtOf = (o) => (o.buys ?? []).filter((b) => b.steps.buy && b.source?.kind !== 'own' && b.state !== 'refunded');
 export function endedText(o, { me, fixer, buyer, eb }) {
-  const e = o.ended ?? {}, his = me === 'fixer', who = his ? 'You' : fixer, word = e.note && me !== 'customer' ? ` “${e.note}”` : '', kept = o.source?.kind === 'own' ? ` ${his ? 'Your' : `${fixer}'s`} own things are back where they were.` : o.steps.stock ? ` What ${his ? 'you' : fixer} bought stays with ${his ? 'you' : fixer}.` : '', gone = ` The hours stay spent${o.steps.buy && !o.steps.stock ? `, and so is the ${eb(o.buy?.total ?? 0)}` : ''}.`;
+  const e = o.ended ?? {}, his = me === 'fixer', who = his ? 'You' : fixer, word = e.note && me !== 'customer' ? ` “${e.note}”` : '', kept = o.buys ? `${boughtOf(o).some((b) => b.steps.stock) ? ` What ${his ? 'you' : fixer} bought stays with ${his ? 'you' : fixer}.` : ''}${o.buys.some((b) => b.source?.kind === 'own' && b.claim) ? ` ${his ? 'Your' : `${fixer}'s`} own things are back where they were.` : ''}` : o.source?.kind === 'own' ? ` ${his ? 'Your' : `${fixer}'s`} own things are back where they were.` : o.steps.stock ? ` What ${his ? 'you' : fixer} bought stays with ${his ? 'you' : fixer}.` : '', gone = ` The hours stay spent${o.steps.buy && !o.steps.stock ? `, and so is the ${eb(o.buy?.total ?? 0)}` : ''}.`;
   if (me === 'customer') return `${e.how === 'agreed' ? 'You both called it off.' : `It came to nothing on ${fixer}'s side.`} You paid nothing.`;
-  if (e.how === 'agreed') return `${his ? `You and ${buyer}` : `${fixer} and ${buyer}`} called it off together.${kept || gone}`;
+  if (e.how === 'agreed') return `${his ? `You and ${buyer}` : `${fixer} and ${buyer}`} called it off together.${o.buys ? `${kept}${gone}` : kept || gone}`;
   if (o.buys && ['walked', 'kept'].includes(e.how)) return `${who} dropped the job. ${buyer} paid nothing.${o.buys.some((b) => b.steps.stock) ? ` What was bought stays with ${his ? 'you' : fixer}.` : ''}`;
   if (e.how === 'walked') return `${who} walked away from the dealer.${gone}`;
   if (e.how === 'kept') return `${who} kept what ${buyer} ordered.${o.source?.kind === 'own' ? kept : ''}`;
