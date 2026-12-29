@@ -4,6 +4,7 @@ import { quoteFor } from '../../scripts/core/settlement.js';
 import { nextBuy, termsFor } from '../../scripts/core/job.js';
 import { lineSupplier } from '../../scripts/core/requisition.js';
 import { coversList } from '../../scripts/core/haggle.js';
+import { dealerPrice, atDealer } from '../../scripts/core/deal.js';
 export const PISTOL = { uuid: 'Compendium.sim.gear.Item.pistol', name: 'Heavy Pistol', type: 'weapon', price: 100 };
 export const KNIFE = { uuid: 'Compendium.sim.gear.Item.knife', name: 'Light Melee Weapon', type: 'weapon', price: 50 };
 export const TOOL = { uuid: 'Compendium.sim.gear.Item.tool', name: 'Tech Tool', type: 'gear', price: 100 };
@@ -15,7 +16,7 @@ export const sum = (lines) => lines.reduce((n, l) => n + l.unitPrice * l.qty, 0)
 export const job = (w, id = 'j1', c = w.gm) => c.store.allOrders().find((o) => o.id === id);
 export const buy = (w, supplier, id = 'j1', c = w.gm) => job(w, id, c).buys.filter((b) => b.supplier === supplier).at(-1);
 export const openTrade = { rifle: 'open_weapons' };
-export const start = (x = {}) => world({ buyer: 20000, fixer: 20000, days: 30, handOff: true, ...x, products: [PISTOL, KNIFE, TOOL, SNIPER, ...(x.products ?? [])] });
+export const start = (x = {}) => world({ buyer: 20000, fixer: 20000, days: 30, handOff: true, ...x, products: [PISTOL, KNIFE, TOOL, SNIPER, ...(x.products ?? [])].map((p) => ({ ...p })) }); // copies: a test may change a price
 export const run = async (w) => { for (let i = 0; i < 3; i++) { await w.gm.executor.reconcile(); await w.settle(); } };
 /** A crewmate asks the Fixer for a list. */
 export async function askList(w, lines, { id = 'j1', total = sum(lines), who = w.peon } = {}) {
@@ -38,7 +39,6 @@ export async function haggle(w, supplier, parts, { id = 'j1', mine = 30, c = w.s
   const o = job(w, id, c), ok = await c.store.append('haggle', id, { side: 'buy', supplier, mine, theirs: 10, rank, opponent: supplier, merchantId, ...coversList(nextBuy(o, supplier), o.lines.filter((l) => parts.includes(l.id))), hours: 0.5 }, `buy:${supplier}`); await w.settle(); return ok; }
 /** He pays every dealer who waits for him, or only this one. */
 export async function payAll(w, { id = 'j1', only = null, deal } = {}) {
-  const { dealerPrice, atDealer } = await import('../../scripts/core/deal.js');
   for (const b of job(w, id).buys.filter((x) => atDealer(x) && !x.buy && (!only || x.supplier === only))) { const d = deal ?? b.deal; await w.steven.store.appendNext('buy', b.id, { attempt: b.attempt, total: dealerPrice(b, d), deal: d, ...(d === 'extra' ? { extra: b.extraPart } : {}) }); }
   await w.settle(); await run(w); }
 export async function meet(w, id = 'j1') { const o = job(w, id), at = w.steven.goods.whereIs(job(w, id, w.steven)).at; await w.steven.store.appendNext('give', id, { attempt: o.attempt, where: at }); await w.settle(); if (o.npc) await w.gm.executor.gmStand(id, 'npc'); else { const b = job(w, id, w.peon); await w.peon.store.appendNext('receive', id, { attempt: b.attempt, total: b.charge, where: w.peon.goods.whereIs(b).at }); } await w.settle(); await run(w); }
@@ -48,3 +48,26 @@ export const has = (w, id) => Object.fromEntries(Object.entries(w.A(id).items.fi
 export const money = (w) => [w.eb('RONIN') - 20000, w.eb('IVARS') - 20000];
 /** Work hours the Fixer has spent since the start. */
 export const spent = (w, days = 30) => (days - w.daysOf('IVARS')) * 8 - w.bank('IVARS');
+
+/* ---------------- a browser that dies ---------------- */
+/** A job with everything in it: something of his own, a purchase with a free one, a second supplier, a trip. Whoever is the GM at that moment carries it on. */
+export async function everything(w, { npc, drive, alive = () => new Promise(() => {}), arm = () => {} }) {
+  if (npc) await npcList(w, [L(RIFLE), L(PISTOL, 5), L(TOOL, 2), L(RADIO)], { total: 1600, npc: { bonus: 50 } }); else await askList(w, [L(RIFLE), L(PISTOL, 5), L(TOOL, 2), L(RADIO)]);
+  const o = job(w), pick = w.steven.own.ownChoices({ ...o, line: o.lines[0] }, { uuid: RIFLE.uuid, name: RIFLE.name, type: 'weapon', price: 500, kind: { hard: {}, soft: {} } }).find((c) => !c.no);
+  await haggle(w, 'open_weapons', ['L2']); await lock(w, { L1: { kind: 'own', from: pick.from, items: pick.items }, L2: OPEN, L3: OPEN, L4: OPEN }, { deals: { open_weapons: 'L2' }, handoff: 'delivery', met: true, rate: { kind: 'flat', n: 100 } }); arm(); await drive();
+  for (const b of job(w).buys.filter((x) => atDealer(x) && !x.buy)) await w.steven.store.appendNext('buy', b.id, { attempt: b.attempt, total: dealerPrice(b), deal: 'off' }); await w.settle(); await drive();
+  const at = job(w, 'j1', w.steven); if (at.steps.stock) { await w.steven.store.appendNext('give', 'j1', { attempt: at.attempt, where: 'fixer' }); await w.settle(); }
+  if (npc) { for (let i = 0; i < 4; i++) if (!job(w).hands.npc) await (w.gm.open ? Promise.race([w.gm.executor.gmStand('j1', 'npc').catch(() => {}), alive()]) : drive()); } else await w.peon.store.appendNext('receive', 'j1', { attempt: 0, total: 1700, where: 'fixer' }); await w.settle(); await drive();
+}
+export const RADIO = { uuid: 'Compendium.sim.gear.Item.radio', name: 'Radio Scanner', type: 'gear', price: 500 };
+export const ready = async (x = {}) => { const w = await start({ products: [RADIO], ...x }); w.s.world.actors.IVARS.items.push({ _id: 'mine', type: 'weapon', name: 'Assault Rifle', system: { price: { market: 500 } }, flags: {}, _stats: { compendiumSource: RIFLE.uuid } }); for (const c of [w.gm, w.steven, w.peon]) c.world.actors.IVARS.items.push(structuredClone(w.A('IVARS').items.at(-1))); return w; };
+/** How it has to come out, whatever happened on the way. */
+export const result = (w) => { const o = job(w); return JSON.stringify([o.state, money(w), spent(w), has(w, 'IVARS'), has(w, 'RONIN'), w.A('IVARS').system.wealth.transactions.length, w.A('RONIN').system.wealth.transactions.length, o.buys.map((b) => [b.id, b.state]), w.A('IVARS').items.concat(w.A('RONIN').items).filter((i) => i.flags?.[MOD]?.hold).length]); };
+/** The GM's browser dies at its n-th write (done, or lost on the way); another GM comes in and carries on. */
+export async function dying(n, { npc, undo, lost = false }) {
+  const w = await ready(); let count = 0, dead = false, armed = false, tell; const gone = new Promise((r) => { tell = r; }); const real = w.s.run.bind(w.s), first = w.gm;
+  w.s.run = (user, op) => { if (user === 'gm' && armed && !dead && ++count === n) { dead = true; tell(); if (!lost) real(user, op); first.close(); throw new Error('gone'); } return real(user, op); };
+  const drive = async () => { for (let i = 0; i < 4; i++) { if (!dead) { await Promise.race([w.gm.executor.reconcile(), gone]); await w.settle(); } if (dead && w.gm === first) { w.gm = await w.join('gm2'); await w.takeOver(w.gm); } if (w.gm !== first) await w.takeOver(w.gm); } };
+  await everything(w, { npc, drive, alive: () => gone, arm: () => { armed = true; } }); if (undo) { await Promise.race([w.gm.executor.gmUndo('j1').catch(() => {}), gone]); await drive(); if (job(w).state === 'delivered') await w.gm.executor.gmUndo('j1'); await drive(); }
+  const r = result(w); w.close(); return { r, count };
+}
