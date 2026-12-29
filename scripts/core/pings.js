@@ -66,7 +66,7 @@ function onTrack(was, now, o, { fixer, who, eb, item, ping }) {
   if (!now.t) return null;
   if (o.out[side] && was.out && !was.out.split('/')[side === 'customer' ? 0 : 1].startsWith('true')) return ping('out', tab, `${other} wants to end the deal over ${item}.`);
   if (fixer) {
-    if (now.t === 'has' && was.t === 'parts') return ping('accepted', tab, `You have everything for ${who.buyer}.`);
+    if (now.t === 'has' && was.t === 'parts') return { ...ping('accepted', tab, `You have everything for ${who.buyer}.`), from: 'All of it' };
     if (now.t === 'found' && was.t !== 'found') return ping('found', tab, `The dealer has ${item}: ${eb(dealerPrice(o))}.`);
     if (o.meets > (was.meets ?? 0) && ['say', 'shit'].includes(o.meet?.go) && (o.meet.note || o.meet.go === 'shit')) return { ...(o.of ? { about: o.id } : {}), ...ping(o.meet.go === 'shit' ? 'shit' : 'said', tab, o.meet.note ? `“${o.meet.note}”` : `It's going sideways over ${item}.`), from: o.meet.as === 'client' ? who.buyer : 'The dealer', face: true }; // said to his face, not over the phone
     if (o.bid && o.bids > (was.bids ?? 0)) return { ...ping('bid', tab, `${eb(o.bid.total)}, not ${eb(o.charge)}. “${bidLine(o, o.bid.total === o.charge - payParts(o).fee)}”`), from: who.buyer, face: true };

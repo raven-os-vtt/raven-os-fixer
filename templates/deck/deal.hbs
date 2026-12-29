@@ -36,7 +36,7 @@
     {{> rfxDeckHaggle haggle}}</section>{{/if}}
     {{/if}}
 
-    {{#if list}}{{> rfxDeckList}}{{/if}}
+    {{#if list}}{{#unless list.below}}{{> rfxDeckList}}{{/unless}}{{/if}}
 
     {{#unless (eq side "gm")}}
     {{#if deal}}<div class="rfx-acts rfd-acts">{{#each deal.first}}{{> rfxDealBtn this id=../id}}{{/each}}{{#each deal.rest}}{{> rfxDealBtn this id=../id}}{{/each}}
@@ -53,15 +53,16 @@
       {{#if can.cancel}}<button type="button" class="ros-mini bad" data-action="cancel" data-id="{{id}}">Cancel order</button>{{/if}}
     </div>{{/if}}
     {{/unless}}
-    {{#if gm.decide}}<div class="rfx-acts rfd-acts">{{> rfxDeckStep gm.decide main=true}}</div>{{/if}}
+    {{#if gm.decide}}<div class="rfx-acts rfd-acts">{{> rfxDeckStep gm.decide main=true}}{{#if list.below}}{{#each gm.steps}}{{> rfxDeckStep}}{{/each}}{{/if}}</div>{{/if}}
+    {{#if list.below}}{{> rfxDeckList}}{{/if}}
   </section>
 
   {{#if (eq side "gm")}}{{#if list.buys.length}}<section class="rfd-gm"><h3 class="rfd-ch">What the Fixer has ordered</h3>
     {{#each list.buys}}<details class="rfd-card rfl-gbuy" {{#if open}}open{{/if}}><summary><span><b>{{shop}}</b> <small>{{goods}}</small></span><em class="t-{{tone}}">{{state}}</em></summary>
       {{#if note}}<p class="rfd-note">{{note}}</p>{{/if}}{{#if step.decide}}<div class="rfd-acts">{{> rfxDeckStep step.decide main=true}}</div>{{/if}}
       <div class="rfd-acts">{{#each step.steps}}{{> rfxDeckStep}}{{/each}}{{#each step.back}}{{> rfxDeckStep}}{{/each}}</div></details>{{/each}}</section>{{/if}}{{/if}}
-  {{#if gm.any}}{{#if gm.steps.length}}<section class="rfd-gm"><h3 class="rfd-ch">Step in</h3><div class="rfd-acts">{{#each gm.steps}}{{> rfxDeckStep}}{{/each}}</div>{{#if gm.back.length}}<div class="rfd-acts apart">{{#each gm.back}}{{> rfxDeckStep}}{{/each}}</div>{{/if}}</section>
-  {{else if gm.back.length}}<section class="rfd-gm"><h3 class="rfd-ch">Take it back</h3><div class="rfd-acts">{{#each gm.back}}{{> rfxDeckStep}}{{/each}}</div></section>{{/if}}{{/if}}
+  {{#if gm.any}}{{#if (and gm.steps.length (not (and gm.decide list.below)))}}<section class="rfd-gm"><h3 class="rfd-ch">Step in</h3><div class="rfd-acts">{{#each gm.steps}}{{> rfxDeckStep}}{{/each}}</div>{{#if gm.back.length}}<div class="rfd-acts apart">{{#each gm.back}}{{> rfxDeckStep}}{{/each}}</div>{{/if}}</section>
+  {{else if gm.back.length}}<section class="rfd-gm"><h3 class="rfd-ch">{{#if (and gm.decide list.below)}}Other ways this can go{{else}}Take it back{{/if}}</h3><div class="rfd-acts">{{#each gm.back}}{{> rfxDeckStep}}{{/each}}</div></section>{{/if}}{{/if}}
 
   {{#if offer}}{{#if offer.notes}}<section class="rfd-card"><h3 class="rfd-ch"><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> Special notes</h3><p class="rfd-note">{{offer.notes}}</p>
     {{#if offer.promise}}<p class="rfd-note dim">Bonus: {{offer.promise}} if the special condition is met.</p>{{/if}}</section>

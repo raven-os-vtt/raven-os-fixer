@@ -58,7 +58,7 @@ let app = null;
 /** Is the Deck interface running (Interface Core 0.21+)? Classic keeps templates/*.hbs; Deck draws templates/deck/*.hbs with the same data-actions. */
 const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
 /** Bumped with every change to styles/fixer-deck.css, so no browser keeps an old copy. */
-const DECK_BUILD = '20';
+const DECK_BUILD = '21';
 let deckParts = false;
 /** Deck's stylesheet for this module: only asked for while Deck runs, and every rule in it sits under html.ros-deck. */
 export function deckStyle(doc = globalThis.document) {
@@ -694,7 +694,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const st = over ? { text: '', tone: '', done: false, note: null } : me === 'customer' ? (o.have?.includes(l.id) ? { text: `${fixer} has it`, tone: 'green', done: true } : { text: o.claim ? 'Not there yet' : '', tone: 'dim', done: false }) : lineState(o, l, { me, fixer, shopOf, when, why, w, wayText: opens ? this.#wayText(o, l, w, ways, D.draft.find((b) => b.lines.some((x) => x.id === l.id))) : null, spot: spots.find((x) => x.piece.line.id === l.id) });
       return { id: key, uuid: l.uuid, name: l.qty > 1 ? `${l.qty} × ${l.name}` : l.name, img: l.img, price: eb(shares.get(l.id)), ...st, opens, open: opens && this.itemOpen.has(key), sources: opens && this.itemOpen.has(key) ? this.#lineSources(o, l, ways, w) : null, exact: me === 'customer' ? this.#exactLine(o, l) : null };
     });
-    const list = { id: o.id, says: me === 'customer' ? ['What you asked for', 'You pay'] : ['What they want', 'They pay'], goods: goodsBrief(o.lines), items, talking, choose, buys: me === 'customer' ? [] : o.buys.map((b) => this.#buyCard(o, b, { me, isGM, online, why, fixer, shopOf })).filter(Boolean), haggle: null, bar: null };
+    const list = { id: o.id, below: !choose && !over && (!!o.steps.stock || [STATE.REVIEW, STATE.RECONCILE, STATE.ATTENTION].includes(o.state)), says: [me === 'customer' ? 'What you asked for' : 'What they want', over ? 'Agreed' : me === 'customer' ? 'You pay' : 'They pay'], goods: goodsBrief(o.lines), items, talking, choose, buys: me === 'customer' ? [] : o.buys.map((b) => this.#buyCard(o, b, { me, isGM, online, why, fixer, shopOf })).filter(Boolean), haggle: null, bar: null };
     if (isGM) { const lines = [...(o.haggle.sale ? [{ won: o.haggle.sale.won, text: `${fixer} haggled with ${o.npc.name}: ${o.haggle.sale.mine} against ${o.haggle.sale.theirs}. ${o.haggle.sale.won ? `Won: ${eb(haggledPay(o))} for the goods.` : 'No deal.'}` }] : []), ...Object.values(o.tries).map((t) => ({ won: t.won, text: `${fixer} haggled with ${sellerName(t.supplier, shopOf(t.supplier))}: ${t.mine} against ${t.theirs}. ${t.won ? 'Won.' : 'No deal.'}` }))]; if (lines.length) list.haggle = { lines, tries: [], picks: [] }; }
     list.needs = his && !over && (choose || list.buys.some((b) => b.hot || b.back));
     if (!choose) { if (his && (Object.keys(o.tries).length || o.haggle.sale)) list.haggle = { lines: [...(o.haggle.sale ? [this.#saleLine(o)] : []), ...Object.values(o.tries).map((t) => ({ won: t.won, text: `You haggled with ${sellerName(t.supplier, shopOf(t.supplier))}: ${t.mine} against ${t.theirs}. ${t.won ? 'You won.' : 'No deal.'}` }))], tries: [], picks: [] }; return list; }
