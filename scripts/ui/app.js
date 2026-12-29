@@ -25,7 +25,7 @@ import { delayForm, timesForm } from './dates.js';
 import { operatorCap } from '../core/reach.js';
 import { book, personOf, trusts } from '../foundry/people.js';
 import { ownChoices, ownTrouble } from '../foundry/own.js';
-import { ownText } from '../core/own.js';
+import { ownText, special } from '../core/own.js';
 import { merchantForm } from './merchant-form.js';
 import { downtimeStatus } from '../foundry/downtime.js';
 import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, canWithdraw, gmQueue, legacyCommitted, openOffers, npcTotal, goodsPay, bonusFor, feeFor, haggledPay, handoffsOf, stepsDone, fulfilRev, inHand, inTransit, atHand, handsLeft, payParts } from '../core/orders.js';
@@ -83,7 +83,7 @@ const orderTip = (o) => { const at = stage(o); if (at) return { way: 'The work i
 /** Will this order run on the deal track, or does it already? */
 const onTrack = (o) => !!o.track || (o.live && !o.claim && !!o.fixerActorId && o.fixerActorId !== o.customerActorId && dealTrack());
 /** Something of his own went back to its place. */
-const backText = (x) => `${x.amount} × ${x.name} back ${x.place ? `where it was (${x.place})` : 'where it was'}`;
+const backText = (x) => x.stays ? `${x.amount} × ${x.name} stays with ${x.place ?? 'whoever has it now'}` : `${x.amount} × ${x.name} back ${x.place ? `where it was (${x.place})` : 'where it was'}`;
 const over0 = (o) => o.state === STATE.DELIVERED && !o.result?.simulated;
 
 export function openFixer(opts = {}) {
@@ -173,6 +173,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   unfolded = new Set();
   /** The merchant list: what is typed and picked above it, and the merchant whose shelf the GM is changing. */
   find = { text: '', trade: '', who: '', retired: false }; stocking = null; sure = null;
+  /** Where the goods come from as each card shows it: a click counts only for that. */
+  shown = new Map();
   /** Lists where finished orders that were cleared are shown again for now. */
   unclear = false;
   /** An order to bring into view on the next redraw, by id. */
@@ -354,17 +356,19 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   /**
    * The source picked for a job that has not been sent. A favour is only picked when he chose it or haggled there: he gets one a week from each.
-   * Something of his own is never picked for him. null: nothing is open, or he has to say it himself.
+   * Something of his own is never picked for him. null: nothing is open, or he has to say it himself. What he picked by hand and is gone, or is
+   * not the same any more, never turns into something else: he picks again.
    */
   #chosen(o, list = this.#sources(o)) {
     const b = o.haggle.buy;
-    return list.find((s) => s.key === this.from.get(o.id)) ?? (b?.won && b.merchantId ? list.find((s) => s.merchantId === b.merchantId) : null) ?? (b?.won ? null : list.find((s) => s.kind === 'shelf')) ?? list.find((s) => s.kind === 'open') ?? null;
+    if (this.from.has(o.id)) return list.find((s) => s.key === this.from.get(o.id)) ?? null;
+    return (b?.won && b.merchantId ? list.find((s) => s.merchantId === b.merchantId) : null) ?? (b?.won ? null : list.find((s) => s.kind === 'shelf')) ?? list.find((s) => s.kind === 'open') ?? null;
   }
   /** The choice of source on a job, for the Fixer whose job it is. null when there is only one way, and it is open. */
   #sourceView(o) {
     const list = this.#ways(o), on = this.#chosen(o, list.filter((s) => !s.no)); if (list.length < 2 && !list[0].no) return null;
     const hours = (s) => (o.npc ? handoffsOf(o.npc) : [onTrack(o) ? 'collection' : 'delivery']).map((h) => fixerSourcingHours(categoryOf(o.line.unitPrice), { delivery: h === 'delivery', qty: o.line.qty, source: s.kind })), some = o.line.qty > 1;
-    const own = (s) => ({ text: `You have ${some ? (s.no ? 'some' : o.line.qty) : 'one'} ${s.place}`, says: null, tell: s.no ? null : [s.label || s.parts.length ? `${ownText(s.items, o.line.name)}.` : '', s.sure ? '' : 'Only the name says it is the same thing: look at it before you give it away.', s.shared ? 'Others use this place too.' : ''].filter(Boolean).join(' ') || null, lead: 'ready at once', title: 'That very item goes to them, with what is fitted to it. If the deal falls through it goes back where it was.' });
+    const own = (s) => ({ text: `You have ${some ? (s.no ? 'some' : o.line.qty) : 'one'} ${s.place}`, says: null, tell: s.no ? null : [special(s.items, o.line.name) ? `${ownText(s.items, o.line.name)}.` : '', s.sure ? '' : 'Only the name says it is the same thing: look at it before you give it away.', s.shared ? 'Others use this place too.' : ''].filter(Boolean).join(' ') || null, lead: 'ready at once', title: 'That very item goes to them, with what is fitted to it. If the deal falls through it goes back where it was.' });
     return { id: o.id, options: list.map((s) => ({ key: s.key, on: s === on, no: s.no ?? null, hours: `${[...new Set(hours(s))].join(' or ')}h`, ...(s.kind === 'own' ? own(s) : { text: s.kind === 'open' ? 'Ordinary search' : s.kind === 'shelf' ? `${s.name} has it` : `${s.name} asks around`,
       says: s.kind === 'open' || s.no ? null : s.kind === 'shelf' ? (some ? 'Got all of that right here.' : 'Got one right here.') : 'Nothing left here, but I can call around.',
       lead: spanless(leadHours(categoryOf(o.line.unitPrice), s.kind, leadTable())), title: s.kind === 'open' ? 'You look for it yourself, wherever it can be found.' : s.kind === 'shelf' ? 'From the shelf: nothing to search for.' : `Halves the search for up to five of them. ${s.name} does this for you once a week.` }) })) };
@@ -376,7 +380,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const name = merchantById(s.merchantId)?.name ?? 'a merchant who is gone'; return s.kind === 'shelf' ? `From ${name}'s shelf.` : `${name} asked around.`;
   }
   /** For the buyer, before he pays and after: what exactly it is, when it is more than a plain one from the catalogue. */
-  #exactNote(o) { const l = o.exact?.items; return !l || o.fixerUserId === game.user.id || !l.some((i) => i.name !== o.line.name || i.parts.length) ? null : `This very one: ${l.length > 1 ? l.map((i) => ownText([i], o.line.name)).join('; ') : ownText(l, o.line.name)}.`; }
+  #exactNote(o) { const l = o.exact?.items; return !l || o.fixerUserId === game.user.id || !special(l, o.line.name) ? null : `${l.length > 1 ? 'These very ones' : 'This very one'}: ${ownText(l, o.line.name)}.`; }
   /** He won an extra one: is it still on the shelf? The reason when it is not. The shelf of another week is the executor's to look at. */
   #extraShut(o) { const s = o.source, M = this.market; if (s?.kind !== 'shelf' || s.week !== M?.week || !M.shelves.has(s.merchantId) || !extraGone(o, { shelf: M.shelves.get(s.merchantId), orders: M.orders })) return null; return `${merchantById(s.merchantId)?.name ?? 'They'} ${merchantById(s.merchantId) ? 'has' : 'have'} no more than the ${o.line.qty} you need. Your Haggle still counts: take the money off.`; }
   #shelfLines(m, rank = null) {
@@ -587,7 +591,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       sum.own = left > 0 ? `You pay ${eb(cost)}, ${eb(left)} under the list price` : `You pay ${eb(cost)}${keeps ? ' and keep 1 extra' : ', the list price'}`;
       lock = { handoff: null, total: null, text: `Lock it in · ${mine ? 'set it aside' : 'start sourcing'}${hours ? ` · ${hours}h` : ''}` };
     }
-    lock.off = off; if (!p.source) { sum.tbd = pays; lock.text = 'Lock it in'; jobLine = null; } if (mine) sum.gives = `You give up ${o.line.qty > 1 ? `${o.line.qty} × ${o.line.name}` : ownText(p.source.items, o.line.name)}, worth ${eb(o.line.unitPrice * o.line.qty)}${p.source.parts.length ? ' without what is fitted to it' : ''}.`;
+    lock.off = off; if (!p.source) { sum.tbd = pays; lock.text = 'Lock it in'; jobLine = null; } if (mine) sum.gives = `You give up ${ownText(p.source.items, o.line.name)}, worth ${eb(o.line.unitPrice * o.line.qty)}${p.source.parts.length ? ` without what is fitted to ${o.line.qty > 1 ? 'them' : 'it'}` : ''}.`; this.shown.set(o.id, { key: p.source?.key ?? null, name: p.source?.name ?? null });
     return { client: { name: buyer, text: pays, haggle: open('sale'), said: said('sale'), reprice: !npc && !!can.revise },
       dealer: mine || !p.source ? { head: 'The goods', text: mine ? `${p.source.place[0].toUpperCase()}${p.source.place.slice(1)}. Nobody has to be paid for ${o.line.qty > 1 ? 'them' : 'it'}` : 'Nowhere to get it yet', haggle: null, said: said('buy') } : { head: shop?.name ?? (track ? 'The dealer' : 'The supplier'), text: `asks ${sum.cost}${pocket ? ', out of your own pocket' : ''}`, haggle: open('buy'), said: said('buy') },
       ways, rate, sum, lock, job: jobLine, drop: !npc ? 'Turn down' : can.take ? 'Decline' : 'Drop the job' };
@@ -595,7 +599,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** The order with the deal and the source the player has picked but not sent yet. */
   #picked(o) { return OPEN_FOR_DEAL.has(o.state) && !o.source ? { ...o, deal: this.extra.has(o.id) ? 'extra' : 'off', source: this.#chosen(o) } : o; }
   /** Why the terms cannot be sent as they stand. null: they can. */
-  #unready(o) { const p = this.#picked(o); return !p.source ? (this.#sources(o).length ? 'First choose where it comes from.' : 'It takes one of your own, or a contact who trusts you with one.') : dealOf(p) === 'extra' ? this.#extraShut(p) : null; }
+  #unready(o) { const p = this.#picked(o); return !p.source ? (this.from.has(o.id) ? 'What you picked is gone or has changed. Choose again where it comes from.' : this.#sources(o).length ? 'First choose where it comes from.' : 'It takes one of your own, or a contact who trusts you with one.') : dealOf(p) === 'extra' ? this.#extraShut(p) : null; }
   /** What a Haggle did or could do, for the Fixer whose order it is and the GM. One line per attempt, one button per attempt still open. */
   #haggleView(o, can, isGM) {
     const list = o.track ? asking(o) : o.line.unitPrice * o.line.qty, off = (rank) => buyAfter(list, 1, rank), lines = [], open = [], fixer = game.actors.get(o.fixerActorId), rank = operatorRank(fixer), first = isGM ? (fixer?.name ?? 'The Fixer').split(' ')[0] : 'You';
@@ -928,14 +932,17 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
    * it is gone. Taking something out of a place others use is asked once; `first` keeps that yes for the send that follows it.
    */
   async #sending(o, first = false) {
-    const shown = this.#chosen(o); this.market.orders = allOrders(); const off = this.#unready(o);
-    if (off && shown) { this.#say(off); return null; } if (!shown) { this.#say(`Nothing was sent. ${off}`); return null; }
-    if (!this.#sources(o).some((s) => s.key === shown.key)) { this.#say(`${shown.name ?? (shown.kind === 'own' ? 'Your own' : 'That source')} can't supply this any more. Nothing was sent: check where to get it.`); return null; }
-    if (shown.kind !== 'own') return { kind: shown.kind, merchantId: shown.merchantId, week: shown.week };
-    const yes = `${o.id}/${shown.key}`, place = game.actors.get(shown.from)?.name ?? 'This place';
-    if (shown.shared && this.sure !== yes && !(await DialogV2.confirm({ window: { title: `Take it from ${place}?` }, classes: ['ros'], rejectClose: false, content: `<div class="ros-root ros-pad"><p>${esc(place)} is shared with others. ${esc(ownText(shown.items, o.line.name))} leaves it, and the money comes to you.</p></div>` }))) return null;
-    this.sure = first ? yes : null;
-    return { kind: 'own', from: shown.from, items: shown.items.map(({ id, n, sig, name, parts }) => ({ id, n, sig, name, parts })) };
+    /** What he looks at, if it still holds. Anything else stops here: a click never sends another source than the one on the card. */
+    const same = () => { this.market.orders = allOrders(); const now = this.#chosen(o), off = this.#unready(o), was = this.shown.get(o.id);
+      if (now && !off && (!was || was.key === now.key)) return now;
+      this.#say(was?.name && was.key !== now?.key ? `${was.name} can't supply this any more. Nothing was sent: check where to get it.` : `Nothing was sent. ${off ?? 'What you picked is gone or has changed. Look again where it comes from.'}`); return null; };
+    let pick = same(); if (!pick) return null;
+    if (pick.kind === 'own' && pick.shared && this.sure !== pick.key) { const place = game.actors.get(pick.from)?.name ?? 'This place';
+      if (!(await DialogV2.confirm({ window: { title: `Take it from ${place}?` }, classes: ['ros'], rejectClose: false, content: `<div class="ros-root ros-pad"><p>${esc(place)} is shared with others. This leaves it: <b>${esc(ownText(pick.items, o.line.name))}</b>. The money comes to you.</p></div>` }))) return null;
+      const agreed = pick.key; pick = same(); if (!pick) return null; if (pick.key !== agreed) { this.#say('Nothing was sent. What you picked changed while you were asked. Look again.'); return null; } }
+    this.sure = first ? pick.key : null; this.from.set(o.id, pick.key); // the send that follows this one is for the same thing, or for nothing
+    if (pick.kind !== 'own') return { kind: pick.kind, merchantId: pick.merchantId, week: pick.week };
+    return { kind: 'own', from: pick.from, items: pick.items.map(({ id, n, sig, name, parts }) => ({ id, n, sig, name, parts })) };
   }
 
   /** One Haggle: RED's own roll, recorded, then shown. Its half hour is spent whatever comes of it. */

@@ -28,11 +28,17 @@ export function sigOf(item, list) {
   const [root, ...fitted] = treeOf(item, list); return stableId('sig', one(root), ...fitted.filter((i) => i.type !== 'ammo').map(one).sort());
 }
 export const amountOf = (i) => (i?.system?.amount === undefined ? null : Number(i.system.amount));
-/** Is this the thing that was asked for? 'sure': it came from that very article; 'name': only its name says so; null: no. */
-export function fits(item, product) {
+/**
+ * Is this the thing that was asked for? 'sure': it came from that very article; 'name': only its name says so; 'other': it has the name, but it
+ * was made from something else that is for sale (a Poor rifle somebody renamed); null: no. `known(uuid)`: that article in the catalogue, or null.
+ * One thing listed twice, in two packs, under the same name and price, is the same thing.
+ */
+export const sourceOf = (item) => item._stats?.compendiumSource ?? item.flags?.core?.sourceId ?? null;
+export function fits(item, product, known = () => null) {
   if (item.type !== product.type) return null;
-  const from = item._stats?.compendiumSource ?? item.flags?.core?.sourceId ?? null;
-  return from === product.uuid ? 'sure' : item.name === product.name ? 'name' : null;
+  const from = sourceOf(item); if (from === product.uuid) return 'sure';
+  if (item.name !== product.name) return null;
+  const was = from ? known(from) : null; return was && (was.name !== product.name || was.price !== product.price) ? 'other' : 'name';
 }
 /** Why this one cannot go with a deal right now, in words that say what would change that. null: it can. */
 export function blocked(item, list, { mod, orderId = null, worn = false } = {}) {
@@ -44,18 +50,19 @@ export function blocked(item, list, { mod, orderId = null, worn = false } = {}) 
   if (list.some((i) => i.flags?.[GO_BAG]?.containedIn === id)) return 'Something is packed in it. Take that out first.';
   return null;
 }
+export const otherText = (item, known) => `It has that name, but it was made from ${known(sourceOf(item)).name}: not the same thing.`;
 const quoted = (item, product) => (item.name === product.name ? null : `“${item.name}”`);
 /**
  * What one place has for this job: [{ items: [{ id, n, name, sig, parts, bag }], label, parts, sure, no? }]. One job line comes from one place.
  * A single thing: every one of them is a choice of its own. Several: enough of them together. `no`: it is there, and why it cannot be used.
  */
 export function choicesIn(product, need, list, opts = {}) {
-  const found = list.filter((i) => fits(i, product)).map((i) => ({ i, sure: fits(i, product) === 'sure', why: blocked(i, list, opts), n: amountOf(i) }));
+  const found = list.map((i) => ({ i, f: fits(i, product, opts.known) })).filter((x) => x.f).map(({ i, f }) => ({ i, sure: f === 'sure', why: f === 'other' ? otherText(i, opts.known) : blocked(i, list, opts), n: amountOf(i) }));
   if (!found.length) return [];
   const pack = (x, n) => ({ id: idOf(x.i), n, name: x.i.name, sig: sigOf(x.i, list), parts: partsOf(x.i, list), bag: x.i.flags?.[GO_BAG]?.containedIn ?? null });
   const good = found.filter((x) => !x.why && (x.n === null || x.n > 0)), out = [];
   for (const x of good.filter((y) => y.n !== null && y.n >= need)) out.push({ items: [pack(x, need)], label: quoted(x.i, product), parts: partsOf(x.i, list), sure: x.sure });
-  const single = good.filter((x) => x.n === null).sort((a, b) => b.sure - a.sure || partsOf(a.i, list).length - partsOf(b.i, list).length);
+  const single = good.filter((x) => x.n === null).sort((a, b) => b.sure - a.sure || (a.i.name !== product.name) - (b.i.name !== product.name) || partsOf(a.i, list).length - partsOf(b.i, list).length);
   if (need === 1) for (const x of single) out.push({ items: [pack(x, null)], label: quoted(x.i, product), parts: partsOf(x.i, list), sure: x.sure });
   else if (single.length >= need) { const l = single.slice(0, need); out.push({ items: l.map((x) => pack(x, null)), label: null, parts: [...new Set(l.flatMap((x) => partsOf(x.i, list)))], sure: l.every((x) => x.sure) }); }
   if (out.length) return out;
@@ -69,9 +76,11 @@ export function changedText(was, item, list) {
   const what = [item.name !== was.name ? `it is called “${item.name}” now` : '', off.length ? `${off.join(', ')} is gone` : '', on.length ? `${on.join(', ')} was added` : ''].filter(Boolean).join(', ');
   return `${was.name} is not as it was agreed${what ? `: ${what}` : ''}. Put it back as it was, or end the deal.`;
 }
-/** The goods of a plan in words: "“Widowmaker” (Smartgun Link)", "3 × Heavy Pistol". */
+/** The goods of a plan in words: "“Widowmaker” with Smartgun Link", "3 × Heavy Pistol", "1 × Assault Rifle + 1 × “Widowmaker” with Smartgun Link". */
 export function ownText(items, name) {
-  if (!items?.length) return name;
-  if (items.length > 1) return `${items.length} × ${name}`;
-  const [i] = items; return `${i.n > 1 ? `${i.n} × ` : ''}${i.name === name ? name : `“${i.name}”`}${i.parts?.length ? ` with ${i.parts.join(', ')}` : ''}`;
+  if (!items?.length) return name; const by = new Map();
+  for (const i of items) { const t = `${i.name === name ? name : `“${i.name}”`}${i.parts?.length ? ` with ${i.parts.join(', ')}` : ''}`; by.set(t, (by.get(t) ?? 0) + (i.n ?? 1)); }
+  return [...by].map(([t, n]) => (n > 1 || by.size > 1 ? `${n} × ${t}` : t)).join(' + ');
 }
+/** Is any of it more than a plain one from the catalogue? Then it is named, not only counted. */
+export const special = (items, name) => (items ?? []).some((i) => i.name !== name || i.parts?.length > 0);

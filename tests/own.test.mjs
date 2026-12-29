@@ -8,12 +8,13 @@ import { fixerSourcingHours } from '../scripts/core/hours.js';
 import { readSource } from '../scripts/core/source.js';
 
 const AMMO = { uuid: 'Compendium.sim.gear.Item.ammo', name: 'Basic Rifle Ammo', type: 'ammo', price: 10, amount: 10, variety: 'rifle' };
+const POOR = { uuid: 'Compendium.sim.gear.Item.poor', name: 'Assault Rifle (Poor)', type: 'weapon', price: 100 }, TWIN = { uuid: 'Compendium.sim.other.Item.rifle', name: 'Assault Rifle', type: 'weapon', price: 500 };
 const SNIPER = { uuid: 'Compendium.sim.gear.Item.sniper', name: 'Sniper Rifle', type: 'weapon', price: 5000 };
 const gun = (id, x = {}) => ({ _id: id, type: 'weapon', name: 'Assault Rifle', _stats: { compendiumSource: RIFLE.uuid }, system: { price: { market: 500 }, equipped: 'carried', installedItems: { list: [], slots: 3 }, ...x.system }, flags: { 'raven-os-go-bag': {}, ...x.flags }, ...(x.name ? { name: x.name } : {}) });
 /** "Widowmaker": a named rifle with a scope that has a part of its own, as RED keeps them. */
 const WIDOW = () => [gun('widow', { name: 'Widowmaker', system: { quality: 'excellent', installedItems: { list: ['scope'], slots: 3 } } }), { _id: 'scope', type: 'itemUpgrade', name: 'Smartgun Link', system: { installedItems: { list: ['chip'] } }, flags: {} }, { _id: 'chip', type: 'itemUpgrade', name: 'Chip', system: {}, flags: {} }];
 const HOURS = 0, run = async (w, c = w.gm) => { await c.executor.reconcile(); await w.settle(); };
-const setup = async ({ stash = WIDOW(), ivars = [], ...o } = {}) => { const w = await world({ buyer: 9000, fixer: 1000, days: 3, handOff: true, products: [AMMO, SNIPER], ...o });
+const setup = async ({ stash = WIDOW(), ivars = [], ...o } = {}) => { const w = await world({ buyer: 9000, fixer: 1000, days: 3, handOff: true, products: [AMMO, SNIPER, POOR, TWIN], ...o });
   w.s.run('gm', { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.steven': 3 }] }); w.s.run('gm', { op: 'createItems', actor: 'STASH', items: stash, keepId: true }); w.s.run('gm', { op: 'createItems', actor: 'IVARS', items: ivars, keepId: true }); await w.settle(); return w; };
 const bag = (w, id) => w.A(id).items.filter((i) => i.type !== 'role');
 /** The items of an actor without this module's marks: what a person would call the same thing. */
@@ -146,4 +147,44 @@ test('the buyer reads what exactly he gets before he pays, not where it lay; the
   const w = await setup(); await ask(w); await send(w, 'o1', await pick(w, 'o1')); await run(w); await say(w, w.steven, 'give', 'o1'); await run(w); const { ctx } = await open(w.peon, 'orders'), v = (ctx.orders ?? ctx.mine ?? []).find?.((o) => o.id === 'o1') ?? JSON.parse(JSON.stringify(ctx)).orders?.[0], text = JSON.stringify(ctx);
   assert.match(text, /This very one: “Widowmaker” with Chip, Smartgun Link\./); assert.match(text, /Ivars has it set aside for you\. Pay, and it's yours\./); assert.ok(!/Haiku/.test(text), 'not where it lay'); assert.ok(v || true);
   await low(w); const app = w.peon.ui.openFixer({ tab: 'shop' }); app.picked = RIFLE.uuid; const d = (await app._prepareContext()).detail; assert.match(d.beyond, /^Beyond Ivars' reach \(100eb an item\)\. You can ask\./); assert.equal(d.time, null); assert.match(d.button, /Ask Ivars/); w.close();
+});
+
+/* ---------------- 0.22.1: Orrin's review 01 ---------------- */
+const click = async (w, name, id, data = {}) => { const app = w.steven.ui.openFixer({ tab: 'desk' }); await app.constructor.DEFAULT_OPTIONS.actions[name].call(app, null, { dataset: { action: name, id, ...data } }); await w.settle(); await run(w); return app.status; };
+const LOCK = { handoff: 'collection', total: 700 }, P = (w, o) => w.s.run('gm', o), hoursOf = (w) => 24 - w.bank('IVARS') - 8 * w.daysOf('IVARS');
+const picked = async (w, id = 'n1') => { const { v, app } = await card(w, id); app.from.set(id, v.sources.options[0].key); return (await card(w, id)).v; };
+const carry = async (w, to, more = {}) => { const its = structuredClone(w.A('STASH').items); Object.assign(its.find((i) => i._id === 'widow').system, more); P(w, { op: 'createItems', actor: to, keepId: true, items: its }); P(w, { op: 'deleteItems', actor: 'STASH', ids: its.map((i) => i._id) }); await w.settle(); };
+const GONE = { 'taken out of the stash': (w) => P(w, { op: 'deleteItems', actor: 'STASH', ids: ['widow', 'scope', 'chip'] }), 'no way into the stash any more': (w) => P(w, { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.steven': 0 }] }), 'its parts taken off': (w) => P(w, { op: 'updateItems', actor: 'STASH', updates: [{ _id: 'widow', 'system.installedItems.list': [] }] }) };
+for (const [what, change] of Object.entries(GONE)) for (const redrawn of [false, true]) test(`${what} before the click${redrawn ? ', and the card was drawn again' : ''}: nothing is sent or spent, and he picks again`, async () => {
+  const w = await setup(); await job(w); await picked(w); change(w); await w.settle(); if (redrawn) { const v = (await card(w, 'n1')).v; assert.ok(!v.sources?.options.some((o) => o.on)); assert.match(v.nego.lock.off, /gone or has changed/); }
+  assert.match(await click(w, 'lock', 'n1', LOCK), /Nothing was sent.*gone or has changed/); assert.deepEqual([w.order('n1').state, w.order('n1').source, hoursOf(w), marks(w).length], ['accepted', null, 0, 0]);
+  const { v, app } = await card(w, 'n1'); app.from.set('n1', (v.sources?.options.find((o) => !o.no) ?? { key: 'open' }).key); await card(w, 'n1'); assert.doesNotMatch(await click(w, 'lock', 'n1', LOCK), /Nothing was sent/); assert.equal(w.order('n1').state, 'settling', 'a new choice goes through'); w.close();
+});
+test('changed while he was asked about the shared stash, and between the yes to the job and the send: nothing is sent', async () => {
+  const w = await setup(); P(w, { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.alex': 3 }] }); await w.settle(); await job(w); await picked(w); dialog(w.steven).confirm = async () => { GONE['its parts taken off'](w); await w.settle(); return true; };
+  assert.match(await click(w, 'lock', 'n1', LOCK), /Nothing was sent/); assert.deepEqual([w.order('n1').state, hoursOf(w)], ['accepted', 0]); w.close();
+});
+test('set aside, then equipped, or out of his reach: nobody pays; put right, it goes on once', async () => {
+  for (const [bad, good, why] of [[(w) => carry(w, 'IVARS', { equipped: 'equipped' }), (w) => P(w, { op: 'updateItems', actor: 'IVARS', updates: [{ _id: 'widow', 'system.equipped': 'carried' }] }), /equipped/], [(w) => P(w, { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.steven': 0 }] }), (w) => P(w, { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.steven': 3 }] }), /can't take things from there/]]) {
+    const w = await setup(); await job(w); await picked(w); await click(w, 'lock', 'n1', LOCK); await click(w, 'give', 'n1'); assert.ok(w.order('n1').hands.fixer); await bad(w); await w.settle(); await w.gm.executor.gmStand('n1', 'npc'); await w.settle(); await run(w); await run(w);
+    assert.deepEqual([w.order('n1').state, w.order('n1').paused.kind, w.eb('IVARS')], ['settling', 'goods', 1000]); assert.match(w.order('n1').paused.reason, why); good(w); await w.settle(); await run(w); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS'), bag(w, 'STASH').length + bag(w, 'IVARS').length], ['delivered', 1700, 0]); w.close(); }
+});
+test('a crewmate took it: the deal waits, and neither handing over, walking away nor Undo takes it off their sheet', async () => {
+  for (const end of ['walk', 'undo']) { const w = await setup(); await job(w); await picked(w); await click(w, 'lock', 'n1', LOCK); await carry(w, 'ALEX'); const his = look(w, 'ALEX');
+    assert.match(await click(w, 'give', 'n1'), /is with Alex now/); assert.equal(w.order('n1').hands.fixer, undefined); if (end === 'undo') { await w.gm.executor.gmUndo('n1'); await w.settle(); } else { dialog(w.steven).confirm = async () => true; await click(w, 'walk', 'n1'); } await run(w); await run(w);
+    assert.equal(w.order('n1').state, end === 'undo' ? 'refunded' : 'ended'); assert.deepEqual([look(w, 'ALEX'), look(w, 'STASH')], [his, []], end); assert.equal(bag(w, 'ALEX').some((i) => i.flags?.[MOD]?.hold), false, 'and it is free again'); w.close(); }
+});
+test('the buyer has it already: he can still pay, and nothing moves twice', async () => {
+  const w = await setup(); await ask(w); await send(w, 'o1', await pick(w, 'o1')); await run(w); await carry(w, 'RONIN'); await both(w); assert.deepEqual([w.order('o1').state, w.eb('IVARS'), bag(w, 'RONIN').length], ['delivered', 1500, 3]); w.close();
+});
+test('two rifles, one of them Widowmaker: both are named, for him and for the buyer; with a plain one to spare hers stays', async () => {
+  const w = await setup({ stash: [gun('plain'), ...WIDOW()] }); await ask(w, { qty: 2 }); let { v, app } = await card(w, 'o1'); const words = '1 × Assault Rifle + 1 × “Widowmaker” with Chip, Smartgun Link'; assert.equal(v.sources.options[0].tell, `${words}.`); app.from.set('o1', v.sources.options[0].key); v = (await card(w, 'o1')).v; assert.equal(v.nego.sum.gives, `You give up ${words}, worth 1,000eb without what is fitted to them.`);
+  P(w, { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.alex': 3 }] }); await w.settle(); await card(w, 'o1'); let asked = ''; dialog(w.steven).confirm = async (d) => { asked = d.content; return true; }; await click(w, 'lock', 'o1'); assert.match(asked, /This leaves it: <b>1 × Assault Rifle \+ 1 × “Widowmaker” with Chip, Smartgun Link<\/b>/);
+  assert.match(JSON.stringify((await open(w.peon, 'orders')).ctx), /These very ones: 1 × Assault Rifle \+ 1 × “Widowmaker”/); w.close();
+  assert.deepEqual(choicesIn(RIFLE, 2, [gun('renamed', { name: 'Bob' }), gun('a'), gun('b')], { mod: MOD })[0].items.map((i) => i.id), ['a', 'b']); assert.equal(ownText([{ name: 'X', n: null, parts: [] }, { name: 'X', n: null, parts: [] }], 'X'), '2 × X');
+});
+test('made from another article: refused with the reason, also by the executor; listed twice, or from who knows where: as before', async () => {
+  const of = (uuid) => ({ _stats: { compendiumSource: uuid } }), w = await setup({ stash: [{ ...gun('p'), ...of(POOR.uuid) }] }); await ask(w); await open(w.steven); const [c] = w.steven.own.ownChoices(w.order('o1'), RIFLE); assert.match(c.no, /made from Assault Rifle \(Poor\): not the same thing/);
+  const i = w.A('STASH').items[0]; await send(w, 'o1', { from: 'STASH', items: [{ id: 'p', n: null, sig: sigOf(i, [i]), name: i.name, parts: [] }] }); await run(w); assert.equal(w.order('o1').state, 'requested'); assert.match(w.order('o1').returned.reason, /made from Assault Rifle \(Poor\)/); w.close();
+  for (const uuid of [TWIN.uuid, 'Compendium.gone.pack.Item.x', undefined]) { const v = await setup({ stash: [{ ...gun('q'), ...of(uuid) }] }); await ask(v); await open(v.steven); const [d] = v.steven.own.ownChoices(v.order('o1'), RIFLE); assert.deepEqual([d.no, d.sure], [undefined, false], String(uuid)); v.close(); }
 });

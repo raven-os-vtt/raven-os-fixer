@@ -10,8 +10,9 @@
  * All writes run on a GM's client, under the till (executor.js).
  */
 import { MOD } from './config.js';
-import { GO_BAG, treeOf, isLoaded, amountOf, choicesIn, blocked, changedText, sigOf, fits, partsOf } from '../core/own.js';
+import { GO_BAG, treeOf, isLoaded, amountOf, choicesIn, blocked, changedText, sigOf, fits, partsOf, otherText } from '../core/own.js';
 import { purchaseUnit } from '../core/prices.js';
+import { cached } from './catalogue.js';
 
 const raw = (i) => (typeof i?.toObject === 'function' ? i.toObject() : structuredClone(i));
 const listOf = (actor) => (actor?.items ? [...actor.items].map(raw) : []);
@@ -28,14 +29,17 @@ export function mayTakeFrom(actor, fixerActorId, userId) {
 }
 /** Do other players use this place as well? Then he is asked once more before something leaves it. */
 export const isShared = (actor, userId) => actor?.type !== 'character' && [...game.users].some((u) => !u.isGM && u.id !== userId && actor.testUserPermission(u, 'OWNER'));
+/** The article an item was made from, when the catalogue has it (loaded by whoever asks: the window, or the executor's facts). */
+const known = (uuid) => cached().find((p) => p.uuid === uuid) ?? null;
 const needOf = (o, product) => o.line.qty * purchaseUnit(product).size;
 /** Everything he could fill this order with, place by place, his own sheet first. For the Fixer's window. */
 export function ownChoices(o, product) {
   const out = []; if (!o.fixerActorId || o.customerActorId === o.fixerActorId) return out;
   const places = [...game.actors].filter((a) => mayTakeFrom(a, o.fixerActorId, o.fixerUserId)).sort((a, b) => (b.id === o.fixerActorId) - (a.id === o.fixerActorId) || a.name.localeCompare(b.name));
   for (const a of places) {
-    if (![...a.items].some((i) => fits(i, product))) continue; // most places have nothing of the kind: look no further there
-    for (const c of choicesIn(product, needOf(o, product), listOf(a), { mod: MOD, worn: a.type === 'character' })) out.push({ kind: 'own', key: `own:${a.id}:${c.items.map((i) => i.id).join('+') || 'none'}`, from: a.id, place: a.id === o.fixerActorId ? 'on you' : `${a.type === 'character' ? 'with' : 'in'} ${a.name}`, shared: isShared(a, o.fixerUserId), ...c });
+    if (![...a.items].some((i) => fits(i, product, known))) continue; // most places have nothing of the kind: look no further there
+    for (const c of choicesIn(product, needOf(o, product), listOf(a), { mod: MOD, worn: a.type === 'character', known })) out.push({ kind: 'own', key: `own:${a.id}:${c.items.map((i) => [i.id, i.n ?? '', i.sig].join('.')).join('+') || 'none'}`, // the thing as it is now: changed, it is another choice
+      from: a.id, place: a.id === o.fixerActorId ? 'on you' : `${a.type === 'character' ? 'with' : 'in'} ${a.name}`, shared: isShared(a, o.fixerUserId), ...c });
   }
   return out;
 }
@@ -47,7 +51,7 @@ export function checkOwn(o, product) {
   const list = listOf(a), items = []; let have = 0;
   for (const want of s.items) {
     const i = list.find((x) => x._id === want.id); if (!i || items.some((x) => x.id === want.id)) return { problem: gone };
-    if (!fits(i, product)) return { problem: `${i.name} is not what was asked for.` };
+    const f = fits(i, product, known); if (!f || f === 'other') return { problem: f ? `${i.name}: ${otherText(i, known)}` : `${i.name} is not what was asked for.` };
     const why = blocked(i, list, { mod: MOD, orderId: o.id, worn: a.type === 'character' }); if (why) return { problem: `${i.name}: ${why}` };
     if (sigOf(i, list) !== want.sig) return { problem: `${want.name} has changed since you picked it. Look at it again.` };
     const n = amountOf(i); if (n === null ? want.n !== null : !(Number.isSafeInteger(want.n) && want.n >= 1 && want.n <= n)) return { problem: `There are not enough of ${i.name} left.` };
@@ -66,9 +70,13 @@ function* found(o, id, keys) {
   for (const a of game.actors) for (const i of a.items) { const m = mark(i); if (m.own?.id === id && keys.some((k) => m[k] === o.id)) yield { actor: a, item: raw(i), list: listOf(a), key: keys.find((k) => m[k] === o.id) }; }
 }
 const one = (o, id, keys) => found(o, id, keys).next().value ?? null;
+/** It was set aside, and somebody else has it on them now. It is theirs to give back: no deal takes it off their sheet, going through or falling through. */
+const elsewhere = (o, f) => f?.key === 'hold' && f.actor.type === 'character' && ![planOf(o)?.from, o.fixerActorId, o.customerActorId].includes(f.actor.id);
+/** Why it cannot go from where it is right now. The buyer having it already is fine: then he only pays. */
+const reach = (o, f) => (f.actor.id === o.customerActorId || mayTakeFrom(f.actor, o.fixerActorId, o.fixerUserId) ? null : f.actor.type === 'character' ? `is with ${f.actor.name} now. Get it back first, or end the deal.` : `is in ${f.actor.name}, and you can't take things from there now. Move it, or end the deal.`);
 /** What stands in the way of handing it over, as things are: something loaded, or not what was agreed. null: nothing. */
 export function ownTrouble(o) {
-  for (const p of planOf(o)?.items ?? []) { const f = one(o, p.id, ['hold']); if (!f) return `${p.name} can't be found where it was.`; const t = changedText(p, f.item, f.list) ?? (blocked(f.item, f.list, { mod: MOD, orderId: o.id }) || null); if (t) return t.startsWith(p.name) ? t : `${p.name}: ${t}`; if (p.n !== null && amountOf(f.item) !== p.n) return `There are ${amountOf(f.item)} of ${p.name} now, not ${p.n}.`; }
+  for (const p of planOf(o)?.items ?? []) { const f = one(o, p.id, ['hold']); if (!f) return `${p.name} can't be found where it was.`; const far = reach(o, f); if (far) return `${p.name} ${far}`; const t = changedText(p, f.item, f.list) ?? (blocked(f.item, f.list, { mod: MOD, orderId: o.id, worn: f.actor.id === o.fixerActorId }) || null); if (t) return t.startsWith(p.name) ? t : `${p.name}: ${t}`; if (p.n !== null && amountOf(f.item) !== p.n) return `There are ${amountOf(f.item)} of ${p.name} now, not ${p.n}.`; }
   return null;
 }
 /** For a reset: where the goods are, or that an NPC took them and there is a record to bring them back from. */
@@ -76,7 +84,7 @@ export function ownHeld(o) {
   const plan = planOf(o), out = []; if (!plan) return out;
   for (const p of plan.items) {
     const f = one(o, p.id, ['hold', 'order']);
-    if (f) out.push({ actorId: f.actor.id, ids: [f.item._id], name: p.name, amount: p.n ?? 1, back: true, stuck: f.key === 'order' && isLoaded(f.item, f.list), place: plan.place });
+    if (f) out.push({ actorId: f.actor.id, ids: [f.item._id], name: p.name, amount: p.n ?? 1, back: true, stuck: f.key === 'order' && isLoaded(f.item, f.list), ...(elsewhere(o, f) ? { stays: true, place: f.actor.name } : { place: plan.place }) });
     else if (o.gave?.items?.some((g) => g.id === p.id) && !o.rsteps?.goods) out.push({ actorId: plan.from, ids: [], name: p.name, amount: p.n ?? 1, back: true, gift: true, stuck: false, place: plan.place });
   }
   return out;
@@ -159,6 +167,7 @@ export async function restoreOwn(o, { gift = false } = {}) {
     const was = (i) => { const m = mark(i).own; return { hold: null, order: m?.before?.order ?? null, own: m?.before?.own ?? null, back: `${o.id}/${p.id}` }; }, eq = (i) => mark(i).own?.eq ?? null;
     // Some of a stack: they go back onto it, and the part he took off is gone. The stack's own mark says whether that has been done.
     const whole = p.n !== null && rest(), cuts = whole ? mark(whole).cuts : null;
+    if (elsewhere(o, f)) { if (cuts?.[o.id]) await write(home, [flagged(p.id, { [`cuts.${o.id}`]: null })]); await write(f.actor, [flagged(f.item._id, was(f.item))]); continue; } // only our mark comes off
     if (cuts?.[o.id]) {
       if (!f && !gift) { lost.push(p.name); continue; }
       await write(home, [flagged(p.id, { [`cuts.${o.id}`]: null }, { 'system.amount': amountOf(whole) + (f ? amountOf(f.item) : p.n) })]); if (f) await take(f.actor, f.item, f.list); continue;
