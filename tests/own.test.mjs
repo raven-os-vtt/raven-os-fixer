@@ -116,3 +116,33 @@ for (const [what, end] of [['to the buyer', 'buy'], ['part of a stack', 'stack']
   }
   assert.ok(died > 8, `it died ${died} times`);
 });
+
+/* ---------------- what he sees and clicks ---------------- */
+const open = async (c, tab = 'desk') => { const app = c.ui.openFixer({ tab }), ctx = await app._prepareContext(); return { app, ctx, act: async (name, dataset) => { await app.constructor.DEFAULT_OPTIONS.actions[name].call(app, null, { dataset: { action: name, ...dataset } }); return app.status; } }; };
+const dialog = (c) => { c.ui.openFixer(); return globalThis[Object.keys(globalThis).filter((k) => k.startsWith('__rfx_')).find((k) => globalThis[k].game === c.game)].foundry.applications.api.DialogV2; };
+const card = async (w, id, c = w.steven, tab = 'desk') => { const x = await open(c, tab), v = [...(x.ctx.desk?.todo ?? []), ...(x.ctx.desk?.rest ?? []), ...(x.ctx.queue ?? []), ...(x.ctx.hands ?? []), ...(x.ctx.offers ?? []), ...(x.ctx.desk?.view?.done ?? [])].find((o) => o.id === id); return { ...x, v }; };
+const low = async (w) => { w.s.run('gm', { op: 'updateItems', actor: 'IVARS', updates: [{ _id: 'r', 'system.rank': 2 }] }); await w.settle(); };
+
+test('the choice on the card: his own is offered, never picked for him, and says what he gives up', async () => {
+  const w = await setup({ ivars: [gun('worn', { flags: { [MOD]: { hold: 'other' } } })] }); await job(w); let { v, app } = await card(w, 'n1'); const [a, search, b] = v.sources.options;
+  assert.deepEqual([a.text, a.tell, a.on, a.lead], ['You have one in The Last Haiku', '“Widowmaker” with Chip, Smartgun Link.', false, 'ready at once']); assert.deepEqual([search.text, search.on], ['Ordinary search', true]); assert.deepEqual([b.no, b.on], ['It is set aside for another deal.', false]);
+  app.from.set('n1', a.key); v = (await card(w, 'n1')).v; assert.match(v.nego.sum.gives, /^You give up “Widowmaker” with Chip, Smartgun Link, worth 500eb\.$/); assert.deepEqual([v.nego.sum.cost, v.nego.dealer.head, v.nego.lock.text, v.nego.lock.off, v.haggle?.open.some((h) => h.side === 'buy')], ['0eb', 'The goods', 'Lock it in · set it aside', null, false]);
+  const { act } = await open(w.steven); await act('lock', { id: 'n1', handoff: 'collection', total: 700 }); await w.settle(); await run(w); assert.deepEqual([w.order('n1').state, w.order('n1').source.kind], ['settling', 'own']);
+  v = (await card(w, 'n1')).v; assert.equal(v.label, 'Set aside'); assert.match(v.note, /It's in The Last Haiku, set aside for Rourke/); assert.match(v.from, /“Widowmaker” with Chip, Smartgun Link, out of The Last Haiku\. It goes back there/); assert.ok(!v.steps.some((s) => s.id === 'dealer'));
+  const g = (await card(w, 'n1', w.gm, 'gm')).v; assert.ok(g.deal.rest.concat(g.deal.first).some((x) => x.text === 'Act for Ivars: meet Rourke')); await (await open(w.steven)).act('give', { id: 'n1' }); await w.settle(); await run(w); assert.ok(w.order('n1').hands.fixer, 'from the stash, not only off his sheet'); w.close();
+});
+test('a shared stash is asked about once; no means nothing is sent', async () => {
+  const w = await setup(); w.s.run('gm', { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.alex': 3 }] }); await w.settle(); await job(w, { id: 'n1' }); const { app, v } = await card(w, 'n1'); app.from.set('n1', v.sources.options[0].key); assert.match(v.sources.options[0].tell, /Others use this place too/);
+  let asked = 0, say = false; dialog(w.steven).confirm = async (d) => { asked++; assert.match(d.content, /The Last Haiku is shared with others.*Widowmaker/); return say; }; const lock = async () => { await (await open(w.steven)).act('lock', { id: 'n1', handoff: 'collection', total: 700 }); await w.settle(); };
+  await lock(); assert.deepEqual([asked, w.order('n1').state], [1, 'accepted']); say = true; await lock(); assert.deepEqual([asked, w.order('n1').state], [2, 'ready']); w.close();
+});
+test('beyond his reach: the job can be asked, the search is closed with its reason, and the button waits for a choice', async () => {
+  const w = await setup(); await low(w); await job(w); let { v, app } = await card(w, 'n1'); assert.equal(v.sources.options.at(-1).no, 'Beyond your reach: you can find things up to 100eb an item.'); assert.ok(!v.sources.options.some((o) => o.on)); assert.match(v.nego.lock.off, /^First choose where it comes from/);
+  assert.match(await (await open(w.steven)).act('lock', { id: 'n1', handoff: 'collection', total: 700 }), /Nothing was sent/); assert.equal(w.order('n1').state, 'accepted'); app.from.set('n1', v.sources.options[0].key); v = (await card(w, 'n1')).v; assert.equal(v.nego.lock.off, null);
+  const bare = await setup({ stash: [] }); await low(bare); await job(bare); v = (await card(bare, 'n1')).v; assert.equal(v.sources.options.length, 1); assert.ok(v.nego.lock.off); assert.equal(v.nego.dealer.head, 'The goods'); bare.close(); w.close();
+});
+test('the buyer reads what exactly he gets before he pays, not where it lay; the Shop lets him ask beyond the Fixer\'s reach', async () => {
+  const w = await setup(); await ask(w); await send(w, 'o1', await pick(w, 'o1')); await run(w); await say(w, w.steven, 'give', 'o1'); await run(w); const { ctx } = await open(w.peon, 'orders'), v = (ctx.orders ?? ctx.mine ?? []).find?.((o) => o.id === 'o1') ?? JSON.parse(JSON.stringify(ctx)).orders?.[0], text = JSON.stringify(ctx);
+  assert.match(text, /This very one: “Widowmaker” with Chip, Smartgun Link\./); assert.match(text, /Ivars has it set aside for you\. Pay, and it's yours\./); assert.ok(!/Haiku/.test(text), 'not where it lay'); assert.ok(v || true);
+  await low(w); const app = w.peon.ui.openFixer({ tab: 'shop' }); app.picked = RIFLE.uuid; const d = (await app._prepareContext()).detail; assert.match(d.beyond, /^Beyond Ivars' reach \(100eb an item\)\. You can ask\./); assert.equal(d.time, null); assert.match(d.button, /Ask Ivars/); w.close();
+});

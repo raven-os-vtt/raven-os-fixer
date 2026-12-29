@@ -490,7 +490,7 @@ export function forPlayer(o, userId) {
     ...(o.fixerUserId === userId ? {} : { noExtra: false, ask: null, buy: null, meet: null, talk: [], trouble: null, took: false, foundAt: null, ended: o.ended ? { ...o.ended, note: null } : null, track: o.track ? { dealer: o.track.dealer, list: null } : null, source: null, sourcedAt: null, returns: 0, returned: null, hours: null, keepHours: false }),
     dealer: null, kept: o.kept ? { at: o.kept.at } : null, waiting: wait(o.waiting), paused: wait(o.paused), claim: o.claim ? { live: o.claim.live } : null, review: null, withdrawn: null, decidedBy: null,
     reason: isolated ? null : o.reason, result: isolated ? null : o.result, reconcile: null,
-    refund: o.refund ? { ...o.refund, adjust: o.refund.adjust.filter((x) => own(x.actorId)) } : null,
+    refund: o.refund ? { ...o.refund, adjust: o.refund.adjust.filter((x) => own(x.actorId) || (x.back && o.fixerUserId === userId)).map((x) => (x.back && o.fixerUserId !== userId ? { ...x, place: null } : x)) } : null, // where his things went back to is his business
     resolution: o.resolution ? { note: o.resolution.note, at: o.resolution.at } : null };
 }
 

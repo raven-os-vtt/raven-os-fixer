@@ -5,7 +5,7 @@
 import { setting } from '../foundry/config.js';
 import { products, priceTiers } from '../foundry/catalogue.js';
 import { offerTargets, offerFigures, postOffer } from '../foundry/offers.js';
-import { offerProblems } from '../core/settlement.js';
+import { offerProblems, beyondReach } from '../core/settlement.js';
 import { purchaseUnit } from '../core/prices.js';
 import { BARGAINERS, saleAfter } from '../core/haggle.js';
 import { bargainBase } from '../foundry/haggle.js';
@@ -69,10 +69,12 @@ export async function npcOfferForm() {
         if (bonusOk && v.bonus > 0 && !v.notes) miss.push('a note saying what earns the bonus');
         let bad = [];
         if (picked) {
-          bad = offerProblems(picked, t.rank, { overrides: setting('overrides'), options: { requireSources: setting('requireSources') } });
+          bad = offerProblems(picked, { overrides: setting('overrides'), options: { requireSources: setting('requireSources') } });
           const unit = purchaseUnit(picked);
           if (qtyOk) lines.push(`<p>Market price <b>${eb(picked.price * v.qty)}</b>${unit.size > 1 ? ` (sold as a ${unit.label}: ${v.qty * unit.size} in all)` : ''}.</p>`);
-          if (qtyOk && payOk && bonusOk && !bad.length) for (const x of offerFigures({ unitPrice: picked.price, qty: v.qty, payment: v.payment, handoff: v.handoff, fee: () => rateFee(deliveryRate(game.actors.get(t.actorId)), v.payment) }, tiers))
+          const cap = bad.length ? null : beyondReach(picked.price, t.rank), him = esc(t.name.split(' ')[0]);
+          if (cap !== null) lines.push(`<p class="rfx-warn">Beyond ${him}${/s$/i.test(him) ? "'" : "'s"} reach (${eb(cap)} an item). You can still ask, but ${him} can't go looking for it: it takes one of their own, or a contact who trusts them and has one. You can put one on a merchant's shelf.</p>`);
+          if (qtyOk && payOk && bonusOk && !bad.length) for (const x of offerFigures({ ...(cap === null ? {} : { source: 'shelf' }), unitPrice: picked.price, qty: v.qty, payment: v.payment, handoff: v.handoff, fee: () => rateFee(deliveryRate(game.actors.get(t.actorId)), v.payment) }, tiers))
             lines.push(`<p>${esc(t.name.split(' ')[0])} makes <b class="${x.profit > 0 ? 'good' : 'bad'}">${eb(x.profit)}</b> for ${x.hours} work hours ${HANDOFF_LABEL[x.kind]}${x.fee ? `, with ${eb(x.fee)} for the delivery on top (you can refuse that when they meet)` : ''}${v.bonus > 0 ? `, or ${eb(x.profit + v.bonus)} with the bonus` : ''}.</p>`);
           if (qtyOk && payOk && !bad.length) { const won = saleAfter(v.payment, t.rank); if (won > v.payment) lines.push(`<p>If ${esc(t.name.split(' ')[0])} wins a Haggle with them, they pay <b>${eb(won)}</b> for the goods.</p>`); }
         }

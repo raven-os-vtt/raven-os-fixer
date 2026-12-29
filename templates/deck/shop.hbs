@@ -30,6 +30,7 @@
         <div><span>You get</span><b>{{gets}} × {{name}}</b></div>
         {{#if @root.actor}}<div><span>For</span><b>{{@root.actor.name}}</b></div><div><span>Your eurobucks</span><b>{{@root.actor.wealth}}</b></div>{{/if}}
       </div>
+      {{#if beyond}}<p class="rfd-note warn">{{beyond}}</p>{{/if}}
       {{#if time}}<p class="rfd-note">{{time}}.{{#if job}} {{job}}{{/if}}{{#if lead}} <b>{{lead}}</b>{{#if fixerName}} Faster if {{fixerName}} knows someone.{{/if}}{{/if}}</p>{{/if}}
       {{#if account.unknown}}<p class="rfd-note">{{account.name}} has no Crew Tools downtime account yet. A GM opens Downtime once to make it.</p>{{/if}}
       {{#if needsApproval}}<p class="rfd-note warn">Restricted: this order waits for the GM's approval before anything moves.</p>{{/if}}

@@ -26,7 +26,7 @@
     {{#unless own}}<div class="rfx-nrow"><b>The client</b><span>{{nego.client.text}}</span>
       {{#if nego.client.reprice}}<button type="button" class="ros-btn rfd-step cyan" data-action="reprice" data-id="{{id}}" title="Ask {{nego.client.name}} for another price before you start. More than they approved comes back to them first.">Ask for another price…</button>{{/if}}</div>{{/unless}}
     <div class="rfx-nrow"><b>{{nego.dealer.head}}</b><span>{{nego.dealer.text}}</span>
-      {{#if sources}}<div class="rfx-deal rfx-from" role="radiogroup" aria-label="Where to get it"><b>Get it from</b>{{#each sources.options}}<label title="{{title}}"><input type="radio" name="from-{{../sources.id}}" value="{{key}}" data-from="{{../sources.id}}" {{#if on}}checked{{/if}}> <span>{{text}} <i>{{hours}}, {{lead}}</i>{{#if says}}<em>“{{says}}”</em>{{/if}}</span></label>{{/each}}</div>{{/if}}</div>
+      {{#if sources}}{{> rfxSources sources}}{{/if}}</div>
     {{#if nego.ways}}<div class="rfx-nrow"><b>Delivery</b><span class="rfx-kinds" role="group" aria-label="How it is handed over">{{#each nego.ways}}<button type="button" class="rfx-kind {{#if on}}on{{/if}}" data-action="way" data-kind="{{kind}}" data-id="{{../id}}" aria-pressed="{{on}}" {{#if only}}disabled title="The only way this client takes it."{{/if}}>{{label}}</button>{{/each}}</span>
       {{#if nego.rate}}<button type="button" class="ros-btn rfd-step cyan" data-action="jobRate" data-id="{{id}}" title="Your delivery price for this job alone. Your usual rate stays as it is.">{{nego.rate.text}}</button>{{/if}}</div>{{/if}}
     {{#if offer.tick}}<div class="rfx-nrow"><b>Bonus</b><label class="rfx-met"><input type="checkbox" data-met="{{id}}" {{#if offer.tick.on}}checked{{/if}}> Special condition met (+{{offer.tick.amount}})</label></div>{{/if}}
@@ -69,7 +69,7 @@
         {{#if job}}<small>{{job}}</small>{{/if}}
         {{#if go}}<button type="button" class="ros-btn small {{#if first}}rfx-go{{else}}set{{/if}}" data-action="handover" data-handoff="{{kind}}" data-total="{{sum}}" data-id="{{../id}}">{{button}} · {{total}}</button>{{/if}}</div>
     {{/each}}</div></section>{{/if}}
-  {{#if sources}}<section class="rfd-card"><div class="rfx-deal rfx-from" role="radiogroup" aria-label="Where to get it"><b>Get it from</b>{{#each sources.options}}<label title="{{title}}"><input type="radio" name="from-{{../sources.id}}" value="{{key}}" data-from="{{../sources.id}}" {{#if on}}checked{{/if}}> <span>{{text}} <i>{{hours}}, {{lead}}</i>{{#if says}}<em>“{{says}}”</em>{{/if}}</span></label>{{/each}}</div>
+  {{#if sources}}<section class="rfd-card">{{> rfxSources sources}}
     {{#if job}}<p class="rfd-note dim">{{job}}</p>{{/if}}</section>{{else}}{{#if job}}<section class="rfd-card"><p class="rfd-note dim">{{job}}</p></section>{{/if}}{{/if}}
   {{#if haggle}}<section class="rfd-private" aria-label="Haggle, private"><h3 class="rfd-ch"><i class="fa-solid fa-lock" aria-hidden="true"></i> Private: {{#if (eq side "gm")}}only the haggler and the GMs see this{{else}}only you and the GM see this{{/if}}</h3>
     {{> rfxDeckHaggle haggle}}</section>{{/if}}
@@ -140,10 +140,10 @@
 
   {{#if nego}}
   <div class="rfd-bar">
-    {{#if own}}<div class="rfd-net good"><b>{{nego.sum.own}}</b><small>{{#if nego.sum.hours}}{{nego.sum.hours}} h of your work to find it.{{/if}}</small></div>{{else}}<div class="rfd-net {{#if nego.sum.good}}good{{else}}bad{{/if}}"><b>{{#if nego.sum.lost}}You lose{{else}}You make{{/if}} {{nego.sum.make}}{{#if nego.sum.keeps}} <i>{{nego.sum.keeps}}</i>{{/if}}</b>
-      <small>They pay {{nego.sum.pay}}{{#if nego.sum.payNote}} ({{nego.sum.payNote}}){{/if}}. It costs you {{nego.sum.cost}}{{#if nego.sum.hours}} and {{nego.sum.hours}} work hours{{/if}}.</small></div>{{/if}}
+    {{#if own}}<div class="rfd-net good"><b>{{nego.sum.own}}</b><small>{{#if nego.sum.hours}}{{nego.sum.hours}} h of your work to find it.{{/if}}</small>{{#if nego.lock.off}}<small class="rfx-off">{{nego.lock.off}}</small>{{/if}}</div>{{else}}<div class="rfd-net {{#if nego.sum.good}}good{{else}}bad{{/if}}"><b>{{#if nego.sum.lost}}You lose{{else}}You make{{/if}} {{nego.sum.make}}{{#if nego.sum.keeps}} <i>{{nego.sum.keeps}}</i>{{/if}}</b>
+      <small>They pay {{nego.sum.pay}}{{#if nego.sum.payNote}} ({{nego.sum.payNote}}){{/if}}. It costs you {{nego.sum.cost}}{{#if nego.sum.hours}} and {{nego.sum.hours}} work hours{{/if}}.{{#if nego.sum.gives}} {{nego.sum.gives}}{{/if}}</small>{{#if nego.lock.off}}<small class="rfx-off">{{nego.lock.off}}</small>{{/if}}</div>{{/if}}
     <div class="rfd-acts">{{#if can.refuse}}{{#unless own}}<button type="button" class="ros-btn rfd-step red" data-action="refuse" data-id="{{id}}">{{nego.drop}}</button>{{/unless}}{{/if}}
-      <button type="button" class="ros-btn rfx-go" data-action="lock" data-id="{{id}}" {{#if nego.lock.handoff}}data-handoff="{{nego.lock.handoff}}" data-total="{{nego.lock.total}}"{{/if}} title="The Negotiation ends here: these terms are sent, the hours are spent and the sourcing starts. Until then only a Haggle costs you anything.">{{nego.lock.text}}</button></div>
+      <button type="button" class="ros-btn rfx-go" data-action="lock" data-id="{{id}}" {{#if nego.lock.off}}disabled{{/if}} {{#if nego.lock.handoff}}data-handoff="{{nego.lock.handoff}}" data-total="{{nego.lock.total}}"{{/if}} title="The Negotiation ends here: these terms are sent, the hours are spent and the sourcing starts. Until then only a Haggle costs you anything.">{{nego.lock.text}}</button></div>
   </div>
   {{/if}}
 </article>

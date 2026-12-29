@@ -318,4 +318,6 @@
 .rfx .rfx-nego .rfx-acts { margin: 10px 0 0; } .rfx .rfx-nego .rfx-acts .ros-note { margin: 0 0 0 auto; font-size: 11px; }
 .rfx .rfx-finacts { margin: 6px 0 4px; }
 .rfx h3.rfx-fin .ros-mini.amber { white-space: nowrap; }
-
+/* 0.22.0: a way that is closed stays in view and says why */
+.rfx .rfx-deal label.no { cursor: default; } .rfx .rfx-deal label.no > span, .rfx .rfx-deal label:has(input:disabled) > span { color: var(--muted, #c98d96); }
+.rfx .rfx-deal em.why { display: block; font-style: normal; font-size: 11px; color: var(--amber, #ffa940); } .rfx .rfx-off { color: var(--amber, #ffa940); font-weight: 600; }

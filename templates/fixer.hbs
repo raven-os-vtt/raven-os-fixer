@@ -46,6 +46,7 @@
         <div class="rfx-line"><span>You get</span><b>{{detail.gets}} × {{detail.name}}</b></div>
         <div class="rfx-line"><span>For</span><b>{{#if actor}}{{actor.name}}{{else}}—{{/if}}</b></div>
         {{#if detail.total}}<div class="rfx-line total"><span>Total, all in</span><b>{{detail.total}}</b></div>{{/if}}
+        {{#if detail.beyond}}<p class="rfx-warn">{{detail.beyond}}</p>{{/if}}
         {{#if detail.time}}<p class="ros-note">{{detail.time}}.{{#if detail.job}} {{detail.job}}{{/if}}{{#if detail.lead}} <b>{{detail.lead}}</b>{{#if detail.fixerName}} Faster if {{detail.fixerName}} knows someone.{{/if}}{{/if}}</p>{{/if}}
         {{#if detail.account.unknown}}<p class="ros-note">{{detail.account.name}} has no Crew Tools downtime account yet. A GM opens Downtime once to make it.</p>{{/if}}
         {{#if detail.needsApproval}}<p class="rfx-warn">Restricted: this order waits for the GM's approval before anything moves.</p>{{/if}}

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.22.0 (2026-12-29, Requisitions A, branch `requisitions-a`, local only)
+**A Fixer can fill a job with something he has already** (Kieran, 2026-12-28): on his own sheet, or in any stash or vehicle he can use.
+- That very item goes to the client: its own name, what is fitted to it, its changes. Never a copy from the catalogue. The buyer reads what exactly it is before paying.
+- It is set aside where it lies, before any hours are spent. No search, no dealer, nothing to pay; only a delivery to an NPC takes half an hour.
+- Right before anybody pays it is looked at again. Changed, loaded, fitted, packed or gone: nobody pays until it is as it was, or the deal ends.
+- Ended, called off or undone, it goes back where it was, under its own name, once. What an NPC takes is written down first, so that can be undone too. Part of a stack goes back onto the stack.
+- It is never picked for him, and the card says what he gives up. A place others use as well is asked about once.
+**Anyone may ask beyond a Fixer's reach**, players in the Shop and a GM for an NPC. The Fixer can't search for it: it takes one of his own, or a contact whose word for him is "Trusted" with one on the shelf.
+**Fixed: the extra one of a won Haggle comes off the shelf.** It was not counted, so a shelf of five gave six. It counts for everybody and comes back when the deal does. When it is gone, also at the dealer's table, nothing is paid, the win stays and he takes the money off instead, without a new roll.
+- A way that is closed stays in the list with its reason.
+- GM: "Act for Ivars: meet Cog MP" and "Act for Ivars: say it's ready" instead of "Say it's ready for Ivars".
+- The Shop shows the right hours for a Fixer who gets something for himself (it said 4.5 and took 5).
+
 ## 0.21.1 (2026-12-28, Deck polish, branch `deck`, not released)
 Deck only.
 - Requisitions and Gigs in Compact: with one job open, the button for a new one makes room for that job. It is on the list, one step back.
