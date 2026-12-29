@@ -41,6 +41,16 @@ test('nobody can lock in for somebody else, twice, more than is on the list, or 
   assert.equal(await send(w.steven, { ...l.data, total: 99999 }, 20), 0); await send(w.steven, { ...l.data, buys: [{ ...B, total: 5 }] }, 21); await run(w); assert.deepEqual([job(w).buys[0].state, spent(w)], ['accepted', 0]); await lock(w, { L1: OPEN, L2: OPEN }); await lock(w, { L1: OPEN }).catch(() => {}); assert.equal(job(w).buys.length, 1); w.close();
 });
 
+test('a record that lands in the moment between his click and the claim: a cancel wins, a late roll with the client or a second one with a supplier does not count', async () => {
+  const w = await start(); await npcList(w, [L(RIFLE), L(KEVLAR)], { total: 1000 }); await haggle(w, 'open_weapons', ['L1'], { mine: 5 }); await lock(w, { L1: OPEN, L2: OPEN }); await run(w); const all = w.gm.store.allEvents(), claim = all.filter((e) => e.type === 'settling').sort((a, b) => a.time - b.time)[0], at = claim.time - 0.5, his = { orderId: 'j1', role: 'fixer', author: 'steven', edited: false, time: at };
+  const fold = (e, upTo = Infinity) => foldAll([...all.filter((x) => x.time <= upTo), { ...his, ...e }]).find((o) => o.id === 'j1');
+  const again = { type: 'haggle', side: 'buy', supplier: 'open_weapons', mine: 40, theirs: 10, rank: 6, opponent: 'x', merchantId: null, purchase: 'j1-open_weapons-1', covers: [{ part: 'L1', uuid: RIFLE.uuid, qty: 1, price: 500 }], rev: 9 }, before = all.find((e) => e.type === 'lock').time - 0.5; assert.equal(fold({ ...again, time: before }).tries.open_weapons.won, false);
+  const sale = fold({ type: 'haggle', side: 'sale', mine: 30, theirs: 10, rank: 6, onOffer: true, rev: 0 }); assert.deepEqual([sale.haggle.sale, sale.charge], [null, 1000]);
+  const off = fold({ type: 'refuse', rev: 0 }, claim.time); assert.deepEqual([off.state, off.claim, off.buys.map((b) => [b.state, b.claim])], ['declined', null, [['cancelled', null], ['cancelled', null]]]); w.close();
+  const v = await start(); await askList(v, [L(RIFLE), L(KEVLAR)]); await lock(v, { L1: OPEN, L2: OPEN }); await run(v); const l = v.gm.store.allEvents(), c = l.filter((e) => e.type === 'settling').sort((x, y) => x.time - y.time)[0], ask = foldAll([...l.filter((x) => x.time <= c.time), { ...his, time: c.time - 0.5, type: 'revise', rev: 1, total: 900, reason: 'x' }]).find((o) => o.id === 'j1');
+  assert.deepEqual([ask.state, ask.claim, ask.buys.map((b) => [b.id, b.state, b.claim])], ['revised', null, [['j1-open_weapons-1', 'accepted', null], ['j1-open_armor-1', 'ready', null]]], 'he asked for another price first: that claim is none, nothing moves, and the purchase keeps its id'); v.close();
+});
+
 /* ---------------- an order for one thing: another supplier is another try (D52) ---------------- */
 test('one thing: lost with one supplier, won with another; back to the first is no new try, and the win stays where it was won', async () => {
   const w = await start(); await stock(w, { [M]: { [RIFLE.uuid]: 9 }, [M2]: { [RIFLE.uuid]: 9 } }); await w.request('o', RIFLE, 2500); const o = () => w.order('o'), roll = (merchantId, mine, rev) => w.steven.store.append('haggle', 'o', { side: 'buy', mine, theirs: 10, rank: 6, opponent: 'x', merchantId, ...coversOf(o()), hours: 0.5 }, rev).then(() => w.settle());
