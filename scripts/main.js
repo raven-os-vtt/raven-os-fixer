@@ -17,7 +17,7 @@ import { merchants, merchantById, campaignWeek, shelf, contacts, grantContact, s
 import { contactHours } from './core/hours.js';
 import { joinContacts, syncSoon } from './foundry/people.js';
 import { STATUSES } from './core/overrides.js';
-import { deckStyle, openFixer, refreshFixer, postFromForm, fixerTab } from './ui/app.js';
+import { deckStyle, openFixer, refreshFixer, onOffer, postFromForm, fixerTab } from './ui/app.js';
 import { joinConsole, tasks } from './foundry/console.js';
 import { look, watchPings, catchUp } from './ui/pings.js';
 import { watchNews } from './ui/news.js';
@@ -75,7 +75,8 @@ Hooks.once('ready', async () => {
 const onPage = (page) => { if (isOurs(page?.parent)) { refreshFixer(); scheduleReconcile('record'); if (['met', 'grant'].includes(page.flags?.[MOD]?.evt?.type)) syncSoon(); if (game.ready) { watchPings(openFixer); watchNews(openFixer); } } };
 for (const h of ['createJournalEntryPage', 'updateJournalEntryPage', 'deleteJournalEntryPage']) Hooks.on(h, onPage);
 // The goods of a deal were dropped in a stash, or taken out of one: the button says where they are.
-for (const h of ['createItem', 'updateItem', 'deleteItem']) Hooks.on(h, (i) => { if (i?.flags?.[MOD]?.hold && i.parent) { refreshFixer(); scheduleReconcile('goods', 1500); } });
+for (const h of ['createItem', 'updateItem', 'deleteItem']) Hooks.on(h, (i) => { if (i?.flags?.[MOD]?.hold && i.parent) { refreshFixer(); scheduleReconcile('goods', 1500); } else if (onOffer(i)) refreshFixer(); });
+Hooks.on('updateActor', (a, c) => { if (['container', 'vehicle'].includes(a?.type) && c?.ownership !== undefined) refreshFixer(); }); // a place he may take things from, or not any more
 Hooks.on('raven-os-interface-core.deckStopped', () => refreshFixer()); // Deck gave up in the middle of a session: the Classic page, at once
 Hooks.on(`${MOD}.people`, () => refreshFixer()); // somebody added a contact, or a GM changed who knows whom
 Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });

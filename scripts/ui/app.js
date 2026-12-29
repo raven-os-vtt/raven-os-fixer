@@ -24,7 +24,7 @@ import { fillGigPayout } from '../foundry/payout.js';
 import { delayForm, timesForm } from './dates.js';
 import { operatorCap } from '../core/reach.js';
 import { book, personOf, trusts } from '../foundry/people.js';
-import { ownChoices, ownTrouble } from '../foundry/own.js';
+import { mayTakeFrom, ownChoices, ownTrouble } from '../foundry/own.js';
 import { ownText, special } from '../core/own.js';
 import { merchantForm } from './merchant-form.js';
 import { downtimeStatus } from '../foundry/downtime.js';
@@ -111,6 +111,9 @@ export function refreshFixer() {
   if (!app?.rendered) return;
   clearTimeout(pending); pending = setTimeout(() => app?.rendered && app.render(), 80);
 }
+
+/** Could this item be what an open job on the Desk is filled with? Then the list of places on the card is not what it was. */
+export const onOffer = (item) => app?.rendered && app.tab === 'desk' && !!item?.parent && allOrders().some((o) => OPEN_FOR_DEAL.has(o.state) && !o.source && o.fixerUserId === game.user.id && o.line.type === item.type && mayTakeFrom(item.parent, o.fixerActorId, o.fixerUserId));
 
 /** GM: the NPC offer form. Answers with a line saying what happened, or null when it was closed. */
 export async function postFromForm() {
@@ -364,9 +367,9 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.from.has(o.id)) return list.find((s) => s.key === this.from.get(o.id)) ?? null;
     return (b?.won && b.merchantId ? list.find((s) => s.merchantId === b.merchantId) : null) ?? (b?.won ? null : list.find((s) => s.kind === 'shelf')) ?? list.find((s) => s.kind === 'open') ?? null;
   }
-  /** The choice of source on a job, for the Fixer whose job it is. null when there is only one way, and it is open. */
+  /** The choice of source on a job, for the Fixer whose job it is. null when there is only one way, it is open, and it is the one he has. */
   #sourceView(o) {
-    const list = this.#ways(o), on = this.#chosen(o, list.filter((s) => !s.no)); if (list.length < 2 && !list[0].no) return null;
+    const list = this.#ways(o), on = this.#chosen(o, list.filter((s) => !s.no)); if (list.length < 2 && !list[0].no && on) return null;
     const hours = (s) => (o.npc ? handoffsOf(o.npc) : [onTrack(o) ? 'collection' : 'delivery']).map((h) => fixerSourcingHours(categoryOf(o.line.unitPrice), { delivery: h === 'delivery', qty: o.line.qty, source: s.kind })), some = o.line.qty > 1;
     const own = (s) => ({ text: `You have ${some ? (s.no ? 'some' : o.line.qty) : 'one'} ${s.place}`, says: null, tell: s.no ? null : [special(s.items, o.line.name) ? `${ownText(s.items, o.line.name)}.` : '', s.sure ? '' : 'Only the name says it is the same thing: look at it before you give it away.', s.shared ? 'Others use this place too.' : ''].filter(Boolean).join(' ') || null, lead: 'ready at once', title: 'That very item goes to them, with what is fitted to it. If the deal falls through it goes back where it was.' });
     return { id: o.id, options: list.map((s) => ({ key: s.key, on: s === on, no: s.no ?? null, hours: `${[...new Set(hours(s))].join(' or ')}h`, ...(s.kind === 'own' ? own(s) : { text: s.kind === 'open' ? 'Ordinary search' : s.kind === 'shelf' ? `${s.name} has it` : `${s.name} asks around`,

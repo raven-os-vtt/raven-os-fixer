@@ -158,7 +158,13 @@ const GONE = { 'taken out of the stash': (w) => P(w, { op: 'deleteItems', actor:
 for (const [what, change] of Object.entries(GONE)) for (const redrawn of [false, true]) test(`${what} before the click${redrawn ? ', and the card was drawn again' : ''}: nothing is sent or spent, and he picks again`, async () => {
   const w = await setup(); await job(w); await picked(w); change(w); await w.settle(); if (redrawn) { const v = (await card(w, 'n1')).v; assert.ok(!v.sources?.options.some((o) => o.on)); assert.match(v.nego.lock.off, /gone or has changed/); }
   assert.match(await click(w, 'lock', 'n1', LOCK), /Nothing was sent.*gone or has changed/); assert.deepEqual([w.order('n1').state, w.order('n1').source, hoursOf(w), marks(w).length], ['accepted', null, 0, 0]);
-  const { v, app } = await card(w, 'n1'); app.from.set('n1', (v.sources?.options.find((o) => !o.no) ?? { key: 'open' }).key); await card(w, 'n1'); assert.doesNotMatch(await click(w, 'lock', 'n1', LOCK), /Nothing was sent/); assert.equal(w.order('n1').state, 'settling', 'a new choice goes through'); w.close();
+  const { v, app } = await card(w, 'n1'); assert.ok(v.sources?.options.some((o) => !o.no), 'he can see what is left to choose, also when it is only one'); app.from.set('n1', v.sources.options.find((o) => !o.no).key); await card(w, 'n1'); assert.doesNotMatch(await click(w, 'lock', 'n1', LOCK), /Nothing was sent/); assert.equal(w.order('n1').state, 'settling', 'a new choice goes through'); w.close();
+});
+test('an open Desk hears of things that could fill a job, and of nothing else', async () => {
+  const w = await setup(), { onOffer, openFixer } = w.steven.ui, at = (a, type) => ({ type, parent: w.steven.game.actors.get(a) }), app = openFixer({ tab: 'desk' }); app.rendered = true;
+  assert.equal(onOffer(at('STASH', 'weapon')), false, 'no job yet'); await job(w);
+  assert.deepEqual([at('STASH', 'weapon'), at('IVARS', 'weapon'), at('STASH', 'armor'), at('RONIN', 'weapon'), { type: 'weapon', parent: null }].map(onOffer), [true, true, false, false, false]);
+  await picked(w); await click(w, 'lock', 'n1', LOCK); app.rendered = true; assert.equal(onOffer(at('STASH', 'weapon')), false, 'it has its source'); w.close();
 });
 test('changed while he was asked about the shared stash, and between the yes to the job and the send: nothing is sent', async () => {
   const w = await setup(); P(w, { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.alex': 3 }] }); await w.settle(); await job(w); await picked(w); dialog(w.steven).confirm = async () => { GONE['its parts taken off'](w); await w.settle(); return true; };
