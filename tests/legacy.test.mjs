@@ -62,8 +62,8 @@ for (const [name, deal] of Object.entries(DEALS)) test(`updated in the middle of
   const old = await play(deal, OLD); assert.deepEqual(await play(deal, NEW), old, 'the new version alone comes to the same');
   for (let at = 1; at <= deal.length; at++) assert.deepEqual(await play(deal, OLD, at), old, `updated before step ${at + 1}`);
 });
-for (const [name, deal] of Object.entries(DEALS)) test(`the same from 0.24.0: ${name}`, { skip: OLD24 ? false : 'that commit is not here' }, async () => {
-  const old = await play(deal, OLD24); assert.deepEqual(await play(deal, NEW), old); for (let at = 1; at <= deal.length; at++) assert.deepEqual(await play(deal, OLD24, at), old, `updated before step ${at + 1}`);
+for (const [v, was] of [['0.24.0', OLD24], ['0.24.1', OLD241]]) for (const [name, deal] of Object.entries(DEALS)) test(`the same from ${v}: ${name}`, { skip: was ? false : 'that commit is not here' }, async () => {
+  const old = await play(deal, was); assert.deepEqual(await play(deal, NEW), old); for (let at = 1; at <= deal.length; at++) assert.deepEqual(await play(deal, was, at), old, `updated before step ${at + 1}`);
 });
 for (const [name, deal] of Object.entries(DEALS)) test(`one browser is still on the old version: ${name}`, opts, async () => {
   const old = await play(deal, OLD);

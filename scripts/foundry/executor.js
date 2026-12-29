@@ -945,7 +945,7 @@ async function runRefund(order) {
       const value = (Number(actor.system?.wealth?.value) || 0) + adj.amount; // from the balance as it is now: later activity is kept
       if (value < 0) throw new Error(`${actor.name} can no longer cover the refund.`);
       const key = adj.amount >= 0 ? 'CPR.ledger.increaseSentence' : 'CPR.ledger.decreaseSentence';
-      const lines = [...(actor.system?.wealth?.transactions ?? []), [game.i18n.format(key, { property: 'wealth', amount: Math.abs(adj.amount), total: value }), order.undone ? `Deal reset by the GM: ${itemText(order)}` : `${adj.amount >= 0 ? 'Refund' : 'Refund to the customer'}, order ${order.id}`]];
+      const lines = [...(actor.system?.wealth?.transactions ?? []), [game.i18n.format(key, { property: 'wealth', amount: Math.abs(adj.amount), total: value }), order.undone ? `Deal reset by the GM: ${order.lines ? itemText(order) : order.line.name}` : `${adj.amount >= 0 ? 'Refund' : 'Refund to the customer'}, order ${order.id}`]];
       ups.push({ _id: actor.id, 'system.wealth.value': value, 'system.wealth.transactions': lines, ...adj.marks });
     }
     if (ups.length) { await Actor.updateDocuments(ups, { render: false }); await append('rstep', order.id, { step: 'wallet' }, round * 10 + 1, 'Refund: wallets reversed'); stop('wallet'); }
