@@ -5,7 +5,7 @@ From Orrin's review 01, as Kieran agreed them.
 - **A click counts only for what the card shows.** If what the Fixer picked is gone or has changed, nothing is sent and he picks again. It could quietly become an ordinary search and spend the hours, or send a rifle that had lost its parts.
 - **Looked at again before anybody pays:** also when he has it equipped, when it lies somewhere he can't take things from, or when somebody else has it on them. No deal takes a thing off another character's sheet any more, going through or falling through. A buyer who has it already can still pay and close.
 - **Several at once are named:** "1 × Assault Rifle + 1 × “Widowmaker” with Smartgun Link", on the card, in the question for a shared stash and for the buyer. Plain ones go first.
-- **A renamed item that was made from another article** (a Poor rifle called "Assault Rifle") is refused, with the reason. The same thing listed in two packs still counts, and an unknown origin is still only a warning.
+- **A renamed item that was made from another article** (a Poor rifle called "Assault Rifle") is refused, with the reason, when it still costs what that article costs. Gear a GM made by copying an article counts, so does the same thing listed in two packs, and an unknown origin is still only a warning.
 - GM's form beyond reach: the hours say they are for a contact who trusts the Fixer, and what one of their own takes.
 
 ## 0.22.0 (2026-12-29, Requisitions A, branch `requisitions-a`, local only)

@@ -30,15 +30,17 @@ export function sigOf(item, list) {
 export const amountOf = (i) => (i?.system?.amount === undefined ? null : Number(i.system.amount));
 /**
  * Is this the thing that was asked for? 'sure': it came from that very article; 'name': only its name says so; 'other': it has the name, but it
- * was made from something else that is for sale (a Poor rifle somebody renamed); null: no. `known(uuid)`: that article in the catalogue, or null.
- * One thing listed twice, in two packs, under the same name and price, is the same thing.
+ * was made from something else that is for sale and still costs what that costs (a Poor rifle somebody renamed); null: no. `known(uuid)`: that article in the catalogue, or null.
+ * Much of a world's own gear is made by copying an article and changing it (sixteen such things in Paul's stashes, 2026-12-29): with the right
+ * name and the right price of its own it is the real thing. So is one thing listed twice, in two packs.
  */
 export const sourceOf = (item) => item._stats?.compendiumSource ?? item.flags?.core?.sourceId ?? null;
 export function fits(item, product, known = () => null) {
   if (item.type !== product.type) return null;
   const from = sourceOf(item); if (from === product.uuid) return 'sure';
   if (item.name !== product.name) return null;
-  const was = from ? known(from) : null; return was && (was.name !== product.name || was.price !== product.price) ? 'other' : 'name';
+  const was = from ? known(from) : null, costs = item.system?.price?.market ?? was?.price;
+  return was && was.name !== product.name && costs !== product.price ? 'other' : 'name';
 }
 /** Why this one cannot go with a deal right now, in words that say what would change that. null: it can. */
 export function blocked(item, list, { mod, orderId = null, worn = false } = {}) {
