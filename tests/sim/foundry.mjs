@@ -118,7 +118,7 @@ export class Server {
 export class Client {
   constructor(server, userId, { latency = () => 1 } = {}) {
     this.server = server; this.userId = userId; this.latency = latency; this.inbox = []; this.busy = false; this.open = true;
-    this.pausedIn = null; this.gates = []; this.hooks = []; this.notices = [];
+    this.pausedIn = null; this.gates = []; this.fails = []; this.hooks = []; this.notices = [];
     this.world = clone(server.world);
   }
   /** Everything this client is told arrives in order, one delay apart. */
@@ -155,8 +155,8 @@ export class Client {
     await this.server.clock.sleep(this.latency());
     for (const g of [...this.gates]) if (g.match(op)) { this.gates.splice(this.gates.indexOf(g), 1); g.reached(); await g.promise; }
     if (!this.open) return new Promise(() => {});
-    let err = null;
-    try { this.server.run(this.userId, clone(op)); } catch (e) { err = e; }
+    let err = null; const f = this.fails.find((x) => x.n > 0 && x.match(op)); if (f) f.n -= 1;
+    try { if (f && !f.late) throw new Error('The connection was lost'); this.server.run(this.userId, clone(op)); if (f) throw new Error('The connection was lost'); } catch (e) { err = e; }
     await new Promise((r) => this._receive([], r));
     if (err) throw err;
   }
@@ -165,6 +165,8 @@ export class Client {
     let release, reached; const g = { match, promise: new Promise((r) => { release = r; }), arrived: new Promise((r) => { reached = r; }) };
     g.reached = reached; this.gates.push(g); return { arrived: g.arrived, release };
   }
+  /** The next `n` matching requests fail: they never reach the server, or, with `late`, they are done and the answer is lost. */
+  fail(match, { n = 1, late = false } = {}) { const f = { match, n, late }; this.fails.push(f); return f; }
   /** Stop (and later resume) hearing from the server. */
   deafen() { let release; const promise = new Promise((r) => { release = r; }); this.pausedIn = { promise }; return () => { this.pausedIn = null; release(); }; }
   close() { this.open = false; }

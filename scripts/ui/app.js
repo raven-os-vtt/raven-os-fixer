@@ -25,7 +25,7 @@ import { delayForm, timesForm } from './dates.js';
 import { operatorCap } from '../core/reach.js';
 import { book, personOf, trusts } from '../foundry/people.js';
 import { mayTakeFrom, ownChoices, ownTrouble } from '../foundry/own.js';
-import { watches, eyeOf, watchFor, watchingFor, keepWatching, stopWatching, shareWatch, crewmates } from '../foundry/watch.js';
+import { watches, eyeOf, eyeKept, watchFor, watchingFor, keepWatching, stopWatching, shareWatch, crewmates } from '../foundry/watch.js';
 import { watchDeck } from './watch-view.js';
 import { ownText, special } from '../core/own.js';
 import { merchantForm } from './merchant-form.js';
@@ -85,7 +85,7 @@ const orderTip = (o) => { const at = stage(o); if (at) return { way: 'The work i
 /** Will this order run on the deal track, or does it already? */
 const onTrack = (o) => !!o.track || (o.live && !o.claim && !!o.fixerActorId && o.fixerActorId !== o.customerActorId && dealTrack());
 /** Something of his own went back to its place. */
-const backText = (x) => x.stays ? `${x.amount} × ${x.name} stays where it is now${x.place ? ` (${x.place})` : ''}` : `${x.amount} × ${x.name} back ${x.place ? `where it was (${x.place})` : 'where it was'}`;
+const backText = (x) => x.stays ? `${x.amount} × ${x.name} stays where it is now${x.place ? ` (${x.place})` : ''}` : x.from ? `${x.amount} × ${x.name}: from ${x.from} back to ${x.place ?? 'where it was'}` : `${x.amount} × ${x.name} back ${x.place ? `where it was (${x.place})` : 'where it was'}`;
 const over0 = (o) => o.state === STATE.DELIVERED && !o.result?.simulated;
 
 export function openFixer(opts = {}) {
@@ -540,6 +540,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const priv = isGM && o.state === STATE.RESOLVED ? gmNotes(o.id).map((n) => ({ text: n.text, by: game.users.get(n.by)?.name ?? 'a GM' })) : [];
     const offer = npc ? this.#offerView(o, can, isGM) : null, sources = !isGM && (can.fulfil || can.handover || can.take) ? this.#sourceView(o) : null, from = isGM || o.fixerUserId === game.user.id ? this.#sourceNote(o) : this.#exactNote(o);
     const job = !isGM && can.fulfil && o.fixerActorId ? this.#jobLine(this.#account(game.actors.get(o.fixerActorId)), this.#hoursFor(o)) : null;
+    if (!isGM && o.customerUserId === game.user.id && eyeKept(o)) note = `${first(o.fixerActorId)} is keeping an eye out for ${o.line.qty > 1 ? 'them' : 'one'}. Your order stays open, and you pay nothing yet.`; // that he does, and nothing about how, where or whom he told
     if (o.state === STATE.REQUESTED && o.fixerUserId && o.fixerUserId !== game.user.id) note ||= `Waiting for ${game.actors.get(o.fixerActorId)?.name ?? 'the Fixer'}.`;
     const pend = o.pending && !DONE.has(o.state) ? { ...o.pending, was: eb(o.pending.original), now: eb(o.pending.total), delta: `${o.pending.delta >= 0 ? '+' : '−'}${eb(Math.abs(o.pending.delta))}` } : null;
     const haggle = o.fixerActorId ? this.#haggleView(o, can, isGM) : null;
@@ -901,9 +902,9 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** GM: the emergency button. Shows exactly what changes first. */
   static #undo(ev, el) { return this.#do(async () => { const o = this.#may(el, 'undo'), v = assessOrder(o.id), who = (id) => game.actors.get(id)?.name ?? 'someone who no longer exists';
     if (v.refund.blocked.length) throw new Error(v.refund.blocked.join(' '));
-    const rows = added(v.refund.adjust).map((x) => (x.back ? `<li>${esc(backText(x))}</li>` : `<li>${esc(who(x.actorId))} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.kind === 'goods' ? `loses ${x.amount} × ${esc(x.name)}` : `gets ${x.amount}h back`}</li>`)), lost = o.steps.stock && !v.refund.adjust.some((x) => x.kind === 'goods') && !(o.npc && o.steps.wallet); // a client who has it is not on any sheet
-    if (!(await DialogV2.confirm({ window: { title: `Undo everything · ${o.line.name}` }, classes: ['ros', 'rfx'], position: { width: 440 }, rejectClose: false, content: `<div class="ros-root ros-pad"><p>As if this deal never happened:</p><ul class="rfx-undo">${rows.join('') || '<li>Nothing has moved yet.</li>'}</ul>${lost ? '<p class="ros-note">The goods can no longer be found (used, sold or stacked). Take those back by hand.</p>' : ''}</div>` }))) return;
-    await gmUndo(o.id); return 'The deal is being taken back.'; }); }
+    const rows = added(v.refund.adjust).map((x) => (x.back ? `<li>${esc(backText(x))}</li>` : `<li>${esc(who(x.actorId))} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.kind === 'goods' ? `loses ${x.amount} × ${esc(x.name)}` : `gets ${x.amount}h back`}</li>`)), third = [...new Set(v.refund.adjust.filter((x) => x.third && !x.stays).map((x) => x.from ?? who(x.actorId)))], list = (l) => (l.length < 2 ? l[0] : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`), lost = o.steps.stock && !v.refund.adjust.some((x) => x.kind === 'goods') && !(o.npc && o.steps.wallet); // a client who has it is not on any sheet
+    if (!(await DialogV2.confirm({ window: { title: `Undo everything · ${o.line.name}` }, classes: ['ros', 'rfx'], position: { width: 440 }, rejectClose: false, yes: { label: third.length ? `Undo, and take it from ${list(third)}` : 'Undo everything' }, no: { label: 'Leave it' }, content: `<div class="ros-root ros-pad"><p>As if this deal never happened:</p><ul class="rfx-undo">${rows.join('') || '<li>Nothing has moved yet.</li>'}</ul>${third.length ? `<p class="ros-note warn"><b>${esc(list(third))} ${third.length > 1 ? 'have' : 'has'} no part in this deal.</b> This takes the goods from there all the same, and whatever was given for them does not come back by itself. To leave them where they are, cancel, and settle it at the table.</p>` : ''}${lost ? '<p class="ros-note">The goods can no longer be found (used, sold or stacked). Take those back by hand.</p>' : ''}</div>` }))) return;
+    await gmUndo(o.id, v.refund.adjust); return 'The deal is being taken back.'; }); }
   static async #stand(ev, el) { try { await gmStand(el.dataset.id, el.dataset.side); this.#say('Accepted.'); } catch (e) { this.#say(e.message); } }
   static async #keep(ev, el) { const on = el.dataset.action === 'keep'; try { await gmKeep(el.dataset.id, on); this.#say(on ? 'You are holding this deal. Nothing changes hands until you let it go on.' : 'It goes on as soon as both sides have accepted.'); } catch (e) { this.#say(e.message); } }
   static async #callOffGo(ev, el) {

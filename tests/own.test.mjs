@@ -244,3 +244,16 @@ test('a car is a place like a stash: the rifle in his own goes to the client and
   const w = await setup({ stash: [], places: { HISCAR: { name: 'The van', type: 'cyberpunk-red-vehicles.vehicle', ownership: { default: 0, steven: 3 }, system: {}, flags: {}, items: WIDOW() } } }), was = look(w, 'HISCAR'); await job(w); const c = await pick(w, 'n1'); assert.equal(c.place, 'in The van'); await fill(w, c); await run(w); await say(w, w.steven, 'give', 'n1'); await run(w); await w.gm.executor.gmStand('n1', 'npc'); await w.settle(); await run(w); await run(w);
   assert.deepEqual([w.order('n1').state, look(w, 'HISCAR').length, w.eb('IVARS')], ['delivered', 0, 1700]); await w.gm.executor.gmUndo('n1'); await run(w); await run(w); assert.deepEqual([look(w, 'HISCAR'), w.eb('IVARS')], [was, 1000]); w.close();
 });
+
+/* ---------------- 0.23.1: a GM takes back a finished sale, and the goods are with somebody else by now ---------------- */
+const sold = async (id) => { const w = await setup({ places: { ALEXCAR: { name: "Alex's car", type: 'cyberpunk-red-vehicles.vehicle', ownership: { default: 0, alex: 3 }, system: {}, flags: {}, items: [] } } }); await ask(w); await send(w, 'o1', await pick(w, 'o1')); await run(w); await both(w); assert.equal(w.order('o1').state, 'delivered');
+  const pass = async (to) => { const its = structuredClone(bag(w, 'RONIN')); P(w, { op: 'createItems', actor: to, keepId: true, items: its }); P(w, { op: 'deleteItems', actor: 'RONIN', ids: its.map((i) => i._id) }); await w.settle(); }; if (id) await pass(id); return { w, pass }; };
+const press = async (w, answer) => { const seen = []; dialog(w.gm).confirm = async (o) => { seen.push(o); return answer(o); }; const said = await (await open(w.gm, 'gm')).act('undo', { id: 'o1' }); await w.settle(); await run(w); await run(w); return { said, d: seen[0] }; };
+test('undo of a finished sale names whoever has the goods now, before anything happens, and no leaves everything as it is', async () => {
+  for (const [id, name] of [['ALEX', 'Alex'], ['ALEXCAR', "Alex's car"]]) { const { w } = await sold(id), was = look(w, id), { d } = await press(w, () => false); assert.match(d.content, new RegExp(`from ${name.replace("'", '(\'|&#39;|&#x27;)')} back to The Last Haiku`)); assert.match(d.content, /no part in this deal/); assert.match(d.yes.label, new RegExp(`^Undo, and take it from ${name}$`)); assert.deepEqual([look(w, id), w.order('o1').state, w.eb('RONIN')], [was, 'delivered', 8500]);
+    await press(w, () => true); assert.deepEqual([w.order('o1').state, look(w, id).length, look(w, 'STASH').length, w.eb('RONIN'), w.eb('IVARS')], ['refunded', 0, 3, 9000, 1000]); w.close(); }
+  const { w } = await sold(null), { d } = await press(w, () => false); assert.match(d.content, /from Ronin back to The Last Haiku/); assert.doesNotMatch(d.content, /no part in this deal/); assert.equal(d.yes.label, 'Undo everything'); w.close();
+});
+test('it moves on while the GM is reading: nothing is changed, and he is asked to look again', async () => {
+  const { w, pass } = await sold(null), { said } = await press(w, async () => { await pass('ALEX'); return true; }); assert.match(said, /Something moved while you were looking/); assert.deepEqual([w.order('o1').state, look(w, 'ALEX').length, w.eb('RONIN')], ['delivered', 3, 8500]); w.close();
+});

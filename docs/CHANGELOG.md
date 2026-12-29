@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.23.1 (2026-12-29, Requisitions B corrections, branch `requisitions-b-fixes`, local only)
+From Orrin's review of 0.23.0 and Kieran's own play test, on Kieran's go.
+- **Stopping, or taking back what you shared, ends it for everybody at once, or says that it did not go through.** What is shared counts only while the watch behind it stands and its job is open, so one write ends it, also when the connection breaks, two browsers do it at the same moment, or the Fixer is away when the job is called off. What a broken change leaves behind is read by nobody and is tidied up at the next look.
+- **What calls a Fixer is what he could hand over.** A gun he puts away calls him, also the second of two. One he has equipped does not, and is not named as a place to get it from. Drawing and putting away the same gun calls nobody, however long the evening.
+- Something that was away for more than half an hour is another one when it comes back, whether or not anybody looked in the meantime.
+- **The same item for a job and for yourself is one request to your crew,** and stays while one of the two does.
+- A message is only said once it is written down as said. If that fails, the next look says it.
+- **Whoever asked sees "Ivars is keeping an eye out"** on her own order and on Home: no place, no contact, not whether something turned up, and nothing calls her.
+- **"Undo everything" says from whom the goods are taken.** If they are with somebody who has no part in the deal, it names them, says that nothing they gave for it comes back by itself, and the button says so too. If something moves while the GM is reading, nothing is changed and he looks again. An unpaid deal still leaves such goods where they are.
+
 ## 0.23.0 (2026-12-29, Requisitions B, branch `requisitions-b`, local only)
 **Watchlists: keeping an eye out** (Kieran, 2026-12-28 and 29). On Deck.
 - **On a job:** "Keep an eye out" is one of the ways under "Get it from". It is free: no hours, no roll, nothing bought or set aside. The job leaves "Needs you" and comes back when somebody he knows has one for him, or one turns up on him or in a place he can use. Beyond his reach only a contact who trusts him counts. That he could pay for a search was so all along, so it never calls him, and a search never starts by itself.

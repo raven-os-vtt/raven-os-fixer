@@ -36,7 +36,7 @@ test('marks: what went away and comes back soon is the same thing; later, or one
   const kept = { ...s, seen: seenAll(s.seen, [o('oA')]) }; assert.equal(step(kept, [o('oA')], 2).fresh.length, 0);
   const out = step(kept, [], 10); assert.equal(step(out, [o('oA')], 20).fresh.length, 0, 'put back'); assert.equal(step(step(out, [], 10 + GRACE), [o('oA')], 11 + GRACE).fresh.length, 1, 'another one, much later'); assert.equal(step(kept, [o('oA', 2)], 3).fresh.length, 1, 'a second one');
   const shelf = { ...w0, seen: seenAll([], [o('sB')]), told: seenAll([], [o('sB')]) }; assert.equal(step(step(shelf, [], 5), [o('sB')], 6).tell.length, 1, 'sold out and back is news');
-  assert.deepEqual(settle([['oA', 2, 0]], [o('oA', 1)], 5), [['oA', 2, 5]]); assert.deepEqual(settle([['oA', 2, 5]], [o('oA', 1)], 5 + GRACE), [['oA', 1, 0]]); assert.equal(step(w0, [o('oC', 1, 0)], 0).fresh.length, 0, 'there, but not to be had now');
+  assert.deepEqual(settle([['oA', 2, 0, 0, 0]], [o('oA', 1)], 5), [['oA', 2, 5, 0, 1]]); assert.deepEqual(settle([['oA', 2, 5, 0, 1]], [o('oA', 1)], 5 + GRACE), [['oA', 1, 0, 0, 0]]); assert.equal(step(w0, [o('oC', 1, 0)], 0).fresh.length, 0, 'there, but not to be had now');
 });
 test('what is there: carried from one stash to another is one thing; enough of them or none; by name alone is only possible', () => {
   const at = (l, need = 1, o = {}) => presence(RIFLE, need, l, { mod: MOD, ...o }), both = together('w', [{ id: 'A', name: 'Attic', found: at([gun('a')]) }, { id: 'B', name: 'Boat', found: at([gun('b')]) }]);
@@ -145,14 +145,71 @@ test('a random hour at the table: nothing is ever spent, reserved or bought by w
   for (const seed of (process.env.SEEDS ?? '1 2 3 4 5 6').split(' ').map(Number)) {
     let s = seed * 7919; const rnd = (n) => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n); }, w = await setup(); await job(w); await eye(w); await w.steven.watch.watchFor({ actorId: 'IVARS', item: KEVLAR }); await w.settle(); let n = 0, to = [], crew = true; const log = [];
     const kevlar = (id) => ({ _id: id, type: 'armor', name: 'Kevlar', _stats: { compendiumSource: KEVLAR.uuid }, system: { price: { market: 50 }, installedItems: { list: [], slots: 0 } }, flags: {} }), spots = ['STASH', 'OTHER', 'IVARS', 'ALEXBOX', 'RONIN'];
-    for (let k = 0; k < 22; k++) { const what = rnd(8), at = spots[rnd(spots.length)], id = w.steven.watch.eyeOf('n1')?.id, there = w.A(at).items.filter((i) => ['weapon', 'armor'].includes(i.type)); log.push(`${what}@${at}`);
+    for (let k = 0; k < 22; k++) { const what = rnd(10), at = spots[rnd(spots.length)], id = w.steven.watch.eyeOf('n1')?.id, there = w.A(at).items.filter((i) => ['weapon', 'armor'].includes(i.type)); log.push(`${what}@${at}`);
       if (what <= 1) await put(w, at, rnd(2) ? gun(`g${n++}`) : kevlar(`k${n++}`)); else if (what === 2 && there.length) await gone(w, at, there[rnd(there.length)]._id); else if (what === 3 && id) await w.steven.watch.keepWatching(id);
       else if (what === 4 && id) { to = [[], ['RONIN'], ['ALEX'], 'crew'][rnd(4)]; await w.steven.watch.shareWatch(id, to); if (!crew && to !== 'crew') to = []; /* nobody to tell */ } else if (what === 5) await P(w, { op: 'updateActors', updates: [{ _id: 'OTHER', 'ownership.steven': rnd(2) ? 3 : 0 }] });
       else if (what === 6) { crew = !crew; await P(w, { op: 'setting', key: 'groups', value: crew ? GROUPS : [] }); } else if (what === 7) { const c = await w.join('steven'); c.deck = true; const before = w.told.length; await look(w); const had = w.told.length; hear(w, c); await look(w, c); assert.equal(w.told.length, had, `said again after a reload, seed ${seed}: ${log}`); c.close(); assert.ok(before <= had); }
+      else if (what === 8 && there.some((i) => i.type === 'weapon')) { const g = there.find((i) => i.type === 'weapon'); await wear(w, at, g._id, g.system.equipped !== 'equipped'); }
+      else if (what === 9 && id) { const last = w.steven.watch.eyeOf('n1').to; w.steven.fail((op) => /Page$/.test(op.op), { late: !!rnd(2) }); await w.steven.watch.shareWatch(id, ['RONIN']).catch(() => {}); w.steven.fails.length = 0; await look(w); to = w.steven.watch.eyeOf('n1').to; assert.ok([JSON.stringify(last), '["RONIN"]', '[]'].includes(JSON.stringify(to))); }
       await w.settle(); await look(w); const t0 = w.told.length; await look(w); assert.equal(w.told.length, t0, `twice, seed ${seed}: ${log}`);
       const sees = (c, a) => c.watch.watches().length === (crew && (to === 'crew' || to.includes(a)) ? 1 : 0); assert.ok(sees(w.peon, 'RONIN') && sees(w.alex, 'ALEX'), `who reads it, seed ${seed}: ${log}`);
       assert.deepEqual([w.order('n1').state, w.order('n1').source, hours(w), w.eb('IVARS'), w.eb('RONIN')], ['accepted', null, 0, 9000, 9000]); assert.ok(spots.every((a) => w.A(a).items.every((i) => !i.flags?.[MOD]?.hold)));
       for (const p of pages(w, 'steven', 'wanted')) assert.deepEqual(Object.keys(p.flags[MOD].wanted).sort(), ['actorId', 'item', 'to', 'v']); assert.doesNotMatch(JSON.stringify(['peon', 'alex', 'steven'].flatMap((u) => pages(w, u, 'watch'))), /Rourke|docks|Haiku|stash|box/i);
-      const want = [...w.A('STASH').items, ...w.A('IVARS').items, ...(w.A('OTHER').ownership.steven === 3 ? w.A('OTHER').items : [])].some((i) => i.type === 'weapon'); if (!want) assert.equal(w.steven.watch.eyeOf('n1').hit, null, 'calls him for nothing'); }
+      const want = [...w.A('STASH').items, ...w.A('IVARS').items, ...(w.A('OTHER').ownership.steven === 3 ? w.A('OTHER').items : [])].some((i) => i.type === 'weapon' && !(i.system.equipped === 'equipped' && w.A('IVARS').items.includes(i))); if (!want) assert.equal(w.steven.watch.eyeOf('n1').hit, null, 'calls him for nothing'); }
     w.close(); }
+});
+
+/* ---------------- 0.23.1: Orrin's review of 0.23.0 ---------------- */
+
+const shared = async (to = ['RONIN']) => { const w = await setup(); await job(w); await eye(w); const id = w.steven.watch.eyeOf('n1').id; if (to) await w.steven.watch.shareWatch(id, to); await w.settle(); await look(w); return { w, id }; };
+const reload = async (w, user) => { const c = await w.join(user); c.deck = true; hear(w, c); await look(w, c); return c; };
+const quietly = (p) => p.then(() => null, (e) => e.message);
+
+test('stopping ends the sharing whatever fails on the way: he is told it did not go through, or it is over for everybody', async () => {
+  for (const late of [false, true]) for (const nth of [0, 1]) { // the first request of Stop fails, or the second; not sent at all, or done and never answered
+    const { w, id } = await shared(); let k = 0; w.steven.fail((op) => ['deletePage', 'updatePage'].includes(op.op) && k++ === nth, { late }); const what = `late ${late}, request ${nth + 1}`;
+    const d = await open(w.steven, 'desk'), said = await d.act('eyeStop', { id: 'n1' }); await w.settle(); await look(w, w.peon); const sees = w.peon.watch.watches().length === 1;
+    if (/still yours/.test(said)) assert.equal(sees, false, `said to be over, and Ronin still reads it: ${what}`); else { assert.match(said, /did not go through/i, what); await look(w); assert.equal(w.steven.watch.eyeOf('n1') !== null, w.peon.watch.watches().length === 1, `he and his crew see the same: ${what}`); }
+    const again = await reload(w, 'steven'); await w.settle(); await look(w); const on = !!again.watch.eyeOf('n1'); assert.equal(w.peon.watch.watches().length, on ? 1 : 0, `after a reload: ${what}`); assert.equal(pages(w, 'steven', 'wanted').length, on ? 1 : 0, `nothing is left lying about: ${what}`); if (on) { await again.watch.stopWatching(id); await w.settle(); await look(w); assert.equal(w.peon.watch.watches().length, 0); } w.close(); }
+});
+test('sharing and taking it back: a request that fails says so, and nobody reads what he does not see as shared', async () => {
+  for (const [what, to, from] of [['share', ['RONIN'], null], ['take back', [], ['RONIN']], ['fewer', ['ALEX'], 'crew']]) for (const late of [false, true]) for (const nth of [0, 1]) {
+    const { w, id } = await shared(from); let k = 0; w.steven.fail((op) => ['createPage', 'updatePage', 'deletePage'].includes(op.op) && k++ === nth, { late }); const err = await quietly(w.steven.watch.shareWatch(id, to)); await w.settle(); await look(w); await look(w); const note = `${what}, late ${late}, request ${nth + 1}`; w.steven.fails.length = 0;
+    const mine = w.steven.watch.eyeOf('n1').to, reads = (c, a) => c.watch.watches().some((x) => x.of) === (mine === 'crew' || mine.includes(a)); assert.ok(reads(w.peon, 'RONIN') && reads(w.alex, 'ALEX'), `what he sees is what they get: ${note}`); if (!err) assert.deepEqual(mine, to, note); else assert.match(err, /did not go through/i, note);
+    await reload(w, 'steven'); await w.settle(); await look(w); assert.ok(pages(w, 'steven', 'wanted').length <= 1, note); await w.steven.watch.shareWatch(id, []); await w.settle(); await look(w); assert.deepEqual([w.peon.watch.watches().length, w.alex.watch.watches().length, pages(w, 'steven', 'wanted').length], [0, 0, 0], note); w.close(); }
+});
+test('two clicks at once, or two browsers of his: one shared record, and stopping takes it from everybody', async () => {
+  for (const two of [false, true]) { const { w, id } = await shared(null), other = two ? await reload(w, 'steven') : w.steven; await Promise.all([w.steven.watch.shareWatch(id, ['RONIN']), other.watch.shareWatch(id, ['RONIN'])]); await w.settle(); await look(w); await look(w); assert.equal(w.peon.watch.watches().length, 1); assert.equal(pages(w, 'steven', 'wanted').length, 1);
+    await w.steven.watch.stopWatching(id); await w.settle(); await look(w); assert.deepEqual([w.peon.watch.watches().length, pages(w, 'steven', 'wanted').length], [0, 0]); w.close(); }
+});
+test('what 0.23.0 left behind counts for nothing: a shared record without its watch is read by nobody and goes at his next visit', async () => {
+  const w = await setup(), box = Object.values(w.s.world.journals).find((j) => j.flags?.[MOD]?.userId === 'steven')._id; await w.steven.send({ op: 'createPage', parent: box, data: { _id: 'orphanOrphan0001', name: 'wanted', flags: { [MOD]: { wanted: { v: 1, actorId: 'IVARS', item: { ...RIFLE, img: '' }, to: 'crew' } } } } }); await w.settle();
+  await look(w, w.peon); assert.deepEqual(w.peon.watch.watches(), []); await look(w, w.steven); assert.deepEqual(pages(w, 'steven', 'wanted'), []); w.close();
+});
+test('the job is called off while its Fixer is away: his crew stops seeing it at once', async () => {
+  const w = await setup(); await w.request('o1'); await eye(w, 'o1'); await w.steven.watch.shareWatch(w.steven.watch.eyeOf('o1').id, ['ALEX']); await w.settle(); await look(w); assert.equal(w.alex.watch.watches().length, 1); w.steven.close(); await w.peon.store.append('cancel', 'o1', {}); await w.settle(); await look(w, w.alex); assert.deepEqual(w.alex.watch.watches(), []); assert.deepEqual(pages(w, 'alex', 'watch'), []); w.close();
+});
+
+const worn = (id) => gun(id, { system: { equipped: 'equipped' } }), wear = (w, actor, id, on) => P(w, { op: 'updateItems', actor, updates: [{ _id: id, 'system.equipped': on ? 'equipped' : 'carried' }] });
+test('what counts is what he could hand over: the one he puts away calls him, one he has equipped does not', async () => {
+  let w = await setup(); await put(w, 'IVARS', worn('mine')); await job(w); await eye(w); await look(w); assert.deepEqual(w.told, []); assert.doesNotMatch((await open(w.steven, 'desk')).ctx.deck.one.note, /You know about/, 'nothing he could use'); await wear(w, 'IVARS', 'mine', false); await look(w); assert.deepEqual(news(w, 'steven'), ['There is one on you.']); assert.equal((await row(w)).state, 'needs'); w.close();
+  w = await setup(); await put(w, 'IVARS', gun('a'), worn('b')); await job(w); await eye(w); await look(w); await wear(w, 'IVARS', 'b', false); await look(w); assert.equal(news(w, 'steven').length, 1, 'the second of two'); w.close();
+  w = await setup(); await put(w, 'STASH', gun('a')); await job(w); await eye(w); await put(w, 'IVARS', worn('new')); await look(w); assert.deepEqual(w.told, [], 'an equipped one is no way'); assert.equal((await row(w)).state, 'waiting'); assert.match((await open(w.steven, 'desk')).ctx.deck.one.note, /You know about: in The Last Haiku\./); await wear(w, 'IVARS', 'new', false); await look(w); assert.equal(news(w, 'steven').length, 1); w.close();
+});
+test('the same gun, drawn and put away all evening, calls nobody again; sold, and his own put away after that, does', async () => {
+  let w = await setup(); await put(w, 'IVARS', gun('a')); await job(w); await eye(w); for (let k = 0; k < 3; k++) { await wear(w, 'IVARS', 'a', true); await look(w); await w.s.clock.sleep(GRACE + 60000); await look(w); await wear(w, 'IVARS', 'a', false); await look(w); } assert.deepEqual(w.told, []); assert.equal((await row(w)).state, 'waiting'); w.close();
+  w = await setup(); await put(w, 'STASH', gun('a')); await put(w, 'IVARS', worn('b')); await job(w); await eye(w); await look(w); await gone(w, 'STASH', 'a'); await look(w); await w.s.clock.sleep(GRACE + 60000); await look(w); await wear(w, 'IVARS', 'b', false); await look(w); assert.equal(news(w, 'steven').length, 1); w.close();
+});
+test('away longer than the rest is another one, whether or not anybody looked in the meantime', async () => {
+  for (const looked of [false, true]) { const w = await setup(); await put(w, 'STASH', gun('a')); await job(w); await eye(w); await look(w); await gone(w, 'STASH', 'a'); await look(w); await w.s.clock.sleep(GRACE + 60000); if (looked) await look(w); await put(w, 'STASH', gun('b')); await look(w); assert.equal(news(w, 'steven').length, 1, `looked: ${looked}`); w.close(); }
+  const o = (ok, n = ok) => [{ k: 'oA', n, ok }]; let s = { seen: seenAll([], o(2)), told: seenAll([], o(2)) }; s = step(s, o(1), 10); assert.equal(step(s, o(2), 20).tell.length, 0); assert.equal(step(s, o(2), 11 + GRACE).tell.length, 1, 'one of two was away that long');
+});
+test('for a job and for himself, one item is one request to his crew, and stays while one of them does', async () => {
+  const { w, id } = await shared(); await w.steven.watch.watchFor({ actorId: 'IVARS', item: RIFLE }); await w.settle(); const own = w.steven.watch.watches('IVARS').find((x) => !x.order).id; await w.steven.watch.shareWatch(own, 'crew'); await w.settle(); await put(w, 'RONIN', gun('had')); await look(w);
+  const { ctx } = await open(w.peon, 'watch'); assert.equal(ctx.watch.groups.flatMap((g) => g.rows).length, 1); assert.equal(pages(w, 'peon', 'watch').length, 1); assert.equal(w.told.filter((t) => t[0] === 'peon').length <= 1, true); const n = w.told.length; await w.steven.watch.stopWatching(id); await w.settle(); await look(w); assert.equal(w.peon.watch.watches().length, 1, 'the other still stands'); assert.equal(w.told.length, n, 'and that is no news'); await w.steven.watch.stopWatching(own); await w.settle(); await look(w); assert.equal(w.peon.watch.watches().length, 0); w.close();
+});
+test('whoever asked sees that her Fixer keeps an eye out, and nothing else; nothing calls her', async () => {
+  const w = await setup(); await w.request('o1'); const at = async (c = w.peon) => { const { ctx } = await open(c, 'orders'); return { one: ctx.deck.one, all: JSON.stringify(ctx) }; }, QUIET = /Ivars is keeping an eye out/; assert.doesNotMatch((await at()).all, QUIET); await eye(w, 'o1'); await put(w, 'STASH', gun('a')); await look(w); assert.ok(w.steven.watch.eyeOf('o1').hit);
+  const { one, all } = await at(); assert.match(`${one.label} ${one.note}`, QUIET); assert.doesNotMatch(all, /Haiku|A way opened|There is one/, 'not where, and not that something turned up'); const t = (await w.peon.tasks()).find((x) => x.orderId === 'o1'); assert.deepEqual([t.state, t.detail], ['waiting', 'Ivars is keeping an eye out.']); assert.deepEqual(news(w, 'peon'), []); assert.doesNotMatch(JSON.stringify([(await open(w.alex, 'orders')).ctx, await w.alex.tasks()]), QUIET);
+  await w.steven.watch.stopWatching(w.steven.watch.eyeOf('o1').id); await w.settle(); assert.doesNotMatch((await at()).all, QUIET); w.close();
 });

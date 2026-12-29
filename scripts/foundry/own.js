@@ -69,12 +69,14 @@ function* found(o, id, keys) {
 }
 const one = (o, id, keys) => found(o, id, keys).next().value ?? null;
 const owns = (actor, userId) => { const u = userId && game.users.get(userId); return !!u && !!actor.testUserPermission(u, 'OWNER'); };
+/** Somebody who has no part in this deal: another character, or a car or container that belongs to neither the Fixer nor the buyer. */
+export const thirdParty = (o, actor) => ![planOf(o)?.from, o.fixerActorId, o.customerActorId].includes(actor.id) && (actor.type === 'character' || (!owns(actor, o.fixerUserId) && !owns(actor, o.customerUserId)));
 /**
  * It was set aside, and it lies with somebody else now: on them, or in a car or container that is neither the Fixer's nor the buyer's. It is theirs
  * to give back: a deal that falls through takes nothing from there, only our mark comes off. This is about a hold only: goods that were paid for
- * (`order`) come home from wherever they are when a GM takes the whole deal back.
+ * (`order`) come home from wherever they are when a GM takes the whole deal back, and he is told from whom before he says yes (`third`).
  */
-const elsewhere = (o, f) => f?.key === 'hold' && ![planOf(o)?.from, o.fixerActorId, o.customerActorId].includes(f.actor.id) && (f.actor.type === 'character' || (!owns(f.actor, o.fixerUserId) && !owns(f.actor, o.customerUserId)));
+const elsewhere = (o, f) => f?.key === 'hold' && thirdParty(o, f.actor);
 /** Why it cannot go from where it is right now. The buyer having it already is fine: then he only pays. */
 const reach = (o, f) => (f.actor.id === o.customerActorId || mayTakeFrom(f.actor, o.fixerActorId, o.fixerUserId) ? null : f.actor.type === 'character' ? `is with ${f.actor.name} now. Get it back first, or end the deal.` : `is in ${f.actor.name}, and you can't take things from there now. Move it, or end the deal.`);
 /** What stands in the way of handing it over, as things are: something loaded, or not what was agreed. null: nothing. */
@@ -87,7 +89,7 @@ export function ownHeld(o) {
   const plan = planOf(o), out = []; if (!plan) return out;
   for (const p of plan.items) {
     const f = one(o, p.id, ['hold', 'order']);
-    if (f) out.push({ actorId: f.actor.id, ids: [f.item._id], name: p.name, amount: p.n ?? 1, back: true, stuck: f.key === 'order' && isLoaded(f.item, f.list), ...(elsewhere(o, f) ? { stays: true, place: f.actor.name } : { place: plan.place }) });
+    if (f) out.push({ actorId: f.actor.id, ids: [f.item._id], name: p.name, amount: p.n ?? 1, back: true, stuck: f.key === 'order' && isLoaded(f.item, f.list), ...(elsewhere(o, f) ? { stays: true, place: f.actor.name } : { place: plan.place, ...(f.actor.id === plan.from ? {} : { from: f.actor.name, third: thirdParty(o, f.actor) }) }) });
     else if (o.gave?.items?.some((g) => g.id === p.id) && !o.rsteps?.goods) out.push({ actorId: plan.from, ids: [], name: p.name, amount: p.n ?? 1, back: true, gift: true, stuck: false, place: plan.place });
   }
   return out;

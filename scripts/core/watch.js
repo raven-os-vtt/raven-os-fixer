@@ -21,7 +21,7 @@ export const WATCH_MAX = 60;
 
 const str = (x, n = 300) => (typeof x === 'string' && x ? x.slice(0, n) : null);
 const thing = (l) => { const uuid = str(l?.uuid), name = str(l?.name), type = str(l?.type, 40); return uuid && name && type ? { uuid, name, type, img: str(l.img, 500) ?? '' } : null; };
-const marksOf = (l) => (Array.isArray(l) ? l.filter((m) => Array.isArray(m) && typeof m[0] === 'string' && Number.isSafeInteger(m[1]) && m[1] > 0).slice(0, 200).map(([k, n, gone]) => [k, n, Number(gone) || 0]) : []);
+const marksOf = (l) => (Array.isArray(l) ? l.filter((m) => Array.isArray(m) && typeof m[0] === 'string' && Number.isSafeInteger(m[1]) && m[1] > 0).slice(0, 200).map(([k, n, ...x]) => [k, n, ...[0, 1, 2].map((i) => Number(x[i]) || 0)]) : []);
 /** A private record as it was saved, or null when it cannot be read. `order`: the job it is for. `of`: somebody else's `wanted` this character follows. `share`: his own `wanted`. */
 export function readWatch(w) {
   const item = thing(w?.item), actorId = str(w?.actorId, 40); if (w?.v !== 1 || !item || !actorId) return null;
@@ -52,28 +52,40 @@ export function presence(product, need, list, { mod, cat, give = false, worn = f
   if (need > 1 && all.some((x) => !stack(x))) { const ok = all.filter((x) => x.ok).length >= need ? 1 : 0; return all.length >= need ? [{ look: 'many', n: 1, ok, sure: all.every((x) => x.sure), text: `${need} × ${product.name}` }] : []; }
   return all.filter((x) => !stack(x) || x.have >= need).map((x) => ({ look: JSON.stringify([x.i.type, x.i.name, x.parts]), n: 1, ok: x.ok ? 1 : 0, sure: x.sure, text: say([x]) }));
 }
-/** All places together: one line per look. `places`: [{ id, name, found: presence() }]. */
+/** All places together: one line per look. `at`: only where he could take one from. `places`: [{ id, name, found: presence() }]. */
 export function together(id, places) {
   const by = new Map();
   for (const p of places) for (const x of p.found) { const o = by.get(x.look) ?? { k: markOf(id, 'own', x.look), kind: 'own', n: 0, ok: 0, sure: x.sure, text: x.text, at: [] };
-    o.n += x.n; o.ok += x.ok; o.sure &&= x.sure; if (!o.at.some((a) => a.id === p.id) && (x.ok || !o.at.length)) o.at.push({ id: p.id, name: p.name }); by.set(x.look, o); }
+    if (x.ok) { o.sure = o.ok ? o.sure && x.sure : x.sure; if (!o.at.some((a) => a.id === p.id)) o.at.push({ id: p.id, name: p.name }); } o.n += x.n; o.ok += x.ok; by.set(x.look, o); }
   return [...by.values()].sort((a, b) => b.ok - a.ok || b.sure - a.sure || a.text.localeCompare(b.text));
 }
 
 /* ---------------- what is new ---------------- */
 
-/** The marks as things are now. What went away is remembered for a while (GRACE), so taking it out and putting it back calls nobody. A shelf has no such rest: gone is gone. */
+/**
+ * A mark: [k, ok, gone, not, left]. `ok`: how many he could take and knows about. `not`: how many more were there that he could not take (equipped, loaded):
+ * those were never offered, so one of them put away is new. `gone`: since when some of the known ones are missing, and `left`: how many had stayed.
+ * This brings the marks up to date. One he knows about that is only equipped now is still that one, however long. One that went away is remembered
+ * for GRACE, so taking it out and putting it back calls nobody; after that it is another one, whether or not anybody looked in between. A shelf has no such rest.
+ */
 export function settle(marks, opps, now) {
-  const by = new Map(opps.map((o) => [o.k, o.n])), out = [];
-  for (const [k, n, gone] of marks) { const cur = by.get(k) ?? 0;
-    if (cur >= n) out.push([k, n, 0]);
-    else if (k[0] === 'o' && (!gone || now - gone < GRACE)) out.push([k, n, gone || now]);
-    else if (cur) out.push([k, cur, 0]); }
+  const by = new Map(opps.map((o) => [o.k, o])), out = [];
+  for (let [k, s, gone = 0, not = 0, left = 0] of marks) {
+    const { n = 0, ok = 0 } = by.get(k) ?? {}, off = n - ok, own = k[0] === 'o';
+    if (gone && now - gone >= GRACE) { s = Math.min(s, left); gone = 0; }
+    if (gone && ok > left && off < not) { s = Math.max(0, ok - (not - off)); gone = 0; } // not the missing one: another, which he could not take before
+    const there = Math.max(ok, n - not);
+    if (!s) continue;
+    if (ok >= s) out.push([k, s, 0, off, 0]);
+    else if (own && there >= s) out.push([k, s, 0, not, 0]);
+    else if (own) out.push([k, s, gone || now, Math.min(not, off), gone ? Math.min(left, there) : there]);
+    else if (ok) out.push([k, ok, 0, 0, 0]);
+  }
   return out;
 }
 const upTo = (marks, k) => marks.find((m) => m[0] === k)?.[1] ?? 0;
-const put = (marks, opps) => { const out = new Map(marks.map((m) => [m[0], m])); for (const o of opps) out.set(o.k, [o.k, Math.max(o.n, upTo(marks, o.k)), 0]); return [...out.values()]; };
-/** Everything there is now counts as seen: at the start, and when he keeps watching. */
+const put = (marks, opps) => { const out = new Map(marks.map((m) => [m[0], m])); for (const o of opps) if (o.ok > 0 && o.ok >= upTo(marks, o.k)) out.set(o.k, [o.k, o.ok, 0, o.n - o.ok, 0]); return [...out.values()]; };
+/** Everything he could take now counts as seen: at the start, and when he keeps watching. */
 export const seenAll = (marks, opps) => put(marks, opps);
 /**
  * One look: { seen, told, fresh, tell, changed }. `fresh`: what he can take now and has not passed over, the reason to call him. `tell`: the part of it
@@ -81,7 +93,7 @@ export const seenAll = (marks, opps) => put(marks, opps);
  */
 export function step(w, opps, now) {
   const seen = settle(w.seen, opps, now); let told = settle(w.told, opps, now);
-  const fresh = opps.filter((o) => o.ok > 0 && o.n > upTo(seen, o.k)), tell = fresh.filter((o) => o.n > upTo(told, o.k)); told = put(told, tell);
+  const fresh = opps.filter((o) => o.ok > upTo(seen, o.k)), tell = fresh.filter((o) => o.ok > upTo(told, o.k)); told = put(told, tell);
   return { seen, told, fresh, tell, changed: JSON.stringify([seen, told]) !== JSON.stringify([w.seen, w.told]) };
 }
 

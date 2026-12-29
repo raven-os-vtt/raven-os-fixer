@@ -3,7 +3,7 @@
  * from the moment the dealer is paid, and are found by that mark wherever someone puts them: on the Fixer, in a stash, a car.
  */
 import { MOD } from './config.js';
-import { isOwn, ownHeld, deliverOwn, giveOwn, restoreOwn } from './own.js';
+import { isOwn, ownHeld, deliverOwn, giveOwn, restoreOwn, thirdParty } from './own.js';
 import { isLoaded, isPlace } from '../core/own.js';
 
 const mark = (i) => i.flags?.[MOD] ?? {};
@@ -21,7 +21,7 @@ const carries = (o, i, keys) => { const m = mark(i); return keys.some((k) => m[k
 export function heldOf(o) {
   if (isOwn(o)) return ownHeld(o);
   const out = [];
-  for (const a of holders(o)) { const items = a.items.filter((i) => carries(o, i, ['hold', 'order', 'extra', 'kept'])); if (items.length) out.push({ actorId: a.id, ids: items.map((i) => i.id), name: o.line.name, amount: amountOf(items), stuck: items.some(loaded) }); }
+  for (const a of holders(o)) { const items = a.items.filter((i) => carries(o, i, ['hold', 'order', 'extra', 'kept'])); if (items.length) out.push({ actorId: a.id, ids: items.map((i) => i.id), name: o.line.name, amount: amountOf(items), stuck: items.some(loaded), third: thirdParty(o, a) }); }
   return out;
 }
 /** Where all of the goods are now: { at: 'fixer' | 'buyer' | 'place' | 'none', actorId, name, stuck, items }. */

@@ -818,14 +818,15 @@ export async function gmMove(orderId, go, note = '') {
   if (!mayMove(o, go, as)) throw new Stale(o.trouble && go === 'shit' ? 'It is going sideways already.' : 'That moment has passed.');
   await append('meet', o.id, { go, as, note: note || null }, o.meets, `${game.user.name} as the ${as}: ${go}. ${note}`.trim()); scheduleReconcile('a move', 50);
 }
-/** GM: take the whole deal back: money, goods and hours. In the executor's line and under the till, so nothing else is moving. */
-export async function gmUndo(orderId) {
+/** GM: take the whole deal back: money, goods and hours. In the executor's line and under the till, so nothing else is moving. `seen`: the changes he said yes to; if they are others by now, he is asked again. */
+export async function gmUndo(orderId, seen = null) {
   fresh(orderId);
   await exclusively(orderId, async () => {
     if (!(await holdTill())) throw new Stale('Another GM client took over. Nothing was changed.');
     const v = assessOrder(orderId); if (!v || !mayI(v.order, 'undo')) throw new Stale('That deal can no longer be reset.');
     if (v.refund.blocked.length) throw new Error(`Nothing was changed. ${v.refund.blocked.join(' ')}`);
     if (v.refund.short.length) throw new Error(`Nothing was changed. ${v.refund.short.map((x) => `${actorName(x.actorId)} is ${eb(x.by)} short of the ${eb(x.needs)} to give back.`).join(' ')}`);
+    if (seen && JSON.stringify(seen) !== JSON.stringify(v.refund.adjust)) throw new Stale('Something moved while you were looking at it. Nothing was changed: press Undo again and look at the list.');
     await append('undo', orderId, { by: game.user.id }, v.order.undos, `${game.user.name} resets the whole deal.`);
   });
   scheduleReconcile('undo', 50);
@@ -878,12 +879,12 @@ async function runRefund(order) {
     adjust = await left(); if (!adjust) return; const took = [];
     if (adjust.some((x) => x.back)) { // his own things, or a stash's: they go back where they were
       const lost = await restoreOwn(current(order.id), { gift: true }); stop('restore');
-      for (const adj of adjust.filter((x) => x.back)) if (!lost.includes(adj.name)) took.push({ kind: 'goods', back: true, actorId: adj.actorId, name: adj.name, amount: adj.amount, place: adj.place, ...(adj.stays ? { stays: true } : {}) });
+      for (const adj of adjust.filter((x) => x.back)) if (!lost.includes(adj.name)) took.push({ kind: 'goods', back: true, actorId: adj.actorId, name: adj.name, amount: adj.amount, place: adj.place, ...(adj.third && adj.from ? { from: adj.from } : {}), ...(adj.stays ? { stays: true } : {}) });
     }
     for (const adj of adjust.filter((x) => x.kind === 'goods' && !x.back)) {
       await game.actors.get(adj.actorId).deleteEmbeddedDocuments('Item', adj.ids); took.push({ kind: 'goods', actorId: adj.actorId, name: adj.name, amount: adj.amount });
     }
-    if (took.length) { await append('rstep', order.id, { step: 'goods', took }, round * 10 + 3, `Refund: ${took.map((x) => (x.back ? `${x.amount} × ${x.name} ${x.stays ? 'stays where it is now:' : 'back in'} ${x.place}` : `${x.amount} × ${x.name} taken back from ${actorName(x.actorId)}`)).join('; ')}`); stop('goods'); }
+    if (took.length) { await append('rstep', order.id, { step: 'goods', took }, round * 10 + 3, `Refund: ${took.map((x) => (x.back ? `${x.amount} × ${x.name} ${x.stays ? 'stays where it is now:' : `${x.from ? `from ${x.from} ` : ''}back in`} ${x.place}` : `${x.amount} × ${x.name} taken back from ${actorName(x.actorId)}`)).join('; ')}`); stop('goods'); }
 
     adjust = await left(); if (!adjust) return;
     for (const adj of adjust.filter((x) => x.kind === 'hours')) {
