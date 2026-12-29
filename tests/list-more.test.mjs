@@ -66,16 +66,16 @@ test('random lists, suppliers, deals, refusals, dying browsers and second though
     if (npc) await npcList(w, picks, { total, npc: { bonus: r(3) * 50 } }); else await askList(w, picks); if (npc && r(3) === 0) { await w.steven.store.append('haggle', 'j1', { side: 'sale', mine: r(2) * 30, theirs: 10, rank: 6, onOffer: true, hours: 0.5 }, 0); await w.settle(); }
     const go = async () => { if (r(4) === 0) { const step = ['claim', 'time', 'buy', 'stock', 'extra', 'wallet', 'item'][r(7)]; w.gm.executor.testing.failAfter = step; } await w.gm.executor.reconcile(); await w.settle(); w.gm.executor.testing.failAfter = null; await w.wait(90); await run(w); };
     for (let turn = 0; turn < 9 && !['delivered', 'ended', 'refunded'].includes(job(w).state); turn++) {
-      const o = job(w), open = openLines(o); let did = null;
+      const o = job(w), open = openLines(o);
       if (open.length && (o.state === 'accepted' || o.state === 'requested' || o.state === 'settling') && r(5)) {
         const from = {}; for (const l of open) if (r(6)) { const shops = [M, M2].filter((m) => l.trade === 'weapons'); from[l.id] = r(3) && shops.length ? shelf(shops[r(2)], w) : OPEN; }
         const by = new Map(); for (const [id, s] of Object.entries(from)) { const l = o.lines.find((x) => x.id === id), key = s.merchantId ?? `open_${l.trade}`; by.set(key, [...(by.get(key) ?? []), id]); }
         const deals = {}; for (const [s, ids] of by) { if (r(2) && !o.tries[s]) await haggle(w, s, ids, { mine: r(3) ? 30 : 5 }); const t = job(w).tries[s], five = t?.won && ids.find((id) => (t.covers.find((c) => c.part === id)?.qty ?? 0) >= 5); if (five && r(2) && t.purchase === lockIn(w, { [five]: from[five] }).data.buys[0].id) deals[s] = five; }
-        if (Object.keys(from).length) { await lock(w, from, { deals, handoff: r(2) ? 'delivery' : 'collection', met: r(2) === 0, rate: { kind: 'pct', n: 10 } }); did = 'lock'; }
-      } else if (o.state === 'settling' && r(12) === 0) { if (npc) await w.steven.store.appendNext('walk', 'j1', { attempt: 0 }); else for (const [c, side] of [['peon', 'customer'], ['steven', 'fixer']]) await w[c].store.appendNext('out', 'j1', { say: 'yes', side }); did = 'off'; }
-      else if (o.state === 'settling' && r(12) === 0) { const b = o.buys.find((x) => actionsFor(x, { userId: null, isGM: true }).includes('undo')); if (b) await w.gm.executor.gmUndo(b.id).catch(() => {}); did = 'undo one'; }
-      else { for (const b of o.buys.filter((x) => atDealer(x) && !x.buy)) { if (r(10) === 0) await w.steven.store.appendNext('walk', b.id, { attempt: b.attempt }); else await w.steven.store.appendNext('buy', b.id, { attempt: b.attempt, total: dealerPrice(b), deal: b.deal, ...(b.deal === 'extra' ? { extra: b.extraPart } : {}) }); } did = 'pay'; }
-      await w.settle(); await go(); if (r(3) === 0) await w.pass(25); if (allThere(job(w)) && r(4)) await meet(w); void did;
+        if (Object.keys(from).length) { await lock(w, from, { deals, handoff: r(2) ? 'delivery' : 'collection', met: r(2) === 0, rate: { kind: 'pct', n: 10 } }); }
+      } else if (o.state === 'settling' && r(12) === 0) { if (npc) await w.steven.store.appendNext('walk', 'j1', { attempt: 0 }); else for (const [c, side] of [['peon', 'customer'], ['steven', 'fixer']]) await w[c].store.appendNext('out', 'j1', { say: 'yes', side }); }
+      else if (o.state === 'settling' && r(12) === 0) { const b = o.buys.find((x) => actionsFor(x, { userId: null, isGM: true }).includes('undo')); if (b) await w.gm.executor.gmUndo(b.id).catch(() => {}); }
+      else { for (const b of o.buys.filter((x) => atDealer(x) && !x.buy)) { if (r(10) === 0) await w.steven.store.appendNext('walk', b.id, { attempt: b.attempt }); else await w.steven.store.appendNext('buy', b.id, { attempt: b.attempt, total: dealerPrice(b), deal: b.deal, ...(b.deal === 'extra' ? { extra: b.extraPart } : {}) }); } }
+      await w.settle(); await go(); if (r(3) === 0) await w.pass(25); if (job(w).state === 'settling' && allThere(job(w))) { assert.ok(job(w).steps.stock, `it is all there, and nobody noticed: ${why()}`); if (r(4)) await meet(w); }
       const left = await w.gm.merchants.shelf(w.gm.merchants.merchantById(M)); for (const l of left) assert.ok(leftOf(l, M, w.gm.merchants.campaignWeek(), w.gm.store.allOrders()) >= 0);
     }
     let o = job(w); seen[o.state] = (seen[o.state] ?? 0) + 1; const paid = o.buys.reduce((n, b) => n - (w.A('IVARS').flags[MOD]?.paid?.[`${b.id}-buy`] ?? 0) - (w.A('IVARS').flags[MOD]?.refunded?.[`${b.id}-buy`] ?? 0), 0);
