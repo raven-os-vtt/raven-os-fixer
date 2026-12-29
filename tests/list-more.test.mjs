@@ -109,3 +109,11 @@ test('random lists, suppliers, deals, refusals, dying browsers and second though
   }
   assert.ok(seen.delivered > 5, JSON.stringify(seen));
 });
+test('a purchase undone before is not in the receipt of the whole again: what is told is what moved', async () => {
+  const w = await start(); await stock(w, { [M]: { [RIFLE.uuid]: 3 } }); await askList(w, [L(RIFLE), L(KEVLAR)]); await lock(w, { L1: shelf(M, w) }); await run(w); await payAll(w, { only: M });
+  await w.gm.executor.gmUndo(buy(w, M).id); await run(w); await lock(w, { L1: shelf(M, w), L2: OPEN }); await run(w); await payAll(w); await meet(w);
+  const o = job(w), rec = w.gm.store.allEvents().find((e) => e.type === 'settled' && e.orderId === 'j1').gmOnly, cost = o.buys.filter((b) => b.state === 'delivered').reduce((n, b) => n + (b.quote?.total ?? b.buy?.total ?? 0), 0), before = money(w), hours = spent(w);
+  assert.equal(o.state, 'delivered'); assert.equal(before[1], 550 - cost); assert.equal(rec.supplierCost, cost); assert.equal(rec.receipt.units[0].from, `j1-${M}-2`);
+  await w.gm.executor.gmUndo('j1'); await run(w); const done = w.gm.store.allEvents().filter((e) => e.type === 'refunded' && e.orderId === 'j1').at(-1), eb = Object.fromEntries(done.adjust.filter((x) => x.kind === 'eb').map((x) => [x.actorId, x.amount])), h = done.adjust.find((x) => x.kind === 'hours');
+  assert.deepEqual(money(w), [0, 0]); assert.equal(spent(w), 0); assert.deepEqual(eb, { RONIN: 550, ...(before[1] ? { IVARS: -before[1] } : {}) }); assert.equal(h.amount, hours); w.close();
+});

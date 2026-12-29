@@ -66,6 +66,8 @@ export async function npcOfferForm() {
       const wants = root.querySelector('[data-wants]'), rows = () => { wants.hidden = !picked.length; root.querySelector('[data-findlabel]').textContent = picked.length ? 'Add another item' : 'What they want'; root.querySelector('[data-paylabel]').textContent = picked.length > 1 ? 'Payment for the whole list (eb)' : 'Payment for the goods (eb)';
         wants.innerHTML = `${picked.length > 1 ? '<b>What they want</b>' : ''}${picked.map(({ p, qty }, k) => `<div class="rfx-want"><img src="${esc(p.img ?? '')}" alt="" onerror="this.style.visibility='hidden'"><span><b>${esc(p.name)}</b><small data-each="${k}"></small></span><input type="number" min="1" max="99" step="1" value="${Number.isFinite(qty) ? qty : ''}" data-qty="${k}" aria-label="How many ${esc(p.name)}"><span class="rfx-price" data-sum="${k}"></span><button type="button" class="ros-mini bad" data-off="${k}" aria-label="Take ${esc(p.name)} off">×</button></div>`).join('')}`; };
       const sums = () => { const t = targets.find((x) => x.key === f.fixer.value); for (const [k, { p, qty }] of picked.entries()) { const unit = purchaseUnit(p), cap = beyondReach(p.price, t?.rank ?? 0), him = (t?.name ?? 'the Fixer').split(' ')[0], el = wants.querySelector(`[data-each="${k}"]`); if (!el) continue; el.textContent = `Market price ${eb(p.price)}${unit.size > 1 ? `, a ${unit.label}` : ' each'}${cap === null ? '' : ` · beyond ${him}${/s$/i.test(him) ? "'" : "'s"} reach`}`; el.classList.toggle('rfx-warn', cap !== null); wants.querySelector(`[data-sum="${k}"]`).textContent = Number.isSafeInteger(qty) && qty >= 1 ? eb(p.price * qty) : '?'; } };
+      /** The form grows with every item: it moves up, so "Send it" stays on the screen. */
+      const fit = () => { const box = root.getBoundingClientRect?.(), over = box ? box.bottom - (globalThis.innerHeight - 8) : 0; if (over > 0 && box.top > 8) dialog.setPosition?.({ top: Math.max(8, box.top - over) }); };
       const show = () => {
         price(); sums(); const v = read(form), t = targets.find((x) => x.actorId === v.fixerActorId && x.userId === v.fixerUserId), lines = [], miss = [];
         showSender(root, actorOf(people, f.name.value)); const own = v.own && !!ownStats(root, actorOf(people, f.name.value)), byActor = !own && f.bargaining.value === 'actor'; f.bargaining.disabled = own; rbox.hidden = !byActor; root.querySelector('[data-preset]').hidden = byActor || own; root.querySelector('[data-rank]').hidden = !f.isFixer.checked;
@@ -93,7 +95,7 @@ export async function npcOfferForm() {
           if (qtyOk && payOk && !bad.length) { const won = saleAfter(v.payment, t.rank); if (won > v.payment) lines.push(`<p>If ${esc(t.name.split(' ')[0])} wins a Haggle with them, they pay <b>${eb(won)}</b> for the goods.</p>`); }
         }
         if (bad.length) lines.push(`<p class="bad">${esc(bad.join(' '))}</p>`); else if (miss.length) lines.push(`<p>Still needed: ${miss.join(', ')}.</p>`);
-        sum.innerHTML = lines.join(''); if (ok) ok.disabled = !!(miss.length || bad.length);
+        sum.innerHTML = lines.join(''); if (ok) ok.disabled = !!(miss.length || bad.length); fit();
       };
       form.addEventListener('input', (ev) => { if (ev.target === f.find) search(); if (ev.target === f.rival) seek(); if (ev.target === f.payment) typed = f.payment.value.trim() !== ''; show(); });
       f.payment.addEventListener('blur', show);

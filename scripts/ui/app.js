@@ -17,7 +17,7 @@ import { fixerSourcingHours, retailHours, spendHours, potentialHours, askSaves, 
 import { merchants, merchantById, campaignWeek, shelf, contacts, strangers, callOff, grantContact, saveMerchant, setStock, resetStock, stockChoices } from '../foundry/merchants.js';
 import { TRADES, SIZES, tradeOf, bargains, levelLabel, knows, settled, leftOf, extraGone, askedThisWeek, pendingOf, helloOf } from '../core/merchants.js';
 import { OPEN_SOURCE } from '../core/source.js';
-import { dateText, etaText, progress, onTheWay, leadHours, spanText } from '../core/transit.js';
+import { dateText, etaText, progress, onTheWay, leadHours, leadOf, spanText } from '../core/transit.js';
 import { DANGER, gigDone, winText, gigPot, splitText, mostEach } from '../core/gigs.js';
 import { visibleGigs, gigCan, answerGig, haggleGig, setGig, addToGig, splitGig, expectPayout, playerName, talker } from '../foundry/gigs.js';
 import { gigForm, gigEditForm, shareForm, addForm, someForm, unaware } from './gig-form.js';
@@ -58,7 +58,7 @@ let app = null;
 /** Is the Deck interface running (Interface Core 0.21+)? Classic keeps templates/*.hbs; Deck draws templates/deck/*.hbs with the same data-actions. */
 const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
 /** Bumped with every change to styles/fixer-deck.css, so no browser keeps an old copy. */
-const DECK_BUILD = '19';
+const DECK_BUILD = '20';
 let deckParts = false;
 /** Deck's stylesheet for this module: only asked for while Deck runs, and every rule in it sits under html.ros-deck. */
 export function deckStyle(doc = globalThis.document) {
@@ -322,7 +322,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!this.sel && !this.lost) this.sel = rows[0]?.key ?? null; // a page just opened: its first deal
     for (const r of rows) r.sel = r.key === this.sel;
     const pick = rows.find((r) => r.sel) ?? null, v = pick?.view ?? null;
-    if (['See the job', 'Choose where'].includes(pick?.needs)) pick.needs = 'Set terms'; // it is in view now: say what there is to do
+    if (['See the job', 'Choose where'].includes(pick?.needs)) pick.needs = v?.list && v.deal ? 'Choose where' : 'Set terms'; // it is in view now: say what there is to do
     const one = v ? { ...v, side, tone: pick.tone, gm: side === 'gm' && !v.panel ? gmStep(v, !!pick.needs && !v.list?.buys.some((b) => b.open)) : side === 'gm' && !v.list ? gmStep({ ...v, deal: null, can: { approve: v.can.approve, reject: v.can.reject, close: v.can.close } }) : null, needs: pick.needs ? 'Needs you' : null, waits: pick.waits === v.label ? null : pick.waits, stepK: pick.stepK, stepN: pick.stepN, backText: name, shop: v.id === this.fromShop,
       own: own(v), kicker: side === 'customer' ? (own(v) ? 'For yourself' : 'My order') : v.npc ? 'NPC requisition' : v.fixer === 'Retail' ? 'Retail order' : 'Requisition' } : null;
     const tools = [];
@@ -559,7 +559,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (o.state === STATE.SETTLING) { label = deal.label; cls = deal.cls; note = deal.note; }
     }
     if (o.state === STATE.ENDED) { cls = 'resolved'; note = endedText(o, { me: isGM ? 'gm' : o.fixerUserId === game.user.id ? 'fixer' : 'customer', fixer: first(o.fixerActorId), buyer: npc ? npc.name : first(o.customerActorId), eb }); }
-    if (o.state === STATE.DELIVERED && o.track && o.result) { const p = o.result.place, paid = eb(o.result.charge), it = `${o.result.deliver?.amount} × ${o.line.name}`; label = 'Done'; note = npc ? `${buyer} paid ${paid} for ${it}${o.fee?.total ? `, ${eb(o.fee.total)} of it for the delivery` : ''}${o.asked ? `. ${isGM ? first(o.fixerActorId) : 'You'} asked ${eb(o.asked)}` : ''}.` : `${first(o.customerActorId)} paid ${paid}. ${p?.at === 'place' ? `${it} is ${p.how ?? 'in'} ${p.name}.` : p?.at === 'none' ? 'The goods had changed hands already.' : `${it} is with ${first(o.customerActorId)} now.`}`; }
+    if (o.state === STATE.DELIVERED && o.track && o.result) { const p = o.result.place, paid = eb(o.result.charge), it = isList(o) ? 'all of it' : `${o.result.deliver?.amount} × ${o.line.name}`; label = 'Done'; note = npc ? `${buyer} paid ${paid} for ${it}${o.fee?.total ? `, ${eb(o.fee.total)} of it for the delivery` : ''}${o.asked ? `. ${isGM ? first(o.fixerActorId) : 'You'} asked ${eb(o.asked)}` : ''}.` : `${first(o.customerActorId)} paid ${paid}. ${p?.at === 'place' ? `${cap1(it)} is ${p.how ?? 'in'} ${p.name}.` : p?.at === 'none' ? 'The goods had changed hands already.' : `${cap1(it)} is with ${first(o.customerActorId)} now.`}`; }
     if (o.state === STATE.REFUNDED && o.undone) { label = 'Reset by the GM'; note = `The GM took this whole deal back. ${lines0(o, isGM, who, mineActor) || 'Nothing of yours had moved.'}`; }
     const about = isGM && this.panel ? (this.panel.id === o.id ? o : o.buys?.find((b) => b.id === this.panel.id)) : null, panel = about ? this.#panelView(about) : null;
     const priv = isGM && o.state === STATE.RESOLVED ? gmNotes(o.id).map((n) => ({ text: n.text, by: game.users.get(n.by)?.name ?? 'a GM' })) : [];
@@ -691,10 +691,10 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const D = choose ? this.#draft(o) : null, goods = o.npc ? goodsPay(o) : Math.min(o.charge ?? o.authorizedTotal, this.less.get(o.id) ?? o.authorizedTotal), shares = sharesOf(o, goods), shopOf = (s) => this.#shopOf(s), where = o.steps.stock || over ? null : whereIs(o), spots = o.state === STATE.SETTLING ? (where ?? whereIs(o)).all ?? [] : [], when = (eta) => etaText(eta, world());
     const items = o.lines.map((l) => {
       const w = D?.picks.get(l.id), ways = D?.ways.get(l.id), key = `${o.id}/${l.id}`, free = !buyOf(o, l.id), opens = !!ways && free;
-      const st = over ? { text: '', tone: '', done: false, note: null } : me === 'customer' ? (o.have?.includes(l.id) ? { text: `${fixer} has it`, tone: 'green', done: true } : { text: o.claim ? 'Not there yet' : '', tone: 'dim', done: false }) : lineState(o, l, { me, fixer, shopOf, when, why, w, wayText: opens ? this.#wayText(o, l, w, ways) : null, spot: spots.find((x) => x.piece.line.id === l.id) });
+      const st = over ? { text: '', tone: '', done: false, note: null } : me === 'customer' ? (o.have?.includes(l.id) ? { text: `${fixer} has it`, tone: 'green', done: true } : { text: o.claim ? 'Not there yet' : '', tone: 'dim', done: false }) : lineState(o, l, { me, fixer, shopOf, when, why, w, wayText: opens ? this.#wayText(o, l, w, ways, D.draft.find((b) => b.lines.some((x) => x.id === l.id))) : null, spot: spots.find((x) => x.piece.line.id === l.id) });
       return { id: key, uuid: l.uuid, name: l.qty > 1 ? `${l.qty} × ${l.name}` : l.name, img: l.img, price: eb(shares.get(l.id)), ...st, opens, open: opens && this.itemOpen.has(key), sources: opens && this.itemOpen.has(key) ? this.#lineSources(o, l, ways, w) : null, exact: me === 'customer' ? this.#exactLine(o, l) : null };
     });
-    const list = { id: o.id, goods: goodsBrief(o.lines), items, talking, choose, buys: me === 'customer' ? [] : o.buys.map((b) => this.#buyCard(o, b, { me, isGM, online, why, fixer, shopOf })).filter(Boolean), haggle: null, bar: null };
+    const list = { id: o.id, says: me === 'customer' ? ['What you asked for', 'You pay'] : ['What they want', 'They pay'], goods: goodsBrief(o.lines), items, talking, choose, buys: me === 'customer' ? [] : o.buys.map((b) => this.#buyCard(o, b, { me, isGM, online, why, fixer, shopOf })).filter(Boolean), haggle: null, bar: null };
     if (isGM) { const lines = [...(o.haggle.sale ? [{ won: o.haggle.sale.won, text: `${fixer} haggled with ${o.npc.name}: ${o.haggle.sale.mine} against ${o.haggle.sale.theirs}. ${o.haggle.sale.won ? `Won: ${eb(haggledPay(o))} for the goods.` : 'No deal.'}` }] : []), ...Object.values(o.tries).map((t) => ({ won: t.won, text: `${fixer} haggled with ${sellerName(t.supplier, shopOf(t.supplier))}: ${t.mine} against ${t.theirs}. ${t.won ? 'Won.' : 'No deal.'}` }))]; if (lines.length) list.haggle = { lines, tries: [], picks: [] }; }
     list.needs = his && !over && (choose || list.buys.some((b) => b.hot || b.back));
     if (!choose) { if (his && (Object.keys(o.tries).length || o.haggle.sale)) list.haggle = { lines: [...(o.haggle.sale ? [this.#saleLine(o)] : []), ...Object.values(o.tries).map((t) => ({ won: t.won, text: `You haggled with ${sellerName(t.supplier, shopOf(t.supplier))}: ${t.mine} against ${t.theirs}. ${t.won ? 'You won.' : 'No deal.'}` }))], tries: [], picks: [] }; return list; }
@@ -728,10 +728,10 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return list;
   }
   /** One line of words for the way that is picked for a thing. */
-  #wayText(o, l, w, ways) {
+  #wayText(o, l, w, ways, with_ = null) {
     if (!w) return this.picks.has(`${o.id}/${l.id}`) ? 'What you picked is gone. Choose again' : (() => { const held = ways.find((x) => x.no && x.kind === 'shelf'); return held ? `${held.name} has it, but only for somebody they trust` : ways.find((x) => x.no && x.kind === 'open')?.no ?? 'Nowhere to get it yet'; })();
     if (w.kind === 'later') return 'Left for later';
-    const lead = spanless(leadHours(categoryOf(this.#priceNow(o, l)), w.kind, leadTable()));
+    const lead = spanless(leadOf((with_?.lines ?? [{ ...l, unitPrice: this.#priceNow(o, l), source: w }]).map((x) => ({ category: categoryOf(x.unitPrice), kind: x.source?.kind ?? w.kind })), leadTable())); // what one dealer gets him comes together, with the slowest of it
     return w.kind === 'own' ? `You have ${l.qty > 1 ? l.qty : 'one'} ${w.place}` : w.kind === 'shelf' ? `${w.name} has it · ${lead}` : w.kind === 'ask' ? `${w.name} asks around · ${lead}` : `${cap1(sellerName(`open_${l.trade ?? 'other'}`, null, true))} · ${lead}`;
   }
   /** The ways to get one thing, as on an order for one thing, and "later". What it costs in hours depends on what else is bought there, so the bar says that. */
@@ -755,7 +755,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const pick = !isGM && can.buy && call.length ? { id: b.id, who: shop, off: { on: !free, text: `${buyDeal(b.haggle.buy.rank)}: pay ${eb(dealerPrice(b, 'off'))}` }, extra: call.map((id) => ({ part: id, on: free === id, no: this.#extraShut({ ...b, deal: 'extra', extraPart: id }), text: `Pay ${eb(dealerPrice(b, 'extra'))} and keep 1 extra ${b.lines.find((l) => l.id === id).name}` })) } : null;
     const note = !isGM && at === 'found' ? `${deal.note.replace(/^The dealer/, cap1(shop))}` : waits ? why(b.waiting) : stuck ? (isGM ? `${b.reconcile?.reason ?? b.reason ?? ''} Choose Resolve.`.trim() : 'Nothing more happens with this purchase until they decide. The rest of the job goes on.') : settled ? `${fixer} paid ${eb(paidDealer(b))}.` : b.state === STATE.ENDED ? endedText(b, { me, fixer, buyer: 'the client', eb }) : b.state === STATE.REFUNDED ? 'Taken back.' : deal?.note ?? '';
     const view = { id: b.id, deal, panel: null, npc: true, can, hand: null, keepText: null }, step = isGM ? gmStep(view, at === 'dealer' || stuck || !!(b.state === STATE.READY && WAIT[b.waiting?.kind]?.gm)) : null;
-    return { id: b.id, shop: cap1(own ? `${fixer}'s own` : shop), goods, state: isGM ? { DELIVERED: `${fixer} has it`, REFUNDED: 'Taken back' }[b.state.toUpperCase()] ?? (stuck ? 'Needs your decision' : inTransit(b) ? `On its way · ${etaText(b.eta, world())}` : b.state === STATE.READY ? title || 'Being settled' : b.state === STATE.ENDED ? 'Came to nothing' : deal?.label ?? '') : '', title, note, hot: !!step?.decide || at === 'found', open: !!step?.decide, buttons: isGM ? null : deal ? [...deal.first, ...deal.rest].map((x) => ({ ...x, kind: x.action === 'buy' ? 'cyan' : x.kind })) : [], step, pick, back: !isGM && can.unlock ? { tries: b.returns } : null };
+    return { id: b.id, shop: cap1(own ? `${fixer}'s own` : shop), goods, state: isGM ? { DELIVERED: `${fixer} has it`, REFUNDED: 'Taken back' }[b.state.toUpperCase()] ?? (stuck ? 'Needs your decision' : inTransit(b) ? `On its way · ${etaText(b.eta, world())}` : b.state === STATE.READY ? title || 'Being settled' : b.state === STATE.ENDED ? 'Came to nothing' : deal?.label ?? '') : '', tone: settled ? 'green' : [STATE.REFUNDED, STATE.ENDED].includes(b.state) ? 'dim' : stuck ? 'red' : 'amber', title, note, hot: !!step?.decide || at === 'found', open: !!step?.decide, buttons: isGM ? null : deal ? [...deal.first, ...deal.rest].map((x) => ({ ...x, kind: x.action === 'buy' ? 'cyan' : x.kind })) : [], step, pick, back: !isGM && can.unlock ? { tries: b.returns } : null };
   }
   /** Of a purchase that is at the counter: the things he could have one more of, and the one he has chosen (locked in with the purchase, until he says otherwise). */
   #mayCall(b) { return b.lines.map((l) => l.id).filter((id) => extraOpen({ ...b, extraPart: id })); }

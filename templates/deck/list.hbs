@@ -11,7 +11,8 @@
   <div class="rfd-acts">{{#each buttons}}<button type="button" class="ros-btn rfd-step {{#if (eq kind "bad")}}red{{else if (eq kind "go")}}green{{else}}{{kind}}{{/if}}" data-action="{{action}}" data-id="{{../id}}" title="{{tip}}">{{text}}</button>{{/each}}
     {{#if back}}<button type="button" class="ros-btn rfd-step cyan" data-action="unlock" data-id="{{id}}" title="Nothing has been spent on it. You choose again where to get it.">Choose again</button>{{/if}}</div>
 </section>{{/each}}{{/unless}}
-<ul class="rfl-items" aria-label="What was asked for">{{#each list.items}}
+<p class="rfl-head"><span>{{list.says.[0]}}</span><span>{{list.says.[1]}}</span></p>
+<ul class="rfl-items" aria-label="{{list.says.[0]}}">{{#each list.items}}
   <li class="rfl-item{{#if open}} open{{/if}}{{#if done}} done{{/if}}">
     {{#if opens}}<button type="button" class="rfl-line" data-action="listItem" data-id="{{id}}" aria-expanded="{{open}}" title="Choose where it comes from.">{{else}}<div class="rfl-line">{{/if}}
       <span class="rfl-ico"><i class="fa-solid fa-box" aria-hidden="true"></i>{{#if img}}<img src="{{img}}" alt="" onerror="this.remove()">{{/if}}</span>

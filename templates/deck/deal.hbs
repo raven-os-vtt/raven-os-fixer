@@ -57,7 +57,7 @@
   </section>
 
   {{#if (eq side "gm")}}{{#if list.buys.length}}<section class="rfd-gm"><h3 class="rfd-ch">What the Fixer has ordered</h3>
-    {{#each list.buys}}<details class="rfd-card rfl-gbuy" {{#if open}}open{{/if}}><summary><span><b>{{shop}}</b> <small>{{goods}}</small></span><em>{{state}}</em></summary>
+    {{#each list.buys}}<details class="rfd-card rfl-gbuy" {{#if open}}open{{/if}}><summary><span><b>{{shop}}</b> <small>{{goods}}</small></span><em class="t-{{tone}}">{{state}}</em></summary>
       {{#if note}}<p class="rfd-note">{{note}}</p>{{/if}}{{#if step.decide}}<div class="rfd-acts">{{> rfxDeckStep step.decide main=true}}</div>{{/if}}
       <div class="rfd-acts">{{#each step.steps}}{{> rfxDeckStep}}{{/each}}{{#each step.back}}{{> rfxDeckStep}}{{/each}}</div></details>{{/each}}</section>{{/if}}{{/if}}
   {{#if gm.any}}{{#if gm.steps.length}}<section class="rfd-gm"><h3 class="rfd-ch">Step in</h3><div class="rfd-acts">{{#each gm.steps}}{{> rfxDeckStep}}{{/each}}</div>{{#if gm.back.length}}<div class="rfd-acts apart">{{#each gm.back}}{{> rfxDeckStep}}{{/each}}</div>{{/if}}</section>

@@ -478,7 +478,7 @@ async function runTrack(order, plan, attempt, myResume) {
       await mark('item');
     }
     const o = await mine(), sold = { ...plan, charge: o.charge, ...(o.npc ? { npc: { ...plan.npc, ...payParts(o) } } : {}) };
-    await append('settled', id, { ok: true, simulated: false, result: { ...publicPlan(sold), place, simulated: false }, gmOnly: { ...sold, supplierCost: -(list ? o.buys.map((b) => keysOf(b).dealer) : [K.dealer]).reduce((n, k) => n + (game.actors.get(o.fixerActorId)?.flags?.[MOD]?.paid?.[k] ?? 0), 0), receipt: (list ? (x) => listReceipt(o, plan.job, x) : (x) => receiptOf(jobOf(order, plan), x))({ agreed: o.asked ?? o.charge, paid: o.charge, ...(o.npc ? payParts(o) : {}) }) } }, receiptNo(id), `Settled: ${itemText(order)}, ${eb(o.charge)}.`);
+    await append('settled', id, { ok: true, simulated: false, result: { ...publicPlan(sold), place, simulated: false }, gmOnly: { ...sold, supplierCost: -(list ? o.buys.filter((b) => b.state !== STATE.REFUNDED).map((b) => keysOf(b).dealer) : [K.dealer]).reduce((n, k) => n + (game.actors.get(o.fixerActorId)?.flags?.[MOD]?.paid?.[k] ?? 0), 0), receipt: (list ? (x) => listReceipt(o, plan.job, x) : (x) => receiptOf(jobOf(order, plan), x))({ agreed: o.asked ?? o.charge, paid: o.charge, ...(o.npc ? payParts(o) : {}) }) } }, receiptNo(id), `Settled: ${itemText(order)}, ${eb(o.charge)}.`);
   } catch (e) {
     if (e instanceof Interrupted) { warn(`order ${id}: ${e.message}`); if (e.died) throw e; return; }
     const progress = ['time', 'buy', 'stock', 'wallet', 'item'].map((s) => `${s}: ${done[s] ? 'done' : 'not done'}`).join(', ');
@@ -970,11 +970,13 @@ async function runRefund(order) {
     }
     if (!(await left())) return;
     // The receipt lists what the characters' own marks now show, so it is right even after an interruption.
-    const after = proofsOf(order), given = [];
-    for (const w of [...(after.buys ?? (after.buy ? [after.buy] : [])), ...after.wallets]) if (w.refunded !== null && w.refunded !== 0) { const same = given.find((x) => x.actorId === w.actorId); if (same) same.amount += w.refunded; else given.push({ kind: 'eb', actorId: w.actorId, amount: w.refunded }); }
+    // A purchase of a list that a GM undid on its own before has a receipt already: it is not in this one.
+    const after = proofsOf(order), given = [], was = new Set((current(order.id)?.buys ?? []).filter((b) => b.state === STATE.REFUNDED).flatMap((b) => [keysOf(b).dealer, b.id]));
+    for (const w of [...(after.buys ?? (after.buy ? [after.buy] : [])).filter((x) => !was.has(x.key)), ...after.wallets]) if (w.refunded !== null && w.refunded !== 0) { const same = given.find((x) => x.actorId === w.actorId); if (same) same.amount += w.refunded; else given.push({ kind: 'eb', actorId: w.actorId, amount: w.refunded }); }
     for (const x of given.filter((y) => !y.amount)) given.splice(given.indexOf(x), 1); // paid and was paid the same: nothing came back to them
     given.push(...took);
-    if (after.time.refunded !== null) given.push({ kind: 'hours', actorId: after.time.actorId, amount: after.time.refunded });
+    const back = after.times ? after.times.filter((x) => !was.has(x.key) && x.refunded !== null).reduce((n, x) => n + x.refunded, 0) || null : after.time.refunded;
+    if (back !== null) given.push({ kind: 'hours', actorId: after.time.actorId, amount: back });
     await append('refunded', order.id, { adjust: given }, 0, `Refunded: ${given.map((x) => `${actorName(x.actorId)} ${x.kind === 'eb' ? `${x.amount > 0 ? '+' : '−'}${eb(Math.abs(x.amount))}` : x.back ? `${x.amount} × ${x.name} ${x.stays ? 'stays where it is now:' : 'back in'} ${x.place}` : x.kind === 'goods' ? `−${x.amount} × ${x.name}` : `+${x.amount}h banked work hours`}`).join('; ') || 'nothing had to be given back'}.`);
   } catch (e) {
     if (e instanceof Interrupted) { warn(`refund ${order.id}: ${e.message}`); if (e.died) throw e; return; }
