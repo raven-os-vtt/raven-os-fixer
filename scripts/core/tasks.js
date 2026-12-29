@@ -9,7 +9,9 @@
  */
 import { STATE, STATE_LABEL, WAIT, actionsFor, gmQueue, handsLeft, atHand, inTransit, payParts, canAnswer, goodsPay } from './orders.js';
 import { etaText } from './transit.js';
-import { stage, asking, dealerLine, dealerPrice, playing, inTrouble, bidLine, trackOf } from './deal.js';
+import { stage, asking, dealerLine, dealerPrice, playing, inTrouble, bidLine, trackOf, atDealer } from './deal.js';
+import { openLines, buyDone } from './job.js';
+import { lineText } from './requisition.js';
 
 const DONE = new Set([STATE.DELIVERED, STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED, STATE.ENDED]);
 const WITH_GM = new Set([STATE.ATTENTION, STATE.REVIEW, STATE.RECONCILE, STATE.REFUNDING]);
@@ -18,9 +20,17 @@ const waits = atHand;
 const coming = (o, world) => (inTransit(o) && o.eta ? `Arrives ${etaText(o.eta, world)}.` : null);
 const why = (w) => w?.private?.text || (WAIT[w?.kind] ? `${WAIT[w.kind].label}.` : null);
 
+const goods = (b) => b.lines.map(lineText).join(', ');
+/** Of a list: the purchase that needs the Fixer first, those on their way (the slowest first), and how many things are there. */
+const parts = (o) => { const live = o.buys.filter((b) => b.state === STATE.SETTLING || b.state === STATE.READY), way = live.filter(inTransit).sort((a, b) => b.eta.at - a.eta.at);
+  return { trouble: live.find(inTrouble), dealer: live.find((b) => atDealer(b) && !b.buy), stuck: o.buys.find((b) => WITH_GM.has(b.state)), way, open: openLines(o), has: o.buys.filter(buyDone).flatMap((b) => b.lines).length }; };
+/** "2 of 4 things are there." */
+const hasText = (o, n) => (n ? `${n} of ${o.lines.length} things ${n === 1 ? 'is' : 'are'} there.` : '');
+
 /** Who or what an open order waits for, in a few words. `me`: 'fixer', 'customer' or 'gm'; what waits for them themselves is not said here. */
 export function waitsOn(o, { who, me, online = true }) {
   const at = stage(o), fixer = me === 'fixer' ? 'you' : who.fixer, buyer = me === 'customer' ? 'you' : who.buyer, on = (n) => `Waiting for ${n}`;
+  if (at === 'parts') { const p = parts(o); return p.stuck || p.trouble ? 'Waiting for the GM' : p.way.length && !p.dealer && !p.open.length ? 'Items being delivered' : on(me === 'fixer' ? 'you' : `${fixer} to get all of it`); }
   if (inTransit(o)) return 'Items being delivered';
   if (at) {
     if (inTrouble(o)) return me === 'gm' ? on('you') : 'Waiting for the GM';
@@ -41,7 +51,7 @@ export function waitsOn(o, { who, me, online = true }) {
 }
 /** What the console draws on a row: who it waits for, the bar and the steps. */
 function drawn(o, x) {
-  const steps = trackOf(o, { live: !!o.track || (o.live && !o.claim) }), e = inTransit(o) && o.eta?.at ? o.eta : null;
+  const steps = trackOf(o, { live: !!o.track || (o.live && !o.claim) }), slow = o.buys?.length ? parts(o).way[0] : null, e = slow ? slow.eta : inTransit(o) && o.eta?.at ? o.eta : null;
   return { waitsOn: waitsOn(o, x), ...(e && e.at > e.from ? { bar: { from: e.from, to: e.at } } : {}), ...(steps ? { steps: steps.map((s) => ({ label: s.label, state: s.at || 'todo' })) } : {}) };
 }
 
@@ -64,9 +74,15 @@ function forPerson(o, { userId, who, eb, world, eye = null, kept }) {
   if (at) { // a deal on the track
     if (mine && can.has('accept')) return row('customer', 'needs', `${who.fixer} asks ${eb(o.pending.total)} for ${item(o)}`, `Say no and it stays ${eb(o.pending.original)}.`, 'Answer');
     if (can.has('out-yes')) return row(fixer ? 'fixer' : 'customer', 'needs', `${fixer ? who.buyer : who.fixer} wants out: ${item(o)}`, fixer ? 'Your hours stay spent. What you bought stays yours.' : 'You paid nothing.', 'Answer');
+    if (fixer && at === 'parts') { const p = parts(o), name = `${item(o)} for ${who.buyer}`, came = o.buys.find((b) => b.state === STATE.ACCEPTED && b.returned && p.open.some((l) => b.lines.some((x) => x.id === l.id)));
+      if (p.trouble) return row('fixer', 'needs', `It's going sideways: ${goods(p.trouble)}`, 'With the dealer. Play it out.', 'Open');
+      if (p.dealer) return row('fixer', 'needs', `The dealer has ${goods(p.dealer)}`, `${eb(dealerPrice(p.dealer))}. For ${who.buyer}.`, 'Go see them');
+      if (p.open.length) return row('fixer', 'needs', name, came ? `${goods(came)}: ${came.returned.reason}` : `Still to find: ${p.open.map(lineText).join(', ')}.`, 'Choose where');
+      return row('fixer', 'waiting', name, `${p.way.length ? `Arrives ${etaText(p.way[0].eta, world)}. ` : ''}${hasText(o, p.has)}`.trim() || 'Under way.'); }
+    if (mine && at === 'parts') return row('customer', 'waiting', `${item(o)} from ${who.fixer}`, `${who.fixer} is on it. ${hasText(o, o.have?.length ?? 0)}`.trim());
     if (fixer && at === 'found') return row('fixer', 'needs', `The dealer has ${item(o)}`, `“${dealerLine(o)}” ${eb(dealerPrice(o))}.`, 'Go see them');
     if (fixer && at === 'has') return row('fixer', 'needs', `${item(o)} for ${who.buyer}`, o.pending ? `Waiting for ${who.buyer} to answer ${eb(o.pending.total)}.` : o.npc ? `You have it. You ask ${who.buyer} ${due}.` : `You have it. Tell ${who.buyer} when it's ready.`, o.npc ? 'Meet them' : "It's ready");
-    if (mine && at === 'ready' && can.has('receive')) return row('customer', 'needs', `${item(o)} is ready`, `${who.fixer} has it for you. ${due}.`, 'Pay');
+    if (mine && at === 'ready' && can.has('receive')) return row('customer', 'needs', `${item(o)} ${o.lines ? 'are' : 'is'} ready`, `${who.fixer} has ${o.lines ? 'all of it' : 'it'} for you. ${due}.`, 'Pay');
     if (fixer && inTrouble(o)) return row('fixer', 'needs', `It's going sideways: ${item(o)}`, `With ${playing(o) === 'client' ? who.buyer : 'the dealer'}. Play it out.`, 'Open');
     if (fixer && o.bid) return row('fixer', 'needs', `${who.buyer} offers ${eb(o.bid.total)}, not ${due}`, `“${bidLine(o, o.bid.total === o.charge - payParts(o).fee)}” Take it, or keep the ${o.line.name}.`, 'Answer');
     const side = fixer ? 'fixer' : 'customer', name = fixer ? `${item(o)} for ${who.buyer}` : `${item(o)} from ${who.fixer}`;
@@ -101,6 +117,12 @@ function forGM(orders, { who, eb, now, world }) {
     const row = (state, title, detail, action = 'Open') => out.push({ id: o.id, orderId: o.id, tab: 'gm', state, title, detail, action, actorId: null, hold, arrive: can.has('arrive') });
     const at = stage(o), asDealer = can.has('dealer'), push = (state, title, detail, action = 'Open') => { row(state, title, detail, action); Object.assign(out.at(-1), { dealer: asDealer }); };
     if (at) {
+      if (at === 'parts') { const p = parts(o), d = o.buys.find((b) => stage(b) === 'dealer'), name = `${item(o)} for ${w.buyer}`;
+        if (p.trouble) push('needs', `It's going sideways: ${goods(p.trouble)}`, 'You are the dealer. Say how it ended.', 'How it ended');
+        else if (d) push('needs', `You are the dealer: ${goods(d)}`, `${w.fixer} puts ${eb(d.buy.total)} on the table.`, 'Play the deal');
+        else if (p.stuck || queue.has(o.id)) push('needs', name, p.stuck ? `${goods(p.stuck)} needs a look.` : why(o.buys.map((b) => b.paused ?? b.waiting).find((x) => WAIT[x?.kind]?.gm)) ?? 'Something is stuck.', 'Look');
+        else push('deal', name, `${pair} ${p.way.length ? `Arrives ${etaText(p.way[0].eta, world)}. ` : ''}${hasText(o, p.has)}${p.dealer ? ` The dealer has ${goods(p.dealer)}.` : ''}`.trim());
+        continue; }
       if (inTrouble(o)) push('needs', `It's going sideways: ${item(o)}`, `You are ${playing(o) === 'client' ? w.buyer : 'the dealer'}. Say how it ended.`, 'How it ended');
       else if (canAnswer(o)) push('needs', `You are ${w.buyer}`, `${w.fixer} asks ${eb(o.pending.total)} instead of ${eb(o.pending.original)} for ${item(o)}.`, 'Answer them');
       else if (at === 'dealer') push('needs', `You are the dealer: ${item(o)}`, `${w.fixer} puts ${eb(o.buy.total)} on the table.`, 'Play the deal');

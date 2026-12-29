@@ -321,3 +321,9 @@
 /* 0.22.0: a way that is closed stays in view and says why */
 .rfx .rfx-deal label.no { cursor: default; } .rfx .rfx-deal label.no > span, .rfx .rfx-deal label:has(input:disabled) > span { color: var(--muted, #c98d96); }
 .rfx .rfx-deal em.why { display: block; font-style: normal; font-size: 11px; color: var(--amber, #ffa940); } .rfx .rfx-off { color: var(--amber, #ffa940); font-weight: 600; }
+
+/* 0.25.0: several things on one requisition, in the GM's form */
+.rfx .rfx-wants { display: grid; gap: 6px; margin: 0 0 8px; } .rfx .rfx-wants[hidden] { display: none; } .rfx .rfx-wants > b { font-weight: 600; }
+.rfx .rfx-want { display: grid; grid-template-columns: 32px minmax(0, 1fr) 62px minmax(64px, auto) auto; align-items: center; gap: 10px; padding: 6px 9px; border: 1px solid #ffffff24; border-radius: 6px; background: #ffffff08; }
+.rfx .rfx-want img { width: 32px; height: 32px; border: 0; object-fit: cover; border-radius: 5px; } .rfx .rfx-want span b { display: block; font-weight: 600; overflow-wrap: anywhere; } .rfx .rfx-want small { display: block; font-size: 12px; line-height: 1.35; color: var(--muted, #a9adbd); } .rfx .rfx-want small.rfx-warn { color: var(--amber, #ffa940); }
+.rfx .rfx-want input { width: 62px; margin: 0; text-align: center; } .rfx .rfx-want .rfx-price { text-align: right; } .rfx .rfx-want button { width: 32px; min-height: 32px; margin: 0; padding: 0; }

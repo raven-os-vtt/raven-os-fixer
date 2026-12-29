@@ -1,0 +1,2 @@
+<div class="rfx-deal rfl-free" role="radiogroup" aria-label="Your deal with {{who}}"><b>You won with {{who}}: choose your deal</b><label><input type="radio" name="free-{{id}}" value="" data-free="{{id}}" {{#if off.on}}checked{{/if}}> {{off.text}}</label>
+  {{#each extra}}<label><input type="radio" name="free-{{../id}}" value="{{part}}" data-free="{{../id}}" {{#if on}}checked{{/if}} {{#if no}}disabled{{/if}}> <span>{{text}}{{#if no}}<em class="why">{{no}}</em>{{/if}}</span></label>{{/each}}</div>

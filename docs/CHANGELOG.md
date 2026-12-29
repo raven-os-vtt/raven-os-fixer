@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.25.0 (2026-12-29)
+
+Several things on one requisition (step C2).
+- A GM's NPC requisition and a crewmate's request from the Shop can have 2 to 20 different things on them: one client, one total, one line in every queue, handed over together.
+- One purchase for every supplier: one search (longest first, in groups of five), one contact, one payment, one arrival with the slowest. An ordinary search finds one dealer for each trade. Something of his own can be part of it.
+- He can lock in some of the list now and the rest later. Nothing is handed over or paid by the client until everything is there; the bar says what he has put in so far.
+- What the button said is what is bought: a price, stock or number of hours that moved sends that whole purchase back with the reason, before anything is spent. The others go on.
+- Haggling: one try with every supplier on a job, also for one thing. A win is about the goods, their number, their price and the purchase of the roll. The one with the client ends with the first thing that is locked in.
+- A purchase that goes wrong stops alone. A GM can take one back while the job is still being put together; after that the whole job.
+- Fixed: a deal that stopped part-way and was resumed by a GM never got its receipt, and stayed "under way" for good. One that is stuck like that finishes by itself now.
+- Fixed: something of his own stayed set aside when a deal was ended in the moment before it counted as his to hand over.
+- Fixed: a win of 0.23.1 on a job that was made bigger, claimed under 0.24.0 and finished under 0.24.1, showed another price than was agreed and paid (Orrin). The version that claims a job sets its terms.
+
 ## 0.24.1 (2026-12-29, Requisitions C1, correction, branch `requisitions-c1`, local only)
 From Orrin's review of 0.24.0.
 - **A thing remembers every deal it has been in, not only the last one.** The same rifle sold three times: undoing the first deal gave the money back while the other two stood. Now it is refused until the later ones are undone, also when the last one is only set aside, was called off, or went to an NPC. Undone one after the other from the last to the first, nobody is left with a rifle he never paid for.

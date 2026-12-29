@@ -128,6 +128,7 @@ export function foldJob(id, events) {
     else if (e.type === 'unlock') { const b = buys.get(e.buy); if (b?.o.state === STATE.READY && e.author === o.fixerUserId && e.role === 'fixer' && !e.edited && e.tries === b.o.returns) b.take({ type: 'returned', role: 'executor', orderId: e.buy, time: e.time, rev: e.tries, reason: 'You took it back.' }); }
     else if (e.type === 'haggle' && e.side === 'buy') haggle(e);
     else if (['walk', 'out'].includes(e.type) && moving(o)) note('Ignored a wish to end it while money was changing hands.');
+    else if (['fulfil', 'settling', 'returned', 'buy', 'eta'].includes(e.type)) note(`Ignored "${e.type}": a list is locked in purchase by purchase.`);
     else R.take(e);
     if (![STATE.REQUESTED, STATE.ACCEPTED, STATE.REVISED, STATE.APPROVAL, STATE.SETTLING, STATE.REVIEW, STATE.RECONCILE, STATE.ATTENTION].includes(o.state)) stop(e.time);
   }

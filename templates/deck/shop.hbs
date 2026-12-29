@@ -3,6 +3,7 @@
     <div class="rfd-lhead">
       <div class="rfd-find"><input type="search" class="rfx-search" placeholder="Search gear…" value="{{search}}" aria-label="Search gear"><select class="rfx-type" aria-label="Kind">{{#each types}}<option value="{{id}}" {{#if sel}}selected{{/if}}>{{label}}</option>{{/each}}</select></div>
       <span class="rfd-count rfx-count" role="status"></span>
+      {{#if basket}}<button type="button" class="rfl-basket{{#if basket.in}} on{{/if}}" data-action="basketOpen" aria-pressed="{{basket.in}}" title="Several things on one request to a Fixer."><i class="fa-solid fa-list-check" aria-hidden="true"></i><span>Your list</span><em>{{basket.words}} · {{basket.total}}</em></button>{{/if}}
     </div>
     <div class="rfd-shoplist rfx-list ros-scroll">
       {{#each rows}}<button type="button" class="ros-row rfx-item rfd-item{{#if sel}} sel{{/if}}" data-action="pick" data-uuid="{{uuid}}" data-key="{{key}}" {{#if sel}}aria-current="true"{{/if}}>
@@ -11,8 +12,20 @@
       {{else}}<p class="rfd-empty">Nothing to show. No item compendiums are switched on.</p>{{/each}}
     </div>
   </aside>
-  <section class="rfd-pane ros-scroll" aria-label="The item you picked">
-    {{#if detail}}{{#with detail}}
+  <section class="rfd-pane ros-scroll" aria-label="{{#if basket.in}}Your list{{else}}The item you picked{{/if}}">
+    {{#if basket.in}}{{#with basket}}
+    <article class="rfd-deal">
+      <button type="button" class="rfd-back" data-action="deckBack"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Back to results</button>
+      <header class="rfd-head"><span class="rfd-art"><i class="fa-solid fa-list-check" aria-hidden="true"></i></span><div class="rfd-title"><small class="rfd-label">One request, handed over together</small><h2>Your list</h2><p>{{words}} for {{for}}. Add more from the Shop.</p></div><div class="rfd-sum"><b>{{total}}</b></div></header>
+      <ul class="rfl-items" aria-label="What is on your list">{{#each items}}<li class="rfl-item"><div class="rfl-line"><span class="rfl-ico"><i class="fa-solid fa-box" aria-hidden="true"></i>{{#if img}}<img src="{{img}}" alt="" onerror="this.remove()">{{/if}}</span><span class="rfl-tx"><b>{{name}}</b><small>{{per}}</small></span>
+        <span class="rfx-qty"><button type="button" class="ros-step" data-action="basketQty" data-d="-1" data-uuid="{{uuid}}" aria-label="One {{name}} less">−</button><b>{{qty}}</b><button type="button" class="ros-step" data-action="basketQty" data-d="1" data-uuid="{{uuid}}" aria-label="One {{name}} more">+</button></span><span class="rfl-price">{{price}}</span>
+        <button type="button" class="rfl-x" data-action="basketDrop" data-uuid="{{uuid}}" aria-label="Take {{name}} off the list" title="Take it off the list."><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div></li>{{/each}}</ul>
+      {{#if many}}<div class="rfd-ways" role="group" aria-label="Whom you ask"><h3 class="rfd-ch">Whom do you ask?</h3>{{#each to}}<button type="button" class="rfd-wayc{{#if on}} on{{/if}}" data-action="basketTo" data-to="{{id}}" aria-pressed="{{on}}"><i class="mark" aria-hidden="true"></i><b>{{name}}</b></button>{{/each}}</div>{{/if}}
+      <p class="rfd-note dim">{{#if who}}{{who}} finds all of it and can ask you for another price first.{{else}}Your Fixer finds all of it and can ask you for another price first.{{/if}} You pay once, last, with a click of your own, when everything is there.</p>
+      <div class="rfd-bar"><div class="rfd-net"><b>{{total}}</b><small>{{#if why}}<span class="rfx-off">{{why}}</span>{{else}}Total, all in{{/if}}</small></div>
+        <div class="rfd-acts"><button type="button" class="ros-btn rfx-go" data-action="basketSend" {{#unless ready}}disabled{{/unless}} {{#if @root.noRecord}}disabled{{/if}} {{#if @root.busy}}disabled{{/if}}>{{#if who}}Ask {{who}} · up to {{total}}{{else}}Ask for all of it{{/if}}</button></div></div>
+    </article>{{/with}}
+    {{else if detail}}{{#with detail}}
     <article class="rfd-deal">
       <button type="button" class="rfd-back" data-action="deckBack"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Back to results</button>
       <header class="rfd-head">
@@ -37,6 +50,7 @@
       {{#if fixerName}}<p class="rfd-note dim">One click approves exactly this item and quantity, up to this total. {{fixerName}} can deliver at this price or less without asking you again. A higher price comes back to you first.</p>{{/if}}
       <div class="rfd-bar"><div class="rfd-net">{{#if total}}<b>{{total}}</b><small>Total, all in</small>{{else}}<small>More than one way to get it.</small>{{/if}}</div>
         <div class="rfd-acts">{{#if eye}}{{#if eye.on}}<button type="button" class="ros-btn rfd-step amber" data-action="watchGo" data-to="list" data-id="{{uuid}}" title="It is on your Watchlist.">On your Watchlist</button>{{else}}<button type="button" class="ros-btn rfd-step cyan" data-action="watchAdd" data-uuid="{{uuid}}" {{#if @root.noRecord}}disabled{{/if}} title="Free, and it buys nothing. You hear when one turns up on you, or in a stash or car you can use.">Keep an eye out</button>{{/if}}{{/if}}
+        {{#if toList}}<button type="button" class="ros-btn rfd-step cyan" data-action="basketAdd" data-uuid="{{uuid}}" title="Put it together with other things and ask a Fixer for all of it at once."><i class="fa-solid fa-plus" aria-hidden="true"></i>{{#if toList.on}}Add more to your list{{else}}Add to a list{{/if}}</button>{{/if}}
         {{#if button}}<button type="button" class="ros-btn rfx-go" data-action="request" {{#if @root.noRecord}}disabled{{/if}} {{#if @root.busy}}disabled{{/if}}>{{button}}</button>{{else if choose}}<button type="button" class="ros-btn rfx-go" disabled>Choose how to get it</button>{{/if}}</div></div>
       {{else}}
       {{#if broken}}<p class="rfd-note warn" role="alert"><b>Can't be sold yet.</b> {{broken}}. The GM has to look at this item first.</p>{{else}}<p class="rfd-note warn">{{reason}}</p>

@@ -8,6 +8,7 @@
     <span class="who">{{#each hand.sides}}<i class="{{#if ready}}on{{/if}}">{{who}}: {{#if ready}}ready{{#if byGM}} (GM){{/if}}{{else}}not yet{{/if}}</i>{{/each}}</span></div>{{/if}}
   {{#if way}}<div class="rfx-arrives"><b>{{way.text}}</b>{{#if way.word}} <span>“{{way.word}}”</span>{{/if}}<div class="rfx-bar"><i style="width:{{way.pct}}%"></i></div></div>{{/if}}
   {{#if note}}<div class="over note">{{note}}</div>{{/if}}
+  {{#if list}}<div class="over note">{{list.goods}}</div>{{#if list.needs}}<div class="over note">A job with several things on it is worked on in the Deck interface (Settings, RAVEN//OS).</div>{{/if}}{{/if}}
   {{#if from}}<div class="over note">{{from}}</div>{{/if}}
   {{#unless nego}}{{#if sources}}{{> rfxSources sources}}{{/if}}
   {{#if job}}<div class="over note">{{job}}</div>{{/if}}{{/unless}}
@@ -54,7 +55,7 @@
     {{#if can.resolve}}<button type="button" class="ros-btn small rfx-go" data-action="resolve" data-id="{{id}}">Resolve…</button>{{/if}}</div>
   {{else}}<div class="rfx-acts">
     {{#unless nego}}{{#if can.take}}<button type="button" class="ros-btn small rfx-go" data-action="take" data-id="{{id}}" title="You take the job. Nothing is spent yet.">Accept</button>{{/if}}
-    {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" data-action="fulfil" data-id="{{id}}" title="You take the order: these hours are spent and the search starts.">{{fulfilText}}</button>{{/if}}{{/unless}}
+    {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" {{#if list}}hidden{{/if}} data-action="fulfil" data-id="{{id}}" title="You take the order: these hours are spent and the search starts.">{{fulfilText}}</button>{{/if}}{{/unless}}
     {{#if can.receive}}<button type="button" class="ros-btn small rfx-go" data-action="receive" data-id="{{id}}">{{hand.receive}}</button>{{/if}}
     {{#if can.give}}<button type="button" class="ros-btn small rfx-go" data-action="give" data-id="{{id}}">{{hand.give}}</button>{{/if}}
     {{#unless nego}}{{#each haggle.open}}<button type="button" class="ros-btn small rfx-amber" data-action="haggle" data-side="{{side}}" data-id="{{../id}}" title="{{title}}">{{text}}</button>{{/each}}{{/unless}}

@@ -1,0 +1,29 @@
+{{#if list.client}}<div class="rfd-nego rfx-nego" role="group" aria-label="Terms with the client">
+  <div class="rfx-nrow"><b>The client</b><span>{{list.client.text}}</span>
+    {{#if list.client.reprice}}<button type="button" class="ros-btn rfd-step cyan" data-action="reprice" data-id="{{id}}" title="Ask {{list.client.name}} for another price before you start. More than they approved comes back to them first.">Ask for another price…</button>{{/if}}</div>
+  {{#if list.ways}}<div class="rfx-nrow"><b>Delivery</b><span class="rfx-kinds" role="group" aria-label="How it is handed over">{{#each list.ways}}<button type="button" class="rfx-kind {{#if on}}on{{/if}}" data-action="way" data-kind="{{kind}}" data-id="{{../id}}" aria-pressed="{{on}}" {{#if only}}disabled title="The only way this client takes it."{{/if}}>{{label}}</button>{{/each}}</span>
+    {{#if list.rate}}<button type="button" class="ros-btn rfd-step cyan" data-action="jobRate" data-id="{{id}}" title="Your delivery price for this job alone. Your usual rate stays as it is.">{{list.rate}}</button>{{/if}}</div>{{/if}}
+  {{#if offer.tick}}<div class="rfx-nrow"><b>Bonus</b><label class="rfx-met"><input type="checkbox" data-met="{{id}}" {{#if offer.tick.on}}checked{{/if}}> Special condition met (+{{offer.tick.amount}})</label></div>{{/if}}
+</div>{{/if}}
+{{#unless (eq side "gm")}}{{#each list.buys}}<section class="rfl-buy{{#if hot}} hot{{/if}}" aria-label="{{title}}">
+  <div class="rfl-btx"><b>{{title}}</b><small>{{goods}}</small>{{#if note}}<p class="rfd-note">{{note}}</p>{{/if}}</div>
+  {{#if pick}}{{> rfxDeckFree pick}}{{/if}}
+  <div class="rfd-acts">{{#each buttons}}<button type="button" class="ros-btn rfd-step {{#if (eq kind "bad")}}red{{else if (eq kind "go")}}green{{else}}{{kind}}{{/if}}" data-action="{{action}}" data-id="{{../id}}" title="{{tip}}">{{text}}</button>{{/each}}
+    {{#if back}}<button type="button" class="ros-btn rfd-step cyan" data-action="unlock" data-id="{{id}}" title="Nothing has been spent on it. You choose again where to get it.">Choose again</button>{{/if}}</div>
+</section>{{/each}}{{/unless}}
+<ul class="rfl-items" aria-label="What was asked for">{{#each list.items}}
+  <li class="rfl-item{{#if open}} open{{/if}}{{#if done}} done{{/if}}">
+    {{#if opens}}<button type="button" class="rfl-line" data-action="listItem" data-id="{{id}}" aria-expanded="{{open}}" title="Choose where it comes from.">{{else}}<div class="rfl-line">{{/if}}
+      <span class="rfl-ico"><i class="fa-solid fa-box" aria-hidden="true"></i>{{#if img}}<img src="{{img}}" alt="" onerror="this.remove()">{{/if}}</span>
+      <span class="rfl-tx"><b>{{name}}</b>{{#if text}}<small class="t-{{tone}}">{{text}}</small>{{/if}}{{#if note}}<small class="t-amber">{{note}}</small>{{/if}}{{#if exact}}<small>{{exact}}</small>{{/if}}</span>
+      <span class="rfl-price">{{price}}</span>{{#if opens}}<i class="fa-solid {{#if open}}fa-chevron-up{{else}}fa-chevron-down{{/if}} rfl-chev" aria-hidden="true"></i>{{/if}}
+    {{#if opens}}</button>{{else}}</div>{{/if}}
+    {{#if open}}<div class="rfl-src rfx-deal rfx-from" role="radiogroup" aria-label="Where to get {{name}}">{{#each sources.options}}<label class="{{#if no}}no{{/if}}" title="{{title}}"><input type="radio" name="pick-{{../id}}" value="{{key}}" data-pick="{{../id}}" {{#if on}}checked{{/if}} {{#if no}}disabled{{/if}}> <span>{{text}}{{#unless no}} <i>{{lead}}</i>{{/unless}}{{#if tell}}<em>{{tell}}</em>{{/if}}{{#if no}}<em class="why">{{no}}</em>{{/if}}</span></label>{{/each}}
+      <button type="button" class="rfd-link" data-action="openItem" data-uuid="{{uuid}}" title="Opens the item's own card.">View item <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button></div>{{/if}}
+  </li>{{/each}}</ul>
+{{#if list.haggle}}<section class="rfd-private" aria-label="Haggle, private"><h3 class="rfd-ch"><i class="fa-solid fa-lock" aria-hidden="true"></i> Private: {{#if (eq side "gm")}}only the haggler and the GMs see this{{else}}only you and the GM see this{{/if}}</h3>
+  {{#each list.haggle.lines}}<p class="rfd-note rfd-result {{#if won}}won{{else}}lost{{/if}}"><i class="fa-solid {{#if won}}fa-circle-check{{else}}fa-circle-xmark{{/if}}" aria-hidden="true"></i><span>{{text}}</span></p>{{/each}}
+  {{#each list.haggle.picks}}{{> rfxDeckFree this}}{{/each}}
+  {{#each list.haggle.tries}}<div class="rfd-try"><div><b>{{who}}</b>{{#if about}} <span class="rfl-about">{{about}}</span>{{/if}}<p><span class="win">Win:</span> {{win}}. <span class="lose">Lose:</span> {{lose}}.</p><small>{{rule}}</small></div>
+    <button type="button" class="ros-btn rfd-step purple" data-action="{{action}}" {{#if side}}data-side="{{side}}"{{/if}} data-id="{{id}}" title="{{title}}"><i class="fa-solid fa-dice-d10" aria-hidden="true"></i>{{button}}</button></div>{{/each}}</section>{{/if}}
+{{#if list.job}}<p class="rfd-note dim">{{list.job}}</p>{{/if}}

@@ -46,7 +46,7 @@ export const verdict = (o) => (o.meet && !TALK.includes(o.meet.go) ? o.meet.go :
 /** It went sideways and nobody has said yet how it ended. */
 export const inTrouble = (o) => !!o.trouble && !verdict(o) && !!playing(o);
 /** What the Fixer really paid the dealer: nothing when he just took it. A purchase made for him (up to 100eb an item there is no dealer step) keeps no record of its own: then it is the dealer's price, with a won Haggle counted, as the desk's own figures have it (0.19.1; it was the list price). */
-export const paidDealer = (o) => (o.took ? 0 : o.buy?.total ?? (o.track ? dealerPrice(o) : 0));
+export const paidDealer = (o) => (o.buys ? o.buys.filter((b) => b.steps.buy && b.state !== 'refunded').reduce((n, b) => n + paidDealer(b), 0) : o.took ? 0 : o.buy?.total ?? (o.track ? dealerPrice(o) : 0));
 /** May a GM make this move now, as whom he plays? */
 export const mayMove = (o, go, as) => (go === 'say' ? (!!o.dealer && !!o.track && o.state === 'settling' && !o.steps.buy) || playing(o) === 'client' : playing(o) === as && (go === 'shit' ? !o.trouble : go === 'take' ? as === 'dealer' && !!o.trouble : go === 'gone' ? as === 'client' && !!o.trouble : ['hand', 'rob', 'off'].includes(go)));
 /** What a GM may do as the dealer or the client, right now: which of the two he is, or null. */

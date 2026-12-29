@@ -588,7 +588,8 @@ export function gmQueue(orders, { now = Date.now(), stuckMs = 60000 } = {}) {
     || canAnswer(o)
     || (atHand(o) && (o.kept ? !o.track || !!o.hands.fixer : handsLeft(o).includes('npc') && (!o.track || (!!o.hands.fixer && !o.bid)))) // the client's side of a meeting, and what a GM chose to hold
     || (o.state === STATE.SETTLING && !o.paused && now - (o.claimedAt ?? 0) > stuckMs)
-    || (o.state === STATE.REFUNDING && now - (o.updated ?? 0) > stuckMs));
+    || (o.state === STATE.REFUNDING && now - (o.updated ?? 0) > stuckMs)
+    || (!!o.buys?.length && [STATE.REQUESTED, STATE.ACCEPTED, STATE.SETTLING].includes(o.state) && gmQueue(o.buys, { now, stuckMs }).length > 0)); // one of a list's purchases
 }
 /** Orders a 0.3.x GM closed for good after something had been spent. Listed for a look by hand; never reopened or refunded automatically. */
 export const legacyCommitted = (orders) => orders.filter((o) => o.state === STATE.CANCELLED && o.legacyCommitted?.length && !o.acked);

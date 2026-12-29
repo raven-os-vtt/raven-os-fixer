@@ -7,6 +7,8 @@ import { resolveProduct, priceTiers } from './catalogue.js';
 import { fixerCandidates } from './crew.js';
 import { append } from './store.js';
 import { purchaseUnit, lineTotal, categoryOf } from '../core/prices.js';
+import { linesFor, noLists } from './lists.js';
+import { unitsIn } from '../core/requisition.js';
 import { fixerSourcingHours } from '../core/hours.js';
 import { offerProblems } from '../core/settlement.js';
 import { bargainer } from '../core/haggle.js';
@@ -26,7 +28,8 @@ export function offerFigures({ unitPrice, qty, payment, handoff, bonus = () => 0
   return handoffsOf({ handoff }).map((kind) => { const extra = bonus(kind), brings = kind === 'delivery' ? fee() : 0, total = payment + extra + brings; return { kind, total, extra, fee: brings, cost, profit: total - cost, hours: fixerSourcingHours(category, { delivery: kind === 'delivery', qty, source }) }; });
 }
 
-export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1, payment, handoff = 'either', bonus = 0, notes = '', bargaining = 'regular', opponentRank = 0, opponentActorId = null, senderActorId = null } = {}) {
+/** `items`: [{ uuid, qty }] for several things on one requisition; `uuid` and `qty` for one. */
+export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1, items = null, payment, handoff = 'either', bonus = 0, notes = '', bargaining = 'regular', opponentRank = 0, opponentActorId = null, senderActorId = null } = {}) {
   if (!game.user.isGM) throw new Error('Only a GM can post an NPC offer.');
   const target = offerTargets().find((t) => t.actorId === fixerActorId && (!fixerUserId || t.userId === fixerUserId));
   if (!target) throw new Error('Choose a Fixer whose player is set up to trade as them.');
@@ -34,10 +37,12 @@ export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1
   if (!npcName) throw new Error('Say who is asking.');
   if (!HANDOFFS.includes(handoff)) throw new Error('Choose how it changes hands.');
   for (const [n, what] of [[payment, 'payment'], [bonus, 'bonus']]) if (!Number.isSafeInteger(n) || n < 0) throw new Error(`The ${what} has to be a whole number of eb.`);
-  if (!Number.isSafeInteger(qty) || qty < 1 || qty > 99) throw new Error('The quantity has to be 1 to 99.');
-  const p = await resolveProduct(uuid);
-  if (!p) throw new Error('Choose an item from the list.');
-  const bad = offerProblems(p, { overrides: setting('overrides'), options: { requireSources: setting('requireSources') } });
+  if (items?.length === 1) ({ uuid, qty } = items[0]);
+  const several = items?.length > 1; if (several) { const no = noLists([target.actorId]); if (no) throw new Error(no); }
+  if (!several && (!Number.isSafeInteger(qty) || qty < 1 || qty > 99)) throw new Error('The quantity has to be 1 to 99.');
+  const lines = several ? await linesFor(items) : null, p = several ? null : await resolveProduct(uuid);
+  if (!several && !p) throw new Error('Choose an item from the list.');
+  const bad = several ? [] : offerProblems(p, { overrides: setting('overrides'), options: { requireSources: setting('requireSources') } });
   if (bad.length) throw new Error(bad.join(' '));
   // Who the Fixer would be haggling with: a sheet's own numbers, or one of the presets. Kept as it is now.
   const actor = opponentActorId ? game.actors.get(opponentActorId) : null, own = actor ? bargainBase(actor) : null;
@@ -49,6 +54,12 @@ export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1
   await priceTiers();
   const orderId = foundry.utils.randomID(16);
   const live = liveAllowed([target.actorId]);
+  if (several) {
+    const sent = await append('npclist', orderId, { fixerActorId: target.actorId, fixerUserId: target.userId, routeId: `fixer:${target.actorId}`, npc: { name: npcName, handoff, bonus, condition: true, img: game.actors.get(senderActorId)?.img ?? null, opponent, notes: String(notes ?? '').trim().slice(0, 600) }, who: npcName, lines, total: payment, delivery: { kind: 'npc' }, live: true },
+      0, `${npcName} offers ${target.name} ${payment}eb for ${unitsIn(lines)} items${bonus ? `, ${bonus}eb more if the special condition is met` : ''}.`);
+    if (!sent) throw new Error('That offer was not saved. Try again.');
+    return { orderId, live: true, target, lines };
+  }
   const ok = await append('npcoffer', orderId, { fixerActorId: target.actorId, fixerUserId: target.userId, routeId: `fixer:${target.actorId}`,
     npc: { name: npcName, handoff, bonus, condition: true, img: game.actors.get(senderActorId)?.img ?? null, opponent, notes: String(notes ?? '').trim().slice(0, 600) },
     line: { uuid: p.uuid, name: p.name, img: p.img, type: p.type, unitPrice: p.price, qty, unitSize: purchaseUnit(p).size }, total: payment, delivery: { kind: 'npc' }, live },

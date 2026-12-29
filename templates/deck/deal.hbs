@@ -1,11 +1,11 @@
 <article class="rfd-deal t-{{tone}} {{cls}}" data-order="{{id}}">
   <header class="rfd-head">
     <span class="rfd-backs"><button type="button" class="rfd-back" data-action="deckBack"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> {{backText}}</button>{{#if shop}}<button type="button" class="rfd-back" data-action="newOrder"><i class="fa-solid fa-store" aria-hidden="true"></i> Back to the Shop</button>{{/if}}</span>
-    <span class="rfd-art"><i class="fa-solid fa-box" aria-hidden="true"></i><img src="{{img}}" alt="" onerror="this.remove()"></span>
+    <span class="rfd-art">{{#if list}}<i class="fa-solid fa-list-check" aria-hidden="true"></i>{{else}}<i class="fa-solid fa-box" aria-hidden="true"></i><img src="{{img}}" alt="" onerror="this.remove()">{{/if}}</span>
     <div class="rfd-title">
       <small class="rfd-label">{{kicker}}</small>
-      <h2><a data-action="openItem" data-uuid="{{uuid}}" title="Opens the item's own card.">{{name}}</a> <span>×{{qty}}</span></h2>
-      <p>{{#if npc}}{{customer}} offers {{total}} for the goods{{#if (eq side "gm")}} · {{fixer}}{{/if}}{{else}}{{#if (eq side "customer")}}{{#if (eq fixer "Retail")}}Bought retail{{else if own}}You source it yourself · up to {{total}}{{#if hours}} · {{hours}} h of work{{/if}}{{else}}From {{fixer}}{{/if}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}}{{#unless hand}} · approved up to {{total}}{{/unless}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}{{/if}}</p>
+      {{#if list}}<h2>{{name}}{{#unless (eq side "customer")}} <span>for {{customer}}</span>{{/unless}}</h2>{{else}}<h2><a data-action="openItem" data-uuid="{{uuid}}" title="Opens the item's own card.">{{name}}</a> <span>×{{qty}}</span></h2>{{/if}}
+      <p>{{#if list}}{{#if (eq side "customer")}}From {{fixer}}, handed over together{{else if (eq side "gm")}}{{fixer}} gets all of it, for one price{{else}}One client, one price, handed over together{{/if}}{{else if npc}}{{customer}} offers {{total}} for the goods{{#if (eq side "gm")}} · {{fixer}}{{/if}}{{else}}{{#if (eq side "customer")}}{{#if (eq fixer "Retail")}}Bought retail{{else if own}}You source it yourself · up to {{total}}{{#if hours}} · {{hours}} h of work{{/if}}{{else}}From {{fixer}}{{/if}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}}{{#unless hand}} · approved up to {{total}}{{/unless}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}{{/if}}</p>
     </div>
     <div class="rfd-sum"><b>{{#if charge}}{{charge}}{{else}}{{total}}{{/if}}</b>
       {{#if npc}}<span class="rfd-fact" title="Someone in Night City wants this, not a player.">NPC client</span>{{/if}}{{#unless live}}<span class="rfd-fact" title="A try-out, made while live settlement was off for this character. No eurobucks, items or hours moved.">Preview</span>{{/unless}}</div>
@@ -36,17 +36,19 @@
     {{> rfxDeckHaggle haggle}}</section>{{/if}}
     {{/if}}
 
+    {{#if list}}{{> rfxDeckList}}{{/if}}
+
     {{#unless (eq side "gm")}}
     {{#if deal}}<div class="rfx-acts rfd-acts">{{#each deal.first}}{{> rfxDealBtn this id=../id}}{{/each}}{{#each deal.rest}}{{> rfxDealBtn this id=../id}}{{/each}}
       {{#if can.resolve}}<button type="button" class="ros-btn small rfx-go" data-action="resolve" data-id="{{id}}">Resolve…</button>{{/if}}</div>
     {{else}}<div class="rfx-acts rfd-acts">
-      {{#unless nego}}{{#if can.take}}<button type="button" class="ros-btn small rfx-go" data-action="take" data-id="{{id}}" title="You take the job. Nothing is spent yet.">Accept</button>{{/if}}
+      {{#unless (or nego list)}}{{#if can.take}}<button type="button" class="ros-btn small rfx-go" data-action="take" data-id="{{id}}" title="You take the job. Nothing is spent yet.">Accept</button>{{/if}}
       {{#if can.fulfil}}<button type="button" class="ros-btn small rfx-go" data-action="fulfil" data-id="{{id}}" title="You take the order: these hours are spent and the search starts.">{{fulfilText}}</button>{{/if}}{{/unless}}
       {{#if can.receive}}<button type="button" class="ros-btn small rfx-go" data-action="receive" data-id="{{id}}">{{hand.receive}}</button>{{/if}}
       {{#if can.give}}<button type="button" class="ros-btn small rfx-go" data-action="give" data-id="{{id}}">{{hand.give}}</button>{{/if}}
       {{#if can.accept}}<button type="button" class="ros-btn small rfx-go" data-action="accept" data-id="{{id}}">Accept {{pend.now}}</button>{{/if}}
       {{#if can.decline}}<button type="button" class="ros-mini" data-action="decline" data-id="{{id}}">Decline</button>{{/if}}
-      {{#unless nego}}{{#if can.revise}}<button type="button" class="ros-mini cyan" data-action="reprice" data-id="{{id}}" title="Ask for another price before you take it.">Change price…</button>{{/if}}
+      {{#unless (or nego list)}}{{#if can.revise}}<button type="button" class="ros-mini cyan" data-action="reprice" data-id="{{id}}" title="Ask for another price before you take it.">Change price…</button>{{/if}}
       {{#if can.refuse}}<button type="button" class="ros-mini bad" data-action="refuse" data-id="{{id}}">{{#if npc}}{{#if can.take}}Decline{{else}}Drop the job{{/if}}{{else}}Turn down{{/if}}</button>{{/if}}{{/unless}}
       {{#if can.cancel}}<button type="button" class="ros-mini bad" data-action="cancel" data-id="{{id}}">Cancel order</button>{{/if}}
     </div>{{/if}}
@@ -54,6 +56,10 @@
     {{#if gm.decide}}<div class="rfx-acts rfd-acts">{{> rfxDeckStep gm.decide main=true}}</div>{{/if}}
   </section>
 
+  {{#if (eq side "gm")}}{{#if list.buys.length}}<section class="rfd-gm"><h3 class="rfd-ch">What the Fixer has ordered</h3>
+    {{#each list.buys}}<details class="rfd-card rfl-gbuy" {{#if open}}open{{/if}}><summary><span><b>{{shop}}</b> <small>{{goods}}</small></span><em>{{state}}</em></summary>
+      {{#if note}}<p class="rfd-note">{{note}}</p>{{/if}}{{#if step.decide}}<div class="rfd-acts">{{> rfxDeckStep step.decide main=true}}</div>{{/if}}
+      <div class="rfd-acts">{{#each step.steps}}{{> rfxDeckStep}}{{/each}}{{#each step.back}}{{> rfxDeckStep}}{{/each}}</div></details>{{/each}}</section>{{/if}}{{/if}}
   {{#if gm.any}}{{#if gm.steps.length}}<section class="rfd-gm"><h3 class="rfd-ch">Step in</h3><div class="rfd-acts">{{#each gm.steps}}{{> rfxDeckStep}}{{/each}}</div>{{#if gm.back.length}}<div class="rfd-acts apart">{{#each gm.back}}{{> rfxDeckStep}}{{/each}}</div>{{/if}}</section>
   {{else if gm.back.length}}<section class="rfd-gm"><h3 class="rfd-ch">Take it back</h3><div class="rfd-acts">{{#each gm.back}}{{> rfxDeckStep}}{{/each}}</div></section>{{/if}}{{/if}}
 
@@ -62,7 +68,7 @@
   {{else}}{{#if offer.promise}}<section class="rfd-card"><p class="rfd-note dim">Bonus: {{offer.promise}} if the special condition is met.</p></section>{{/if}}{{/if}}{{/if}}
 
   {{#unless nego}}
-  {{#if offer.tick}}<section class="rfd-card"><label class="rfx-met"><input type="checkbox" data-met="{{id}}" {{#if offer.tick.on}}checked{{/if}}> Special condition met (+{{offer.tick.amount}})</label></section>{{/if}}
+  {{#if offer.tick}}{{#unless list}}<section class="rfd-card"><label class="rfx-met"><input type="checkbox" data-met="{{id}}" {{#if offer.tick.on}}checked{{/if}}> Special condition met (+{{offer.tick.amount}})</label></section>{{/unless}}{{/if}}
   {{#if offer.rows.length}}<section class="rfd-card"><h3 class="rfd-ch"><i class="fa-solid fa-coins" aria-hidden="true"></i> {{#if done}}How it came out{{else}}What it leaves{{/if}}</h3>
     <div class="rfx-terms">{{#each offer.rows}}
       <div class="rfx-term"><b>{{label}}</b><span>{{total}}{{#if bonus}} <i>with {{bonus}} bonus</i>{{/if}}{{#if fee}} <i>with {{fee}} for the delivery</i>{{/if}}</span><span>− {{cost}} {{../payee}}</span><span>{{hours}} work hours</span><span class="{{#if good}}good{{else}}bad{{/if}}">{{result}}</span>
@@ -138,6 +144,11 @@
   </section>
   {{/if}}
 
+  {{#if list.bar}}
+  <div class="rfd-bar"><div class="rfd-net {{#if list.bar.good}}good{{/if}}{{#if list.bar.bad}}bad{{/if}}"><b>{{list.bar.title}}{{#if list.bar.keeps}} <i>{{list.bar.keeps}}</i>{{/if}}</b><small>{{list.bar.text}}</small>{{#if list.bar.off}}<small class="rfx-off">{{list.bar.off}}</small>{{/if}}</div>
+    <div class="rfd-acts">{{#if list.bar.drop}}<button type="button" class="ros-btn rfd-step red" data-action="refuse" data-id="{{id}}">{{list.bar.drop}}</button>{{/if}}
+      <button type="button" class="ros-btn rfx-go" data-action="lockList" data-id="{{id}}" {{#if list.bar.shut}}disabled{{/if}} title="These terms are sent, the hours are spent and the sourcing starts. Until then only a Haggle costs you anything.">{{list.bar.lock}}</button></div></div>
+  {{/if}}
   {{#if nego}}
   <div class="rfd-bar">
     {{#if nego.eye}}<div class="rfd-net"><b>{{#if nego.eye.hit}}A way opened{{else if nego.eye.on}}Keeping an eye out{{else}}Wait until there is a way{{/if}}</b><small>{{nego.eye.note}}</small></div>
