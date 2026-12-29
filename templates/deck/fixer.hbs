@@ -102,6 +102,7 @@
   {{/if}}
 
   {{#if (eq tab "gigs")}}{{> rfxDeckGigs}}{{/if}}
+  {{#if watch}}{{> rfxDeckWatch}}{{/if}}
 
   <footer class="rfd-foot">
     <span class="rfd-fact{{#if online}} green{{/if}}" title="{{#if online}}A GM is connected: approved orders settle by themselves.{{else}}No GM is connected. You can still browse, request, quote, accept and fulfil. Approved orders wait and settle by themselves when a GM connects.{{/if}}"><i class="rfd-dot" aria-hidden="true"></i>{{#if online}}GM connected{{else}}No GM connected{{/if}}</span>

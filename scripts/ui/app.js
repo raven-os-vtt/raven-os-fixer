@@ -16,7 +16,7 @@ import { fixerSourcingHours, retailHours, spendHours, potentialHours, askSaves, 
 import { merchants, merchantById, campaignWeek, shelf, contacts, strangers, callOff, grantContact, saveMerchant, setStock, resetStock, stockChoices } from '../foundry/merchants.js';
 import { TRADES, SIZES, tradeOf, bargains, levelLabel, knows, settled, leftOf, extraGone, askedThisWeek, pendingOf, helloOf } from '../core/merchants.js';
 import { OPEN_SOURCE } from '../core/source.js';
-import { etaText, progress, onTheWay, leadHours, spanText } from '../core/transit.js';
+import { dateText, etaText, progress, onTheWay, leadHours, spanText } from '../core/transit.js';
 import { DANGER, gigDone, winText, gigPot, splitText, mostEach } from '../core/gigs.js';
 import { visibleGigs, gigCan, answerGig, haggleGig, setGig, addToGig, splitGig, expectPayout, playerName, talker } from '../foundry/gigs.js';
 import { gigForm, gigEditForm, shareForm, addForm, someForm, unaware } from './gig-form.js';
@@ -25,6 +25,8 @@ import { delayForm, timesForm } from './dates.js';
 import { operatorCap } from '../core/reach.js';
 import { book, personOf, trusts } from '../foundry/people.js';
 import { mayTakeFrom, ownChoices, ownTrouble } from '../foundry/own.js';
+import { watches, eyeOf, watchFor, watchingFor, keepWatching, stopWatching, shareWatch, crewmates } from '../foundry/watch.js';
+import { watchDeck } from './watch-view.js';
 import { ownText, special } from '../core/own.js';
 import { merchantForm } from './merchant-form.js';
 import { downtimeStatus } from '../foundry/downtime.js';
@@ -97,6 +99,7 @@ export function openFixer(opts = {}) {
   if (opts.tab) { if (app.tab && app.tab !== opts.tab) { if (!warned) app.status = ''; app.deckOpen = false; } app.tab = opts.tab; } // what the last tab said is not about this one
   if (opts.merchantId) { app.unfolded.add(opts.merchantId); app.showMerchant = app.shelfOf = opts.merchantId; app.find = { text: '', trade: '', who: '', retired: false }; }
   if (opts.tab === 'desk' && opts.orderId && deckOn() && selfOrder(visibleOrders().find((o) => o.id === opts.orderId) ?? {})) app.tab = 'orders'; // his own: on My orders
+  if (opts.watchId) { app.watchSel = opts.watchId; app.deckOpen = true; }
   if (opts.orderId) app.jumpTo = opts.orderId; // shown and marked once it is drawn
   if (deckOn()) deckStyle();
   app.render({ force: true });
@@ -138,7 +141,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       arrive: FixerApp.#arrive, delay: FixerApp.#delay, stop: FixerApp.#stop, meet: FixerApp.#meet, times: FixerApp.#times, goto: FixerApp.#goTo,
       gigNew: FixerApp.#gigNew, gigIn: FixerApp.#gigSay, gigOut: FixerApp.#gigSay, gigShare: FixerApp.#gigShare, gigHaggle: FixerApp.#gigHaggle, gigEdit: FixerApp.#gigEdit, gigSet: FixerApp.#gigSet, gigPay: FixerApp.#gigPay, gigAdd: FixerApp.#gigAdd, gigSplit: FixerApp.#gigSplit,
       review: FixerApp.#panelOpen, resolve: FixerApp.#panelOpen, withdraw: FixerApp.#panelOpen, panelMode: FixerApp.#panelMode, panelGo: FixerApp.#panelGo, panelShut: FixerApp.#panelShut, ack: FixerApp.#ack,
-      deckPick: FixerApp.#deckPick, deckSeg: FixerApp.#deckSeg, deckBack: FixerApp.#deckBack, gigPick: FixerApp.#gigPick, gigPart: FixerApp.#gigPart, toContacts: FixerApp.#toContacts, shopFor: FixerApp.#shopFor,
+      deckPick: FixerApp.#deckPick, deckSeg: FixerApp.#deckSeg, deckBack: FixerApp.#deckBack, eye: FixerApp.#eye, eyeKeep: FixerApp.#eyeKeep, eyeStop: FixerApp.#eyeStop, watchPick: FixerApp.#watchPick, watchAdd: FixerApp.#watchAdd, watchGo: FixerApp.#watchGo,
+      gigPick: FixerApp.#gigPick, gigPart: FixerApp.#gigPart, toContacts: FixerApp.#toContacts, shopFor: FixerApp.#shopFor,
     },
   };
   static PARTS = { body: { template: `modules/${MOD}/templates/fixer.hbs`, scrollable: ['.rfx-list', '.rfx-orders'] } };
@@ -150,7 +154,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   /** Deck's partials are asked for once, before the first Deck draw: Classic never loads them. */
   async _preRender(context, options) {
-    if (deckOn() && !deckParts) { await foundry.applications.handlebars.loadTemplates(Object.fromEntries(['deal', 'row', 'step', 'shop', 'gigs', 'haggle'].map((n) => [`rfxDeck${n[0].toUpperCase()}${n.slice(1)}`, `modules/${MOD}/templates/deck/${n}.hbs`]))); deckParts = true; }
+    if (deckOn() && !deckParts) { await foundry.applications.handlebars.loadTemplates(Object.fromEntries(['deal', 'row', 'step', 'shop', 'gigs', 'haggle', 'watch'].map((n) => [`rfxDeck${n[0].toUpperCase()}${n.slice(1)}`, `modules/${MOD}/templates/deck/${n}.hbs`]))); deckParts = true; }
     const el = deckOn() ? this.element?.ownerDocument?.activeElement : null; this.held = el && this.element.contains(el) && el.dataset?.action ? Object.entries(el.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`).join('') : null;
     return super._preRender?.(context, options);
   }
@@ -191,6 +195,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   gigAt = { part: null, sel: null, lost: false }; shopTop = 0; backTo = false;
   /** Deck: the order just placed in the Shop (its page has a way back there), and what had the keyboard before a redraw. */
   fromShop = null; held = null;
+  /** Deck: the entry in view on the Watchlist. */
+  watchSel = null;
   /** Deck: the merchant whose shelf is shown, by id (the page behind "See the shelf" on their card in Contacts). */
   shelfOf = null;
   /** A merchant to bring into view on the next redraw, by id. */
@@ -210,6 +216,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!isGM) tabs.push({ id: 'shop', label: 'Shop' }, { id: 'orders', label: 'My orders' });
     if (fixerChars.length || visibleOrders().some((o) => o.fixerUserId === user.id)) tabs.push({ id: 'desk', label: 'Fixer desk' });
     if (fixerChars.length) tabs.push({ id: 'contacts', label: book() ? 'Merchants' : 'Contacts' }); // with the shared Contacts, that word is the phone's
+    if (!isGM && actor && deckOn()) tabs.push({ id: 'watch', label: 'Watchlist' }); // Classic goes once Deck is signed off: it gets no new page
     tabs.push({ id: 'gigs', label: 'Gigs' });
     if (isGM) tabs.unshift({ id: 'gm', label: 'Requisitions' }); if (isGM) tabs.push({ id: 'merchants', label: 'Merchants' });
     if (!tabs.some((t) => t.id === this.tab)) this.tab = (deckOn() && fixerChars.length ? 'desk' : tabs[0]?.id) ?? 'shop'; // Deck: a Fixer starts at the Desk, everybody else in the Shop
@@ -223,9 +230,10 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     // Deck: the Desk is work for others. What a Fixer gets for himself is one of his own orders, with his steps on it there (Kieran, 2026-12-28).
     const desk = openFirst(orders.filter((o) => o.fixerUserId === user.id && !(deckOn() && selfOrder(o))).map(view));
     const jobs = visibleGigs(), gigViews = jobs.map((g) => this.#gigView(g, isGM));
+    const resting = (o) => { const w = eyeOf(o.id); return !!w && !w.hit; }; // he keeps an eye out: it waits for a way, not for him
     const waiting = (o) => o.can.fulfil || o.can.take || o.can.handover || (o.deal && (o.can.buy || o.can.give || o.can.fine || o.can['out-yes']));
     const holding = desk.filter((o) => o.hand && !waiting(o)), todo = desk.filter(waiting), queue = isGM ? gmQueue(orders, { now: serverNow() }).map(view) : [];
-    for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => mineNow(o) || (deckOn() && waiting(o))).length, desk: todo.length + holding.filter((o) => o.can.give).length, gm: queue.length, gigs: gigViews.filter((g) => g.calls).length }[t.id] || null; }
+    for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => mineNow(o) || (deckOn() && waiting(o))).length, desk: todo.filter((o) => !resting(o)).length + holding.filter((o) => o.can.give).length, gm: queue.length, gigs: gigViews.filter((g) => g.calls).length, watch: watches(actor?.id).filter((w) => !w.of && w.hit).length }[t.id] || null; }
 
     // Finished orders pile up. Each user clears their own view; the records stay.
     const gone = clearedIds(), split = (l) => { const done = l.filter((v) => v.done), hid = done.filter((v) => gone.has(v.id) && v.id !== this.jumpTo && v.id !== this.sel); return { open: l.filter((v) => !v.done), done: this.unclear ? done : done.filter((v) => !hid.includes(v)), hidden: this.unclear ? 0 : hid.length, back: this.unclear && hid.length > 0, clear: done.some((v) => !gone.has(v.id)) }; };
@@ -245,6 +253,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.tab === 'contacts') ctx.fixers = fixerChars.map((f) => this.#contactsView(f));
     if (this.tab === 'merchants') Object.assign(ctx, await this.#merchantsView());
     if (this.tab === 'shop') Object.assign(ctx, await this.#shop(user, actor));
+    if (this.tab === 'watch') { ctx.watch = watchDeck(watches(actor.id), { sel: this.watchSel, open: this.deckOpen, eb, first: (id) => (game.actors.get(id)?.name ?? 'Somebody').split(' ')[0], name: (id) => game.actors.get(id)?.name ?? 'Somebody', crew: crewmates(actor.id), fixer: fixerChars.some((f) => f.actorId === actor.id), client: (id) => { const o = this.#order(id); return o ? (o.npc ? o.npc.name : (game.actors.get(o.customerActorId)?.name ?? 'the buyer').split(' ')[0]) : 'a job'; }, since: (t) => dateText(t).split(',')[0] }); this.watchSel = ctx.watch.sel; }
     if (deckOn()) this.#deckPage(ctx);
     return ctx;
   }
@@ -261,7 +270,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     // What the bottom line said is about the deal as it was: once that has moved on, and there was time to read it, it goes.
     const now = ctx.deck?.one ? `${ctx.deck.one.id} ${ctx.deck.one.label}` : ctx.gigDeck?.one ? `${ctx.gigDeck.one.id} ${ctx.gigDeck.one.label}` : this.tab;
     if (this.told.text !== this.status) this.told = { text: this.status, now, at: Date.now() }; else if (this.status && now !== this.told.now && Date.now() - this.told.at > 5000) { ctx.status = this.status = ''; this.told = { text: '', now, at: 0 }; }
-    place.open = !!(ctx.deck?.open || ctx.gigDeck?.open || ctx.shopOpen);
+    place.open = !!(ctx.deck?.open || ctx.gigDeck?.open || ctx.shopOpen || ctx.watch?.open);
   }
 
   /**
@@ -277,9 +286,10 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const tone = needs ? 'yellow' : v.done ? (v.cls === 'delivered' ? 'green' : 'dim') : ['attention', 'review'].includes(v.cls) ? 'red' : waits ? 'amber' : 'cyan';
       return { key: v.id, view: v, img: v.img, icon: 'fa-solid fa-box', title: `${v.name}${v.qty > 1 ? ` ×${v.qty}` : ''}`, sub: side === 'customer' ? (v.fixer === 'Retail' ? 'Bought retail' : own(v) ? 'You source it yourself' : `from ${v.fixer}`) : side === 'fixer' ? `for ${v.customer}` : `${v.fixer} → ${v.customer}`,
         state: now?.label ?? v.label, steps: v.steps, stepK: k, stepN: v.steps?.length ?? 0, needs: needs ? h.action : null, waits, when: v.way?.text ?? null, pct: v.way?.pct ?? null, price: v.charge ?? v.total, tone, npc: v.npc, live: v.live }; };
+    const resting = (v) => { const w = eyeOf(v.id); return !!w && !w.hit; };
     const seek = (s) => ({ key: `search:${s.id}:${s.live}`, search: s, icon: 'fa-solid fa-magnifying-glass', title: `${s.fixer} → ${s.name}`, sub: `${s.trade} · ${s.who}`, state: 'Looking', steps: null, needs: null, waits: s.ready ? 'Word is out' : 'Waiting for the work hours', when: s.ready ? s.when : null, pct: s.ready ? s.pct : null, price: null, tone: 'amber', npc: false, live: s.live });
     const own = (v) => side === 'customer' && selfOrder(this.#order(v.id) ?? {}), yours = (v) => mineNow(v) || !!(v.can.fulfil || v.can.take || v.can.handover);
-    const src = tab === 'desk' ? { v: ctx.desk.view, g: [['Needs you', 'yellow', ctx.desk.todo], ['Holding for others', 'yellow', ctx.desk.holding], ['Under way', 'cyan', ctx.desk.view.open]] }
+    const src = tab === 'desk' ? { v: ctx.desk.view, g: [['Needs you', 'yellow', ctx.desk.todo.filter((v) => !resting(v))], ['Holding for others', 'yellow', ctx.desk.holding], ['Keeping an eye out', 'amber', ctx.desk.todo.filter(resting)], ['Under way', 'cyan', ctx.desk.view.open]] }
       : tab === 'orders' ? { v: ctx.mineView, g: [['Needs you', 'yellow', ctx.mineView.open.filter(yours)], ['Under way', 'cyan', ctx.mineView.open.filter((v) => !yours(v))]] }
         : { v: ctx.allView, g: [['Needs a GM decision', 'yellow', ctx.queue], ['On its way', 'cyan', ctx.way], ['Looking for a contact', 'cyan', ctx.searches.map(seek)], ['Requisitions going on', 'cyan', ctx.hands, 'These run by themselves. Step in only if you want to.'], ['NPC requisitions out', 'amber', ctx.offers],
           ['Closed earlier with resources committed', 'red', ctx.legacy, 'An older version let a GM close these for good after something had been spent. They are not reopened or refunded. Check each by hand, then mark it reviewed.'], ['Under way', 'cyan', ctx.allView.open]] };
@@ -363,18 +373,23 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
    * not the same any more, never turns into something else: he picks again.
    */
   #chosen(o, list = this.#sources(o)) {
-    const b = o.haggle.buy;
+    const b = o.haggle.buy; if (this.#eyePicked(o)) return null;
     if (this.from.has(o.id)) return list.find((s) => s.key === this.from.get(o.id)) ?? null;
     return (b?.won && b.merchantId ? list.find((s) => s.merchantId === b.merchantId) : null) ?? (b?.won ? null : list.find((s) => s.kind === 'shelf')) ?? list.find((s) => s.kind === 'open') ?? null;
   }
+  /** May this job wait until there is a way? On Deck, for somebody else's job that has no source yet. */
+  #mayWait(o) { return deckOn() && !selfOrder(o) && hasRecord() && [STATE.REQUESTED, STATE.ACCEPTED].includes(o.state) && !o.source; }
+  /** "Keep an eye out" is what he picked, or what he is doing: then no other way is picked for him. */
+  #eyePicked(o) { return this.#mayWait(o) && (this.from.get(o.id) === 'wait' || (!this.from.has(o.id) && !!eyeOf(o.id))); }
   /** The choice of source on a job, for the Fixer whose job it is. null when there is only one way, it is open, and it is the one he has. */
   #sourceView(o) {
-    const list = this.#ways(o), on = this.#chosen(o, list.filter((s) => !s.no)); if (list.length < 2 && !list[0].no && on) return null;
+    const list = this.#ways(o), on = this.#chosen(o, list.filter((s) => !s.no)); const wait = this.#mayWait(o); if (list.length < 2 && !list[0].no && on && !wait) return null;
     const hours = (s) => (o.npc ? handoffsOf(o.npc) : [onTrack(o) ? 'collection' : 'delivery']).map((h) => fixerSourcingHours(categoryOf(o.line.unitPrice), { delivery: h === 'delivery', qty: o.line.qty, source: s.kind })), some = o.line.qty > 1;
     const own = (s) => ({ text: `You have ${some ? (s.no ? 'some' : o.line.qty) : 'one'} ${s.place}`, says: null, tell: s.no ? null : [special(s.items, o.line.name) ? `${ownText(s.items, o.line.name)}.` : '', s.sure ? '' : 'Only the name says it is the same thing: look at it before you give it away.', s.shared ? 'Others use this place too.' : ''].filter(Boolean).join(' ') || null, lead: 'ready at once', title: 'That very item goes to them, with what is fitted to it. If the deal falls through it goes back where it was.' });
-    return { id: o.id, options: list.map((s) => ({ key: s.key, on: s === on, no: s.no ?? null, hours: `${[...new Set(hours(s))].join(' or ')}h`, ...(s.kind === 'own' ? own(s) : { text: s.kind === 'open' ? 'Ordinary search' : s.kind === 'shelf' ? `${s.name} has it` : `${s.name} asks around`,
+    const eye = wait ? [{ key: 'wait', on: this.#eyePicked(o), no: null, hours: 'free', lead: 'it stays on the job', text: 'Keep an eye out', says: null, tell: 'Nothing is spent, bought or set aside. You hear when somebody you know has one for you, or one turns up on you or in a place you can use.', title: 'A search you pay hours for never starts by itself.' }] : [];
+    return { id: o.id, options: [...list.map((s) => ({ key: s.key, on: s === on, no: s.no ?? null, hours: `${[...new Set(hours(s))].join(' or ')}h`, ...(s.kind === 'own' ? own(s) : { text: s.kind === 'open' ? 'Ordinary search' : s.kind === 'shelf' ? `${s.name} has it` : `${s.name} asks around`,
       says: s.kind === 'open' || s.no ? null : s.kind === 'shelf' ? (some ? 'Got all of that right here.' : 'Got one right here.') : 'Nothing left here, but I can call around.',
-      lead: spanless(leadHours(categoryOf(o.line.unitPrice), s.kind, leadTable())), title: s.kind === 'open' ? 'You look for it yourself, wherever it can be found.' : s.kind === 'shelf' ? 'From the shelf: nothing to search for.' : `Halves the search for up to five of them. ${s.name} does this for you once a week.` }) })) };
+      lead: spanless(leadHours(categoryOf(o.line.unitPrice), s.kind, leadTable())), title: s.kind === 'open' ? 'You look for it yourself, wherever it can be found.' : s.kind === 'shelf' ? 'From the shelf: nothing to search for.' : `Halves the search for up to five of them. ${s.name} does this for you once a week.` }) })), ...eye] };
   }
   /** Where the goods of a sent job come from, for its Fixer and the GM. */
   #sourceNote(o) {
@@ -456,6 +471,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
         account: offer && !fixer ? this.#account(actor) : null, job: offer && !fixer ? this.#jobLine(this.#account(actor), hours) : null,
         button: offer && actor ? (self ? `Start on it · up to ${eb(total)}` : fixer ? `Ask ${fixer.name.split(' ')[0]} · up to ${eb(total)}` : `Buy · ${eb(total)}`) : null,
         fixerName: self ? null : fixer?.name ?? null };
+      if (deckOn() && actor && !row.av.review?.length) detail.eye = { on: watchingFor(actor.id, p.uuid) };
     }
     this._rows = rows;
     const noFixers = !fixers.length, pairing = !!actor && noFixers && needsPairing(user.id, actor.id);
@@ -528,7 +544,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const pend = o.pending && !DONE.has(o.state) ? { ...o.pending, was: eb(o.pending.original), now: eb(o.pending.total), delta: `${o.pending.delta >= 0 ? '+' : '−'}${eb(Math.abs(o.pending.delta))}` } : null;
     const haggle = o.fixerActorId ? this.#haggleView(o, can, isGM) : null;
     const nego = !isGM && o.fixerUserId === game.user.id && [STATE.REQUESTED, STATE.ACCEPTED].includes(o.state) && (can.take || can.handover || can.fulfil) ? this.#negoView(o, can, { offer, haggle, job }) : null;
-    if (nego) { label = 'Negotiation'; if (!o.returned) note = ''; }
+    if (nego) { label = 'Negotiation'; if (!o.returned) note = ''; const w = eyeOf(o.id); if (w && this.#mayWait(o)) { label = w.hit ? 'A way opened' : 'Keeping an eye out'; note = w.hit ? `${w.hit} Choose it below, or keep watching.` : `${w.gone ? 'This is not sold here any more, so nothing can turn up.' : `Nothing new yet.${w.there.length ? ` This was there before: ${w.there.map((x) => x.say).join(' ')}` : ''}`}${note ? ` ${note}` : ''}`; } }
     return { id: o.id, nego, done: DONE.has(o.state), name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(npc ? goodsPay(o) : o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
       customer: buyer, npc: !!npc, way, offer, sources, from, fixer: o.fixerActorId ? (game.actors.get(o.fixerActorId)?.name ?? '?') : 'Retail',
       hand, jump: this.jumpTo === o.id, fulfilText: this.#fulfilText(o),
@@ -595,14 +611,16 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       lock = { handoff: null, total: null, text: `Lock it in · ${mine ? 'set it aside' : 'start sourcing'}${hours ? ` · ${hours}h` : ''}` };
     }
     lock.off = off; if (!p.source) { sum.tbd = pays; lock.text = 'Lock it in'; jobLine = null; } if (mine) sum.gives = `You give up ${ownText(p.source.items, o.line.name)}, worth ${eb(o.line.unitPrice * o.line.qty)}${p.source.parts.length ? ` without what is fitted to ${o.line.qty > 1 ? 'them' : 'it'}` : ''}.`; this.shown.set(o.id, { key: p.source?.key ?? null, name: p.source?.name ?? null });
-    return { client: { name: buyer, text: pays, haggle: open('sale'), said: said('sale'), reprice: !npc && !!can.revise },
-      dealer: mine || !p.source ? { head: 'The goods', text: mine ? `${p.source.place[0].toUpperCase()}${p.source.place.slice(1)}. Nobody has to be paid for ${o.line.qty > 1 ? 'them' : 'it'}` : 'Nowhere to get it yet', haggle: null, said: said('buy') } : { head: shop?.name ?? (track ? 'The dealer' : 'The supplier'), text: `asks ${sum.cost}${pocket ? ', out of your own pocket' : ''}`, haggle: open('buy'), said: said('buy') },
+    // Keeping an eye out is no deal: the button says what it is, and that it is free. Nothing is locked in by it.
+    const w = eyeOf(o.id), eye = this.#eyePicked(o) ? { on: !!w, hit: !!w?.hit, note: w ? (w.hit ? 'Pick where it comes from, or go on watching.' : 'It stays open and costs nothing. Pick a way above whenever you like.') : `${npc && can.take ? 'You take the job and wait for a way. ' : ''}Free. No hours, no money, nothing set aside.` } : null; if (eye) lock.off = null;
+    return { eye, client: { name: buyer, text: pays, haggle: open('sale'), said: said('sale'), reprice: !npc && !!can.revise },
+      dealer: mine || !p.source ? { head: 'The goods', text: mine ? `${p.source.place[0].toUpperCase()}${p.source.place.slice(1)}. Nobody has to be paid for ${o.line.qty > 1 ? 'them' : 'it'}` : eye ? 'You keep an eye out for it' : 'Nowhere to get it yet', haggle: null, said: said('buy') } : { head: shop?.name ?? (track ? 'The dealer' : 'The supplier'), text: `asks ${sum.cost}${pocket ? ', out of your own pocket' : ''}`, haggle: open('buy'), said: said('buy') },
       ways, rate, sum, lock, job: jobLine, drop: !npc ? 'Turn down' : can.take ? 'Decline' : 'Drop the job' };
   }
   /** The order with the deal and the source the player has picked but not sent yet. */
   #picked(o) { return OPEN_FOR_DEAL.has(o.state) && !o.source ? { ...o, deal: this.extra.has(o.id) ? 'extra' : 'off', source: this.#chosen(o) } : o; }
   /** Why the terms cannot be sent as they stand. null: they can. */
-  #unready(o) { const p = this.#picked(o); return !p.source ? (this.from.has(o.id) ? 'What you picked is gone or has changed. Choose again where it comes from.' : this.#sources(o).length ? 'First choose where it comes from.' : 'It takes one of your own, or a contact who trusts you with one.') : dealOf(p) === 'extra' ? this.#extraShut(p) : null; }
+  #unready(o) { if (this.#eyePicked(o)) return 'Choose where it comes from to lock it in.'; const p = this.#picked(o); return !p.source ? (this.from.has(o.id) ? 'What you picked is gone or has changed. Choose again where it comes from.' : this.#sources(o).length ? 'First choose where it comes from.' : 'It takes one of your own, or a contact who trusts you with one.') : dealOf(p) === 'extra' ? this.#extraShut(p) : null; }
   /** What a Haggle did or could do, for the Fixer whose order it is and the GM. One line per attempt, one button per attempt still open. */
   #haggleView(o, can, isGM) {
     const list = o.track ? asking(o) : o.line.unitPrice * o.line.qty, off = (rank) => buyAfter(list, 1, rank), lines = [], open = [], fixer = game.actors.get(o.fixerActorId), rank = operatorRank(fixer), first = isGM ? (fixer?.name ?? 'The Fixer').split(' ')[0] : 'You';
@@ -696,6 +714,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     root.querySelector('details[data-over]')?.addEventListener('toggle', (ev) => { this.overOpen = ev.target.open; });
     root.querySelector('details[data-fin]')?.addEventListener('toggle', (ev) => { this.finOpen = ev.target.open; });
     for (const r of root.querySelectorAll('input[data-from]')) r.addEventListener('change', () => { this.from.set(r.dataset.from, r.value); this.render(); });
+    for (const b of root.querySelectorAll('input[data-share]')) b.addEventListener('change', () => { const id = b.dataset.watch, all = [...root.querySelectorAll('input[data-share]')], to = b.dataset.share === 'crew' ? (b.checked ? 'crew' : []) : all.filter((x) => x.dataset.share !== 'crew' && x.checked).map((x) => x.dataset.share); this.#do(async () => { await shareWatch(id, to); return !to.length ? 'Only you see it now.' : to === 'crew' ? 'The whole crew sees it now: the item and your name.' : `${to.length === 1 ? 'One crewmate sees' : `${to.length} crewmates see`} it now: the item and your name.`; }); });
     root.querySelector('.rfx-char')?.addEventListener('change', (ev) => { this.actorId = ev.target.value; this.render(); });
     for (const r of root.querySelectorAll('input[data-deal]')) r.addEventListener('change', () => { if (r.value === 'extra') this.extra.add(r.dataset.deal); else this.extra.delete(r.dataset.deal); this.render(); });
     for (const box of root.querySelectorAll('input[data-met]')) box.addEventListener('change', () => { if (box.checked) this.met.add(box.dataset.met); else this.met.delete(box.dataset.met); this.render(); });
@@ -796,6 +815,23 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static #deckPick(ev, el) { const id = el.dataset.id; if (this.panel && this.panel.id !== id) this.panel = null; this.sel = id; this.lost = false; this.deckOpen = true; this.status = ''; this.render(); }
   static #deckSeg(ev, el) { this.hist = el.dataset.on === 'true'; this.sel = null; this.lost = false; this.deckOpen = false; this.panel = null; this.status = ''; this.render(); }
   static #deckBack() { this.deckOpen = false; this.backTo = true; this.render(); }
+  /* ---- keeping an eye out (0.23.0): free, and nothing is locked in ---- */
+  /** On a job. An NPC's offer he has not answered is taken with it: the client waits for him. */
+  static #eye(ev, el) { return this.#do(async () => {
+    const o = this.#order(el.dataset.id), can = o ? actionsFor(o, { userId: game.user.id }) : []; if (!o || !this.#mayWait(o) || !['take', 'handover', 'fulfil'].some((a) => can.includes(a))) throw new Error('That job has changed. Nothing was sent.');
+    if (can.includes('take')) await append('take', o.id, {}, 0, `Accepted ${o.npc.name}'s offer for ${o.line.name} ×${o.line.qty}.`);
+    await watchFor({ actorId: o.fixerActorId, item: o.line, orderId: o.id }); this.from.delete(o.id); return `You keep an eye out for ${o.line.name}. Nothing was spent.`; }); }
+  static #eyeKeep(ev, el) { return this.#do(async () => { const w = eyeOf(el.dataset.id) ?? watches().find((x) => x.id === el.dataset.id); if (!w) throw new Error('That is not on your Watchlist any more.'); await keepWatching(w.id); if (w.order) this.from.delete(w.order); return 'You go on watching. You hear when there is something new.'; }); }
+  static #eyeStop(ev, el) { return this.#do(async () => { const w = eyeOf(el.dataset.id) ?? watches().find((x) => x.id === el.dataset.id); if (!w) throw new Error('That is not on your Watchlist any more.'); await stopWatching(w.id); if (w.order) this.from.delete(w.order); this.deckOpen = !!w.order && this.tab !== 'watch'; return w.order ? `You stopped watching for ${w.item.name}. The job is still yours: choose where it comes from.` : el.dataset.got ? `${w.item.name} is off your Watchlist.` : `You stopped watching for ${w.item.name}.`; }); }
+  static #watchPick(ev, el) { this.watchSel = el.dataset.id; this.deckOpen = true; this.status = ''; this.render(); }
+  static #watchAdd(ev, el) { return this.#do(async () => { const p = cached().find((x) => x.uuid === el.dataset.uuid); if (!p) throw new Error('That is not in the catalogue any more.'); await watchFor({ actorId: this.actorId, item: p }); return `${p.name} is on your Watchlist. It is free, and only you see it.`; }); }
+  /** To where it is: the job, the Shop, the stash or car, or his own sheet. Nothing is taken or bought by this. */
+  static #watchGo(ev, el) { const { to, id } = el.dataset, w = watches().find((x) => x.id === id);
+    if (to === 'list') { this.watchSel = watches(this.actorId).find((x) => !x.of && !x.order && x.item.uuid === id)?.id ?? null; this.tab = 'watch'; this.deckOpen = true; this.status = ''; return this.render(); }
+    if (!w) return this.#say('That is not on your Watchlist any more.');
+    if (to === 'job') { this.tab = 'desk'; this.jumpTo = w.order; this.status = ''; return this.render(); }
+    if (to === 'shop') { Object.assign(this, { tab: 'shop', search: '', type: 'all', picked: w.item.uuid, qty: 1, routeId: null, status: '', deckOpen: true }); return this.render(); }
+    const a = game.actors.get(to); if (!a?.isOwner) return this.#say('You can\'t open that place any more.'); a.sheet?.render(true); }
   static #gigPick(ev, el) { Object.assign(this.gigAt, { sel: el.dataset.id, lost: false }); this.deckOpen = true; this.status = ''; this.render(); }
   static #gigPart(ev, el) { Object.assign(this.gigAt, { part: el.dataset.on, sel: null, lost: false }); this.deckOpen = false; this.status = ''; this.render(); }
   /** Deck: back to that merchant's card on the phone's Contacts page. This window is at the Desk again, or the next click on Fixer would land on the shelf. */

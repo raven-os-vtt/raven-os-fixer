@@ -1,0 +1,104 @@
+/**
+ * core/watch.js (pure). Keeping an eye out (0.23.0): a character's own Watchlist, a Fixer's jobs that wait for a way, and what
+ * somebody lets his crew know he is looking for.
+ *
+ * Watching is free. It rolls nothing, reserves nothing and buys nothing: it compares what can be reached now with what was there before.
+ * Three things are kept apart. What is there now (`opps`). What he has seen and passed over (`seen`): that never calls him again. What he has been told
+ * about (`told`): a message comes once, also after a reload, while the thing itself stays in "Needs you" until he answers.
+ *
+ * The records. `watch` is private: whose it is, what for, and marks. `wanted` is what others get to read, a record of its own with nothing in it but the item
+ * and who is looking. Foundry sends every record to every browser whoever may open it, so nothing that is private may be in `wanted`,
+ * and `watch` says as little as it can: its marks are hashes, never the name of a merchant or of something in a stash.
+ */
+import { stableId } from './ids.js';
+import { fits, blocked, amountOf, partsOf, ownText } from './own.js';
+
+/** Something put back within this time (real milliseconds) is the same thing, not a new one: gear gets dragged around at a table. */
+export const GRACE = 30 * 60 * 1000;
+export const WATCH_MAX = 60;
+
+/* ---------------- the records ---------------- */
+
+const str = (x, n = 300) => (typeof x === 'string' && x ? x.slice(0, n) : null);
+const thing = (l) => { const uuid = str(l?.uuid), name = str(l?.name), type = str(l?.type, 40); return uuid && name && type ? { uuid, name, type, img: str(l.img, 500) ?? '' } : null; };
+const marksOf = (l) => (Array.isArray(l) ? l.filter((m) => Array.isArray(m) && typeof m[0] === 'string' && Number.isSafeInteger(m[1]) && m[1] > 0).slice(0, 200).map(([k, n, gone]) => [k, n, Number(gone) || 0]) : []);
+/** A private record as it was saved, or null when it cannot be read. `order`: the job it is for. `of`: somebody else's `wanted` this character follows. `share`: his own `wanted`. */
+export function readWatch(w) {
+  const item = thing(w?.item), actorId = str(w?.actorId, 40); if (w?.v !== 1 || !item || !actorId) return null;
+  return { v: 1, actorId, item, order: str(w.order, 40), of: str(w.of, 40), share: str(w.share, 40), since: Number(w.since) || 0, seen: marksOf(w.seen), told: marksOf(w.told) };
+}
+/** What others may read: the item, who is looking, and for whom it is meant. Whether it is for a job is not in it. */
+export function readWanted(w) {
+  const item = thing(w?.item), actorId = str(w?.actorId, 40), to = w?.to === 'crew' ? 'crew' : Array.isArray(w?.to) ? [...new Set(w.to.filter((x) => str(x, 40)))].slice(0, 60) : [];
+  return w?.v !== 1 || !item || !actorId || (to !== 'crew' && !to.length) ? null : { v: 1, actorId, item, to };
+}
+
+/* ---------------- what is there ---------------- */
+
+/** A mark that says nothing to whoever reads the record: 'o…' something of his own, 's…' a merchant's shelf. */
+export const markOf = (id, kind, what) => `${kind === 'own' ? 'o' : 's'}${stableId('mark', id, kind, String(what))}`;
+/**
+ * What one place has: [{ look, n, ok, sure, text }]. `n`: how many are there, whatever state they are in; `ok`: how many he could take now.
+ * The same thing (name and parts) in two places is one `look`, so carrying it from one stash to another is nothing new. Set aside for a deal: not there.
+ * `give`: it has to be fit to hand over (a job). Otherwise it only has to exist. More than one wanted: only whether this place has enough.
+ */
+export function presence(product, need, list, { mod, cat, give = false, worn = false } = {}) {
+  const all = []; for (const i of list) {
+    const f = fits(i, product, cat); if (!f || f === 'other' || i.flags?.[mod]?.hold) continue;
+    const have = amountOf(i); if (have === 0) continue;
+    all.push({ i, have, sure: f === 'sure', ok: !give || !blocked(i, list, { mod, worn }), parts: partsOf(i, list) });
+  }
+  const stack = (x) => x.have !== null, say = (l) => ownText(l.map((x) => ({ name: x.i.name, n: stack(x) ? need : null, parts: x.parts })), product.name);
+  if (need > 1 && all.some((x) => !stack(x))) { const ok = all.filter((x) => x.ok).length >= need ? 1 : 0; return all.length >= need ? [{ look: 'many', n: 1, ok, sure: all.every((x) => x.sure), text: `${need} × ${product.name}` }] : []; }
+  return all.filter((x) => !stack(x) || x.have >= need).map((x) => ({ look: JSON.stringify([x.i.type, x.i.name, x.parts]), n: 1, ok: x.ok ? 1 : 0, sure: x.sure, text: say([x]) }));
+}
+/** All places together: one line per look. `places`: [{ id, name, found: presence() }]. */
+export function together(id, places) {
+  const by = new Map();
+  for (const p of places) for (const x of p.found) { const o = by.get(x.look) ?? { k: markOf(id, 'own', x.look), kind: 'own', n: 0, ok: 0, sure: x.sure, text: x.text, at: [] };
+    o.n += x.n; o.ok += x.ok; o.sure &&= x.sure; if (!o.at.some((a) => a.id === p.id) && (x.ok || !o.at.length)) o.at.push({ id: p.id, name: p.name }); by.set(x.look, o); }
+  return [...by.values()].sort((a, b) => b.ok - a.ok || b.sure - a.sure || a.text.localeCompare(b.text));
+}
+
+/* ---------------- what is new ---------------- */
+
+/** The marks as things are now. What went away is remembered for a while (GRACE), so taking it out and putting it back calls nobody. A shelf has no such rest: gone is gone. */
+export function settle(marks, opps, now) {
+  const by = new Map(opps.map((o) => [o.k, o.n])), out = [];
+  for (const [k, n, gone] of marks) { const cur = by.get(k) ?? 0;
+    if (cur >= n) out.push([k, n, 0]);
+    else if (k[0] === 'o' && (!gone || now - gone < GRACE)) out.push([k, n, gone || now]);
+    else if (cur) out.push([k, cur, 0]); }
+  return out;
+}
+const upTo = (marks, k) => marks.find((m) => m[0] === k)?.[1] ?? 0;
+const put = (marks, opps) => { const out = new Map(marks.map((m) => [m[0], m])); for (const o of opps) out.set(o.k, [o.k, Math.max(o.n, upTo(marks, o.k)), 0]); return [...out.values()]; };
+/** Everything there is now counts as seen: at the start, and when he keeps watching. */
+export const seenAll = (marks, opps) => put(marks, opps);
+/**
+ * One look: { seen, told, fresh, tell, changed }. `fresh`: what he can take now and has not passed over, the reason to call him. `tell`: the part of it
+ * he has not had a message about. Nothing in here depends on the day a browser was open: the same records give the same answer.
+ */
+export function step(w, opps, now) {
+  const seen = settle(w.seen, opps, now); let told = settle(w.told, opps, now);
+  const fresh = opps.filter((o) => o.ok > 0 && o.n > upTo(seen, o.k)), tell = fresh.filter((o) => o.n > upTo(told, o.k)); told = put(told, tell);
+  return { seen, told, fresh, tell, changed: JSON.stringify([seen, told]) !== JSON.stringify([w.seen, w.told]) };
+}
+
+/* ---------------- in words ---------------- */
+
+const list = (l) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
+/** Where something is: "In The Last Haiku", "On you". `me`: his own sheet. */
+export const placeText = (o, me) => { const t = list(o.at.map((a) => (a.id === me ? 'on you' : `in ${a.name}`))); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
+/** One opportunity as a sentence. A match by name alone says so, and is never called more than possible. */
+export function oppText(o, { name, me = null, qty = 1 }) {
+  if (o.kind === 'shelf') return `${o.who} has ${qty > 1 ? `${qty} of them` : 'one'} this week.`;
+  const named = o.text !== name && !/^\d+ × /.test(o.text) ? `: ${o.text}` : '';
+  return `${placeText(o, me)}${named}.${o.sure ? '' : ' Only the name says it is the same thing: look at it first.'}`;
+}
+/** May this character read that record? He has to be meant by it, and be in a crew with whoever wrote it, now and not only then. `groups` as core/groups.js settles them. */
+export function meant(wanted, { by, me }, groups) {
+  if (by.userId === me.userId || wanted.actorId === me.actorId) return false;
+  const inIt = (g, x) => g.members.some((m) => m.userId === x.userId && m.actorId === x.actorId);
+  return (wanted.to === 'crew' || wanted.to.includes(me.actorId)) && groups.some((g) => inIt(g, { userId: by.userId, actorId: wanted.actorId }) && inIt(g, me));
+}

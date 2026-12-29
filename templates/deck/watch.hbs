@@ -1,0 +1,40 @@
+<div class="rfd rfd-watch{{#if watch.open}} rfd-open{{/if}}{{#unless watch.groups.length}} rfd-none{{/unless}}">
+  <aside class="rfd-list" aria-label="Watchlist">
+    <p class="rfd-purpose">What you keep an eye out for. It is free, and it buys nothing by itself.</p>
+    <div class="rfd-queue ros-scroll">
+      {{#each watch.groups}}
+      <h3 class="rfd-gh {{tone}}"><span>{{label}}</span><em>{{rows.length}}</em></h3>
+      {{#each rows}}<button type="button" class="rfd-row t-{{tone}}{{#if sel}} sel{{/if}}" data-action="watchPick" data-id="{{id}}" {{#if sel}}aria-current="true"{{/if}}>
+        <span class="rfd-rico"><i class="fa-solid fa-box" aria-hidden="true"></i>{{#if img}}<img src="{{img}}" alt="" onerror="this.remove()">{{/if}}</span>
+        <span class="rfd-rtx"><b>{{name}}</b><small>{{sub}}</small></span><span class="rfd-rside"><b class="pay">{{price}}</b></span>
+        <span class="rfd-rfoot {{#if hit}}you{{else}}wait{{/if}}">{{#if hit}}<i class="fa-solid fa-bolt" aria-hidden="true"></i>{{else}}<i class="rfd-dot" aria-hidden="true"></i>{{/if}} {{turn}}</span></button>{{/each}}
+      {{/each}}
+      {{#unless watch.groups.length}}<p class="rfd-empty">{{watch.empty}}</p>{{/unless}}
+    </div>
+    <div class="rfd-lfoot rfd-tools"><button type="button" class="rfd-tool" data-action="newOrder" title="Pick something in the Shop and choose “Keep an eye out”."><i class="fa-solid fa-plus" aria-hidden="true"></i><span>Add something from the Shop</span></button></div>
+  </aside>
+  <section class="rfd-pane ros-scroll" aria-label="The entry you picked">
+    {{#if watch.one}}{{#with watch.one}}
+    <article class="rfd-deal t-{{tone}}">
+      <header class="rfd-head">
+        <button type="button" class="rfd-back" data-action="deckBack"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Watchlist</button>
+        <span class="rfd-art"><i class="fa-solid fa-box" aria-hidden="true"></i>{{#if img}}<img src="{{img}}" alt="" onerror="this.remove()">{{/if}}</span>
+        <div class="rfd-title"><small class="rfd-label">{{label}}</small><h2><a data-action="openItem" data-uuid="{{uuid}}" title="Opens the item's own card.">{{name}}</a></h2></div>
+        <div class="rfd-sum"><b>{{price}}</b><small>market price</small></div>
+      </header>
+      <section class="rfd-now" aria-label="Where it stands">
+        <div class="rfd-nowhead"><span class="rfd-state">{{state}}</span>{{#if hit}}<span class="rfd-turn you"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Needs you</span>{{/if}}</div>
+        <p class="rfd-note">{{note}}</p>{{#if more}}<p class="rfd-note dim">{{more}}</p>{{/if}}
+        <div class="rfd-acts">{{#if main}}<button type="button" class="ros-btn rfx-go" data-action="watchGo" data-to="{{main.to}}" data-id="{{id}}">{{main.text}}</button>{{/if}}{{#each go}}<button type="button" class="ros-btn rfd-step cyan" data-action="watchGo" data-to="{{to}}" data-id="{{../id}}">{{text}}</button>{{/each}}
+          {{#if keep}}<button type="button" class="ros-btn rfd-step amber" data-action="eyeKeep" data-id="{{id}}" title="Not this one. You hear again when there is something new.">Keep watching</button>{{/if}}
+          {{#if got}}<button type="button" class="ros-btn rfd-step green" data-action="eyeStop" data-got="true" data-id="{{id}}" title="Takes it off your Watchlist.">Got it</button>{{/if}}</div>
+      </section>
+      {{#if share}}<section class="rfd-card" aria-label="Who else sees this"><h3 class="rfd-ch">Who else sees this</h3>
+        {{#if share.any}}<div class="rfd-share">{{#each share.ticks}}<label><input type="checkbox" data-share="{{id}}" data-watch="{{../id}}" {{#if on}}checked{{/if}}> {{name}}</label>{{/each}}{{#if share.all}}<label class="all"><input type="checkbox" data-share="crew" data-watch="{{id}}" {{#if share.all.on}}checked{{/if}}> The whole crew</label>{{/if}}</div>{{/if}}
+        <p class="rfd-note dim">{{share.note}}</p></section>{{/if}}
+      <section class="rfd-card"><h3 class="rfd-ch">Where it looks</h3><p class="rfd-note dim">{{where}}</p></section>
+      {{#if mine}}<div class="rfd-acts apart"><button type="button" class="ros-btn rfd-step red" data-action="eyeStop" data-id="{{id}}" title="{{#if job}}The job stays yours.{{else}}Takes it off your Watchlist.{{/if}}">Stop watching</button></div>{{/if}}
+    </article>{{/with}}
+    {{else}}<p class="rfd-empty big"><i class="fa-solid fa-eye" aria-hidden="true"></i>{{watch.pick}}</p>{{/if}}
+  </section>
+</div>

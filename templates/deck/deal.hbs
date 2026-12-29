@@ -140,10 +140,15 @@
 
   {{#if nego}}
   <div class="rfd-bar">
+    {{#if nego.eye}}<div class="rfd-net"><b>{{#if nego.eye.hit}}A way opened{{else if nego.eye.on}}Keeping an eye out{{else}}Wait until there is a way{{/if}}</b><small>{{nego.eye.note}}</small></div>
+    <div class="rfd-acts">{{#if can.refuse}}<button type="button" class="ros-btn rfd-step red" data-action="refuse" data-id="{{id}}">{{nego.drop}}</button>{{/if}}
+      {{#if nego.eye.hit}}<button type="button" class="ros-btn rfd-step amber" data-action="eyeKeep" data-id="{{id}}" title="Not this one. You hear again when there is something new.">Keep watching</button>{{else if nego.eye.on}}<button type="button" class="ros-btn rfd-step" data-action="eyeStop" data-id="{{id}}" title="The job stays yours.">Stop watching</button>{{else}}<button type="button" class="ros-btn rfx-go" data-action="eye" data-id="{{id}}" title="Free: no hours, no money, nothing set aside. You hear when there is a way.">Keep an eye out</button>{{/if}}</div>
+    {{else}}
     {{#if own}}<div class="rfd-net good"><b>{{nego.sum.own}}</b><small>{{#if nego.sum.hours}}{{nego.sum.hours}} h of your work to find it.{{/if}}</small>{{#if nego.lock.off}}<small class="rfx-off">{{nego.lock.off}}</small>{{/if}}</div>{{else if nego.sum.tbd}}<div class="rfd-net"><b>{{nego.sum.tbd}}</b>{{#if nego.lock.off}}<small class="rfx-off">{{nego.lock.off}}</small>{{/if}}</div>{{else}}<div class="rfd-net {{#if nego.sum.good}}good{{else}}bad{{/if}}"><b>{{#if nego.sum.lost}}You lose{{else}}You make{{/if}} {{nego.sum.make}}{{#if nego.sum.keeps}} <i>{{nego.sum.keeps}}</i>{{/if}}</b>
       <small>They pay {{nego.sum.pay}}{{#if nego.sum.payNote}} ({{nego.sum.payNote}}){{/if}}. It costs you {{nego.sum.cost}}{{#if nego.sum.hours}} and {{nego.sum.hours}} work hours{{/if}}.{{#if nego.sum.gives}} {{nego.sum.gives}}{{/if}}</small>{{#if nego.lock.off}}<small class="rfx-off">{{nego.lock.off}}</small>{{/if}}</div>{{/if}}
     <div class="rfd-acts">{{#if can.refuse}}{{#unless own}}<button type="button" class="ros-btn rfd-step red" data-action="refuse" data-id="{{id}}">{{nego.drop}}</button>{{/unless}}{{/if}}
       <button type="button" class="ros-btn rfx-go" data-action="lock" data-id="{{id}}" {{#if nego.lock.off}}disabled{{/if}} {{#if nego.lock.handoff}}data-handoff="{{nego.lock.handoff}}" data-total="{{nego.lock.total}}"{{/if}} title="The Negotiation ends here: these terms are sent, the hours are spent and the sourcing starts. Until then only a Haggle costs you anything.">{{nego.lock.text}}</button></div>
+    {{/if}}
   </div>
   {{/if}}
 </article>

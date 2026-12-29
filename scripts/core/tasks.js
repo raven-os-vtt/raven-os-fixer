@@ -46,15 +46,16 @@ function drawn(o, x) {
 }
 
 /** `who(order)` gives { fixer, buyer } as this person knows them; `eb` writes an amount; `now` is the server's time. */
-export function tasksFor(orders, { userId, isGM = false, who, eb, now = Date.now(), world = 0, online = true }) {
-  const by = new Map(orders.map((o) => [o.id, o])), rows = isGM ? forGM(orders, { who, eb, now, world }) : orders.map((o) => forPerson(o, { userId, who: who(o), eb, world })).filter(Boolean);
-  return rows.map((r) => { const o = by.get(r.orderId), d = drawn(o, { who: who(o), me: isGM ? 'gm' : r.tab === 'desk' ? 'fixer' : 'customer', online }); if (r.state === 'needs') delete d.waitsOn;
+/** `eye` (0.23.0): the jobs he keeps an eye out for, by order id: { hit }, where `hit` says in a sentence what turned up, or is null. */
+export function tasksFor(orders, { userId, isGM = false, who, eb, now = Date.now(), world = 0, online = true, eye = new Map() }) {
+  const by = new Map(orders.map((o) => [o.id, o])), rows = isGM ? forGM(orders, { who, eb, now, world }) : orders.map((o) => forPerson(o, { userId, who: who(o), eb, world, eye: eye.get(o.id) })).filter(Boolean);
+  return rows.map((r) => { const o = by.get(r.orderId), d = drawn(o, { who: who(o), me: isGM ? 'gm' : r.tab === 'desk' ? 'fixer' : 'customer', online }); if (r.state === 'needs') delete d.waitsOn; else if (r.eye) d.waitsOn = 'Keeping an eye out';
     /** A client's answer a GM can give without opening the deal: pay what is asked, or not for the delivery. */
     const fee = isGM && r.state === 'needs' && o.npc && playing(o) === 'client' && !o.bid && !inTrouble(o) ? payParts(o).fee : null;
     return { ...r, ...d, ...(fee === null ? {} : { meet: { pay: o.charge, ...(fee > 0 ? { noFee: o.charge - fee } : {}) } }) }; });
 }
 
-function forPerson(o, { userId, who, eb, world }) {
+function forPerson(o, { userId, who, eb, world, eye = null }) {
   const fixer = o.fixerUserId === userId, mine = o.customerUserId === userId;
   if ((!fixer && !mine) || DONE.has(o.state)) return null;
   const can = new Set(actionsFor(o, { userId })), due = eb(o.charge ?? o.authorizedTotal), left = waits(o) ? handsLeft(o) : [];
@@ -72,6 +73,7 @@ function forPerson(o, { userId, who, eb, world }) {
     return row(side, 'waiting', name, coming(o, world) ? `${coming(o, world)}${o.eta.note ? ` “${o.eta.note}”` : ''}` : at === 'dealer' && fixer ? 'The dealer is looking at your money.' : at === 'ready' ? (o.npc ? `You are with ${who.buyer}. They look it over.` : `Waiting for ${who.buyer} to pay ${due}.`) : at === 'paid' ? 'It goes through when a GM is connected.' : at === 'held' && o.paused ? why(o.paused) ?? 'Under way.' : fixer ? 'Under way.' : `${who.fixer} is on it.`);
   }
   if (fixer) {
+    if (eye && ['take', 'handover', 'fulfil'].some((a) => can.has(a))) return eye.hit ? row('fixer', 'needs', `A way opened: ${item(o)}`, `${eye.hit} For ${who.buyer}.`, 'See the job') : { ...row('fixer', 'waiting', `${item(o)} for ${who.buyer}`, 'It stays open. You hear when there is a way.'), eye: true };
     if (can.has('take')) return row('fixer', 'needs', `${who.buyer} has a new requisition for you: ${item(o)}`, `Pays ${eb(goodsPay(o))}.`, 'See the job');
     if (can.has('handover')) return row('fixer', 'needs', `Get ${item(o)} for ${who.buyer}`, `You took the job for ${eb(goodsPay(o))}. Lock it in to start the sourcing.`, 'Negotiate');
     if (can.has('fulfil')) return row('fixer', 'needs', `${who.buyer} wants ${item(o)}`, `Up to ${eb(o.authorizedTotal)}.`, 'Negotiate');

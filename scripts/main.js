@@ -19,7 +19,8 @@ import { joinContacts, syncSoon } from './foundry/people.js';
 import { STATUSES } from './core/overrides.js';
 import { deckStyle, openFixer, refreshFixer, onOffer, postFromForm, fixerTab } from './ui/app.js';
 import { joinConsole, tasks } from './foundry/console.js';
-import { look, watchPings, catchUp } from './ui/pings.js';
+import { look, watchPings, catchUp, restingBy, sayWatch } from './ui/pings.js';
+import { startWatch, lookSoon, lookNow, watched, eyeOf } from './foundry/watch.js';
 import { watchNews } from './ui/news.js';
 import { gigForm } from './ui/gig-form.js';
 import { visibleGigs, postGig, payoutApplied } from './foundry/gigs.js';
@@ -58,7 +59,9 @@ Hooks.once('ready', async () => {
   priceTiers();
   if (game.user.isGM) await reconcile('ready');
   look(); // how things are now: only what changes from here on is worth a message
-  catchUp(openFixer); // and one line about what was already waiting
+  // Watchlists (foundry/watch.js): what he keeps an eye out for is looked at first, so one line about what was already waiting leaves those out.
+  startWatch({ tell: (w) => sayWatch(w, openFixer), redraw: refreshFixer }); restingBy((orderId) => { const w = eyeOf(orderId); return !!w && !w.hit; });
+  lookNow().catch((e) => warn('Watchlist', e)).finally(() => catchUp(openFixer));
   watchNews(openFixer, 3000); // what happened while this player was away
   addHudButton();
   try { const hub = game.modules.get('raven-os-interface-core'); if (hub?.active) joinConsole(hub.api?.console, { open: openFixer, offerForm: gmOnly(postFromForm), gigNew: gmOnly(async () => { const g = await gigForm(); return g ? `${g.title} is out.` : null; }), showing: fixerTab, hours: async (actor) => { if (await explainHours(actor)) openFixer({ actorId: actor?.id, tab: myFixers().length ? 'desk' : 'shop' }); } }); } catch (e) { warn('console', e); }
@@ -75,8 +78,10 @@ Hooks.once('ready', async () => {
 const onPage = (page) => { if (isOurs(page?.parent)) { refreshFixer(); scheduleReconcile('record'); if (['met', 'grant'].includes(page.flags?.[MOD]?.evt?.type)) syncSoon(); if (game.ready) { watchPings(openFixer); watchNews(openFixer); } } };
 for (const h of ['createJournalEntryPage', 'updateJournalEntryPage', 'deleteJournalEntryPage']) Hooks.on(h, onPage);
 // The goods of a deal were dropped in a stash, or taken out of one: the button says where they are.
-for (const h of ['createItem', 'updateItem', 'deleteItem']) Hooks.on(h, (i) => { if (i?.flags?.[MOD]?.hold && i.parent) { refreshFixer(); scheduleReconcile('goods', 1500); } else if (onOffer(i)) refreshFixer(); });
-Hooks.on('updateActor', (a, c) => { if (['container', 'vehicle'].includes(a?.type) && c?.ownership !== undefined) refreshFixer(); }); // a place he may take things from, or not any more
+for (const h of ['createItem', 'updateItem', 'deleteItem']) Hooks.on(h, (i) => { if (i?.flags?.[MOD]?.hold && i.parent) { refreshFixer(); scheduleReconcile('goods', 1500); } else if (onOffer(i)) refreshFixer(); if (watched(i)) lookSoon(); });
+Hooks.on(`${MOD}.changed`, () => { if (game.ready) lookSoon(); }); // orders, contacts, crews, a new week: anything that can open a way or close one
+for (const h of ['createActor', 'deleteActor']) Hooks.on(h, (a) => { if (['container', 'vehicle'].includes(a?.type)) lookSoon(); });
+Hooks.on('updateActor', (a, c) => { if (['container', 'vehicle'].includes(a?.type) && (c?.ownership !== undefined || c?.flags?.[game.system.id] !== undefined)) refreshFixer(); }); // a place he may take things from, or not any more
 Hooks.on('raven-os-interface-core.deckStopped', () => refreshFixer()); // Deck gave up in the middle of a session: the Classic page, at once
 Hooks.on(`${MOD}.people`, () => refreshFixer()); // somebody added a contact, or a GM changed who knows whom
 Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });

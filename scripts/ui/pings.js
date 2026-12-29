@@ -35,13 +35,21 @@ export function look() {
   return before ? [...found, ...orders.map((o) => pingFor(before.get(o.id) ?? null, o, { ...user, who: names(o), eb })), ...jobs.map((g) => gigPing(was.get(g.id) ?? null, g, { ...user, who: playerName, eb }))].filter(Boolean) : [];
 }
 /** On coming in: what was already waiting, in a line or two. */
-export const catchUp = (open) => { for (const p of waitingFor(visibleOrders(), { userId: game.user.id, isGM: game.user.isGM })) announce(p, open); };
+/** Jobs he keeps an eye out for wait for a way, not for him. */
+let resting = () => false; export const restingBy = (fn) => { resting = fn; };
+export const catchUp = (open) => { for (const p of waitingFor(visibleOrders().filter((o) => !resting(o.id)), { userId: game.user.id, isGM: game.user.isGM })) announce(p, open); };
 /** Records changed: look again once the burst is over. */
 export function watchPings(open) {
   clearTimeout(soon); soon = setTimeout(() => { for (const p of look()) announce(p, open); }, 150);
 }
+/** Something turned up that he, or somebody in his crew, keeps an eye out for (foundry/watch.js says it once). */
+export function sayWatch(w, open) {
+  const job = w.order ? visibleOrders().find((o) => o.id === w.order) : null, by = w.by ? first(w.by, 'Somebody in your crew') : null;
+  announce({ kind: w.of ? 'crewwatch' : 'watch', tab: job ? 'desk' : 'watch', orderId: job ? job.id : `watch-${w.id}`, img: w.item.img || undefined, text: job ? `${job.line.name} for ${names(job).buyer}: there is a way now. ${w.news}` : by ? `${by} is looking for this: ${w.item.name}. ${w.news}` : `${w.item.name}. ${w.news}`,
+    go: () => open(job ? { tab: 'desk', orderId: job.id } : { tab: 'watch', actorId: w.actorId, watchId: w.id }) }, open);
+}
 function announce(p, open) {
-  const go = () => open({ tab: p.tab, orderId: p.orderId });
+  const go = p.go ?? (() => open({ tab: p.tab, orderId: p.orderId }));
   Hooks.callAll(`${MOD}.ping`, { ...p, open: go });
   const deck = document.documentElement.classList.contains('ros-deck');
   if (deck && p.kind === 'order') { const o = visibleOrders().find((x) => x.id === p.orderId); if (o?.customerUserId && o.customerUserId === o.fixerUserId) return; } // he has just asked himself: it is in front of him
@@ -53,7 +61,7 @@ function announce(p, open) {
 /** An order moved on: what was said about it before is no longer true ("Waiting for you"). */
 function drop(id) { for (const old of [...(document.getElementById('rfx-pings')?.querySelectorAll('.rfx-ping') ?? [])]) if (old.dataset.order === id) old.remove(); }
 /** Title and icon per kind of message. */
-const LOOK = { order: ['New requisition', 'fa-box'], bid: ['Their offer', 'fa-hand-holding-dollar'], approval: ['Your OK is needed', 'fa-stamp'], trouble: ['Something is stuck', 'fa-triangle-exclamation'], handoff: ['Your turn', 'fa-handshake'], revised: ['New price', 'fa-tag'], accepted: ['Agreed', 'fa-check'], declined: ['No', 'fa-xmark'], out: ['Second thoughts', 'fa-person-walking-arrow-right'], off: ['Deal off', 'fa-ban'], cancelled: ['Cancelled', 'fa-ban'], returned: ['Back to you', 'fa-rotate-left'], delay: ['Running late', 'fa-clock'], delivered: ['Done', 'fa-circle-check'], ready: ["Order's ready", 'fa-hand-holding-dollar'], found: ['Found it', 'fa-user-secret'], gig: ['Gig', 'fa-bolt'], news: ['Gig', 'fa-bolt'], waiting: ['Waiting for you', 'fa-bell'], contact: ['New contact', 'fa-address-card'], search: ['Looking for a contact', 'fa-magnifying-glass'] };
+const LOOK = { watch: ['One turned up', 'fa-eye'], crewwatch: ['For your crew', 'fa-eye'], order: ['New requisition', 'fa-box'], bid: ['Their offer', 'fa-hand-holding-dollar'], approval: ['Your OK is needed', 'fa-stamp'], trouble: ['Something is stuck', 'fa-triangle-exclamation'], handoff: ['Your turn', 'fa-handshake'], revised: ['New price', 'fa-tag'], accepted: ['Agreed', 'fa-check'], declined: ['No', 'fa-xmark'], out: ['Second thoughts', 'fa-person-walking-arrow-right'], off: ['Deal off', 'fa-ban'], cancelled: ['Cancelled', 'fa-ban'], returned: ['Back to you', 'fa-rotate-left'], delay: ['Running late', 'fa-clock'], delivered: ['Done', 'fa-circle-check'], ready: ["Order's ready", 'fa-hand-holding-dollar'], found: ['Found it', 'fa-user-secret'], gig: ['Gig', 'fa-bolt'], news: ['Gig', 'fa-bolt'], waiting: ['Waiting for you', 'fa-bell'], contact: ['New contact', 'fa-address-card'], search: ['Looking for a contact', 'fa-magnifying-glass'] };
 /** Drag it sideways to be rid of it, like on a phone. */
 function swipe(el, away) {
   let from = null;

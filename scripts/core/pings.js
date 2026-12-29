@@ -102,6 +102,6 @@ export function searchPings(seen, pending, { fixer, merchant }) {
 }
 
 /** What a message is to the one who gets it: something that needs them (or went wrong), or routine; and which sound goes with it. */
-const ROUTINE = new Set(['news', 'accepted', 'delivered', 'delay', 'search', 'contact', 'cancelled', 'returned']);
+const ROUTINE = new Set(['news', 'accepted', 'delivered', 'delay', 'search', 'contact', 'cancelled', 'returned', 'crewwatch']);
 export const soundFor = (p) => (['order', 'offer', 'gig'].includes(p.kind) ? 'offer' : ['delivered'].includes(p.kind) ? 'done' : ROUTINE.has(p.kind) ? 'update' : 'alert');
 export const needsYou = (p) => !ROUTINE.has(p.kind);

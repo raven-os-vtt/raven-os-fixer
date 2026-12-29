@@ -158,6 +158,11 @@ html.ros-deck .ros.ros.rfx .rfd-wayc b { font: 600 14px var(--ros-body); color: 
 html.ros-deck .ros.ros.rfx .rfd-lines { border: 1px solid var(--deck-line); border-radius: 10px; background: #0f1119; padding: 6px 17px; } html.ros-deck .ros.ros.rfx .rfd-lines > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 36px; font-size: 13.5px; } html.ros-deck .ros.ros.rfx .rfd-lines > div > span:first-child { color: var(--ros-muted); } html.ros-deck .ros.ros.rfx .rfd-lines b { font-weight: 600; color: #fff; text-align: right; }
 html.ros-deck .ros.ros.rfx .rfd-lines .rfx-qty { display: inline-flex; align-items: center; gap: 4px; } html.ros-deck .ros.ros.rfx .rfd-lines .rfx-qty b { min-width: 28px; text-align: center; } html.ros-deck .ros.ros.rfx .rfd-lines .ros-step { width: 32px; height: 32px; border: 1px solid #ffffff30; border-radius: 6px; background: #222733; color: #fff; font: 600 16px/1 var(--ros-body); --btn-hover: #2c3341; } html.ros-deck .ros.ros.rfx .rfd-lines .ros-step:hover { border-color: #ffffff70; color: #fff; }
 
+/* ---- the Watchlist: who else sees an entry ---- */
+html.ros-deck .ros.ros.rfx .rfd-share { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+html.ros-deck .ros.ros.rfx .rfd-share label { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; font: 500 13.5px/1.35 var(--ros-body); color: var(--ros-soft); cursor: pointer; }
+html.ros-deck .ros.ros.rfx .rfd-share label.all { flex-basis: 100%; padding-top: 4px; border-top: 1px solid var(--deck-line); }
+
 /* ---- Gigs ---- */
 html.ros-deck .ros.ros.rfx .rfd-pitch { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--ros-text); white-space: pre-line; overflow-wrap: anywhere; } html.ros-deck .ros.ros.rfx .rfd-who { display: grid; gap: 7px; } html.ros-deck .ros.ros.rfx .rfd-gigs .rfd-title p { margin: 0; } html.ros-deck .ros.ros.rfx .rfd-acts.end { margin-top: 2px; }
 

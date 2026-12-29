@@ -17,12 +17,19 @@ import { downtimeStatus } from './downtime.js';
 import { charactersOf, myFixers } from './crew.js';
 import { book } from './people.js';
 import { potentialHours } from '../core/hours.js';
+import { watches } from './watch.js';
 
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
 const first = (id, or) => (game.actors.get(id)?.name ?? or).split(' ')[0];
 export const names = (o) => ({ fixer: first(o.fixerActorId, 'The Fixer'), buyer: o.npc ? o.npc.name : first(o.customerActorId, 'Someone') });
 /** This user's open orders, one line each. A GM may ask for one player's lines. */
-export const tasks = (user = game.user) => [...tasksFor(visibleOrders(), { userId: user.id, isGM: user.isGM, who: names, eb, now: serverNow(), world: world(), online: executorOnline() }), ...searching(user), ...gigTasks(gigs(), { userId: user.id, isGM: user.isGM, who: playerName, eb, when: (at) => etaText({ at }, world()).replace(' (now)', ''), names: list })];
+export const tasks = (user = game.user) => [...tasksFor(visibleOrders(), { userId: user.id, isGM: user.isGM, who: names, eb, now: serverNow(), world: world(), online: executorOnline(), eye: eyes(user) }), ...turnedUp(user), ...searching(user), ...gigTasks(gigs(), { userId: user.id, isGM: user.isGM, who: playerName, eb, when: (at) => etaText({ at }, world()).replace(' (now)', ''), names: list })];
+const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
+/** His own watches, never somebody else's: a GM who asks for a player's lines does not get them. */
+const own = (user) => (user.id === game.user.id && !user.isGM ? watches() : []);
+const eyes = (user) => new Map(own(user).filter((w) => w.order).map((w) => [w.order, { hit: w.hit }]));
+/** Something he looks for himself turned up: it stays here until he says what to do about it. What the crew looks for is in his Watchlist and calls nobody. */
+const turnedUp = (user) => (!deckOn() ? [] : own(user).filter((w) => !w.order && !w.of && w.hit).map((w) => ({ id: `watch-${w.id}`, tab: 'watch', watch: w.id, state: 'needs', title: `${w.fresh.some((x) => x.sure) ? 'One turned up' : 'A possible match'}: ${w.item.name}`, detail: w.hit, action: 'Have a look', icon: 'fa-solid fa-eye', actorId: w.actorId, hold: null, arrive: false })));
 const world = () => Number(game.time?.worldTime) || 0;
 const list = (l) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 /** A Fixer looking for a contact, as a line: he knows only the trade, a GM knows who it will be. */
@@ -39,7 +46,7 @@ export function joinConsole(hub, { open, offerForm, gigNew, showing = () => null
   /** Lines for the console: a click opens the right place, and a GM's quickest way to step in is a button of its own. */
   /** Deck: a Fixer who gets something for himself reads it as his own, not as somebody who wants something from him. */
   const forHimself = (t) => { const o = deck && !game.user.isGM && t.orderId && !t.gigId ? visibleOrders().find((x) => x.id === t.orderId) : null; return o?.customerUserId === game.user.id && o.fixerUserId === game.user.id ? { title: `${o.line.name}, for yourself` } : {}; };
-  const rows = (l) => l.map((t) => ({...t, ...forHimself(t), open: t.search ? people(() => open({ tab: t.tab })) : () => open({ tab: t.tab, orderId: t.gigId ? `gig-${t.gigId}` : t.orderId }),
+  const rows = (l) => l.map((t) => ({...t, ...forHimself(t), open: t.search ? people(() => open({ tab: t.tab })) : t.watch ? () => open({ tab: 'watch', actorId: t.actorId, watchId: t.watch }) : () => open({ tab: t.tab, orderId: t.gigId ? `gig-${t.gigId}` : t.orderId }),
       extra: game.user.isGM ? extras(t) : [] }));
   /** Coloured as in the Deals window (ui/deal-view.js). */
   const extras = (t) => [

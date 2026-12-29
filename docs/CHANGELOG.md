@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.23.0 (2026-12-29, Requisitions B, branch `requisitions-b`, local only)
+**Watchlists: keeping an eye out** (Kieran, 2026-12-28 and 29). On Deck.
+- **On a job:** "Keep an eye out" is one of the ways under "Get it from". It is free: no hours, no roll, nothing bought or set aside. The job leaves "Needs you" and comes back when somebody he knows has one for him, or one turns up on him or in a place he can use. Beyond his reach only a contact who trusts him counts. That he could pay for a search was so all along, so it never calls him, and a search never starts by itself.
+- **For yourself:** every character has a Watchlist, filled from the Shop. It looks in his own gear and in the stashes and cars he can use; a Fixer's also looks on the shelves of the people he knows.
+- **Said once.** What was there before he started is no news. The same thing carried to another stash, or taken out and put back within half an hour, is no news. "Keep watching" passes over what is there now. A reload repeats nothing, and what turned up stays in "Needs you" until he answers.
+- **Shared one by one,** with chosen crewmates or the whole crew, private until then. They read the item and who is looking, nothing else, and look in their own places. Whoever has one is told; the one who is looking is not.
+- A match by name alone comes back as "a possible match" and says to look first.
+- What turned up is looked at again before a deal, as any other choice. When a job is settled, dropped or cancelled, its watch and what was shared of it are gone.
+- How it is kept: private marks in the player's own record, as hashes, so they name no client, merchant or stash. What is shared is a record of its own with only the item and the character. No GM has to be connected.
+
 ## 0.22.2 (2026-12-29, Requisitions A, the last corrections, branch `requisitions-a`, local only)
 From Orrin's review 02 of 0.22.1.
 - **A name and a price no longer make a weapon.** What RED plays with decides: weapon type and quality, kind of ammunition, what armor covers, what an upgrade is for, the class of a program, the quality of a cyberdeck. A shotgun called "Assault Rifle" is refused, so is a Poor or an Excellent rifle when a Standard one was asked for (Kieran: the quality they asked for). The card says why, and the executor refuses the same when it is sent anyway.

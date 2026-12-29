@@ -44,7 +44,7 @@ export function kindOf(type, sys) {
   const covers = type === 'armor' ? [sys?.isBodyLocation && 'body', sys?.isHeadLocation && 'head', sys?.isShield && 'shield'].filter(Boolean).join(' and ') : '';
   return { hard: { ...read(sys, HARD[type]), ...(covers ? { covers } : {}) }, soft: read(sys, SOFT[type]) };
 }
-const WORDS = { smg: 'SMG', heavySmg: 'heavy SMG', medPistol: 'medium pistol', vHeavyPistol: 'very heavy pistol', lightMelee: 'light melee weapon', medMelee: 'medium melee weapon', heavyMelee: 'heavy melee weapon', vHeavyMelee: 'very heavy melee weapon', emp: 'EMP' };
+const WORDS = { smg: 'SMG', heavySmg: 'heavy SMG', medPistol: 'medium pistol', vHeavyPistol: 'very heavy pistol', lightMelee: 'light melee weapon', medMelee: 'medium melee weapon', heavyMelee: 'heavy melee weapon', vHeavyMelee: 'very heavy melee weapon', emp: 'EMP', blackice: 'Black ICE', antipersonnelattacker: 'anti-personnel attacker', antiprogramattacker: 'anti-program attacker' };
 const words = (v) => WORDS[v] ?? v.replace(/([A-Z])/g, ' $1').toLowerCase(), a = (v) => `${/^([aeio]|SMG)/.test(words(v)) ? 'an' : 'a'} ${words(v)}`, cap = (t) => t[0].toUpperCase() + t.slice(1);
 const COVERS = (v) => (v === 'shield' ? 'a shield' : `for the ${v}`);
 /** The first thing that makes it something else than what was asked for, in words. null: nothing speaks against it. */
