@@ -20,6 +20,7 @@ import { STATUSES } from './core/overrides.js';
 import { deckStyle, openFixer, refreshFixer, onOffer, postFromForm, fixerTab } from './ui/app.js';
 import { joinConsole, tasks } from './foundry/console.js';
 import { look, watchPings, catchUp, restingBy, sayWatch } from './ui/pings.js';
+import { isPlace } from './core/own.js';
 import { startWatch, lookSoon, lookNow, watched, eyeOf } from './foundry/watch.js';
 import { watchNews } from './ui/news.js';
 import { gigForm } from './ui/gig-form.js';
@@ -80,8 +81,8 @@ for (const h of ['createJournalEntryPage', 'updateJournalEntryPage', 'deleteJour
 // The goods of a deal were dropped in a stash, or taken out of one: the button says where they are.
 for (const h of ['createItem', 'updateItem', 'deleteItem']) Hooks.on(h, (i) => { if (i?.flags?.[MOD]?.hold && i.parent) { refreshFixer(); scheduleReconcile('goods', 1500); } else if (onOffer(i)) refreshFixer(); if (watched(i)) lookSoon(); });
 Hooks.on(`${MOD}.changed`, () => { if (game.ready) lookSoon(); }); // orders, contacts, crews, a new week: anything that can open a way or close one
-for (const h of ['createActor', 'deleteActor']) Hooks.on(h, (a) => { if (['container', 'vehicle'].includes(a?.type)) lookSoon(); });
-Hooks.on('updateActor', (a, c) => { if (['container', 'vehicle'].includes(a?.type) && (c?.ownership !== undefined || c?.flags?.[game.system.id] !== undefined)) refreshFixer(); }); // a place he may take things from, or not any more
+for (const h of ['createActor', 'deleteActor']) Hooks.on(h, (a) => { if (isPlace(a)) lookSoon(); });
+Hooks.on('updateActor', (a, c) => { if (isPlace(a) && (c?.ownership !== undefined || c?.flags?.[game.system.id] !== undefined)) refreshFixer(); }); // a place he may take things from, or not any more
 Hooks.on('raven-os-interface-core.deckStopped', () => refreshFixer()); // Deck gave up in the middle of a session: the Classic page, at once
 Hooks.on(`${MOD}.people`, () => refreshFixer()); // somebody added a contact, or a GM changed who knows whom
 Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });

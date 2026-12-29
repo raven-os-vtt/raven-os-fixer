@@ -10,7 +10,7 @@
  * All writes run on a GM's client, under the till (executor.js).
  */
 import { MOD } from './config.js';
-import { GO_BAG, treeOf, isLoaded, amountOf, choicesIn, blocked, changedText, sigOf, fits, partsOf, otherText } from '../core/own.js';
+import { GO_BAG, isPlace, treeOf, isLoaded, amountOf, choicesIn, blocked, changedText, sigOf, fits, partsOf, otherText } from '../core/own.js';
 import { purchaseUnit } from '../core/prices.js';
 import { lookup } from './catalogue.js';
 
@@ -23,7 +23,7 @@ const QUIET = Object.freeze({ keepId: true, render: true, cprSkipInstalledProces
 /** Is this a place he can take things from: his own sheet, or a stash or vehicle that is his player's too? RED calls every new container a shop until a GM says otherwise. */
 export function mayTakeFrom(actor, fixerActorId, userId) {
   if (!actor) return false; if (actor.id === fixerActorId) return true;
-  if (actor.type !== 'container' && actor.type !== 'vehicle') return false;
+  if (!isPlace(actor)) return false;
   if (actor.flags?.[game.system.id]?.['container-type'] === 'shop' || actor.flags?.['pneuma-crewtools']) return false; // for sale, or on a Tech's workbench ("Upgrade Projects")
   const user = game.users.get(userId); return !!user && !!actor.testUserPermission(user, 'OWNER');
 }

@@ -8,6 +8,7 @@
 - **Shared one by one,** with chosen crewmates or the whole crew, private until then. They read the item and who is looking, nothing else, and look in their own places. Whoever has one is told; the one who is looking is not.
 - A match by name alone comes back as "a possible match" and says to look first.
 - What turned up is looked at again before a deal, as any other choice. When a job is settled, dropped or cancelled, its watch and what was shared of it are gone.
+- Fixed: a car (an actor of the vehicles module) counts as a place now, for watching and for a Fixer's own goods. Since 0.22.0 only stashes did, whatever the text said.
 - How it is kept: private marks in the player's own record, as hashes, so they name no client, merchant or stash. What is shared is a record of its own with only the item and the character. No GM has to be connected.
 
 ## 0.22.2 (2026-12-29, Requisitions A, the last corrections, branch `requisitions-a`, local only)

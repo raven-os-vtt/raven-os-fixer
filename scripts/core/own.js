@@ -8,6 +8,8 @@
 import { stableId } from './ids.js';
 
 export const GO_BAG = 'raven-os-go-bag';
+/** A stash or a car: a place things lie in, not somebody. A car is an actor of the vehicles module ("cyberpunk-red-vehicles.vehicle"). */
+export const isPlace = (actor) => actor?.type === 'container' || /(^|\.)vehicle$/.test(actor?.type ?? '');
 const idOf = (i) => i._id ?? i.id;
 export const fittedIds = (i) => [...(i?.system?.installedItems?.list ?? [])];
 /** The item and everything fitted to it, to any depth; the item first. */

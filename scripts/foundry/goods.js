@@ -4,7 +4,7 @@
  */
 import { MOD } from './config.js';
 import { isOwn, ownHeld, deliverOwn, giveOwn, restoreOwn } from './own.js';
-import { isLoaded } from '../core/own.js';
+import { isLoaded, isPlace } from '../core/own.js';
 
 const mark = (i) => i.flags?.[MOD] ?? {};
 const amountOf = (items) => items.reduce((n, i) => n + (Number.isFinite(Number(i.system?.amount)) && i.system?.amount !== undefined ? Number(i.system.amount) : 1), 0);
@@ -14,7 +14,7 @@ const buyerName = (o) => (o.npc ? o.npc.name : game.actors.get(o.customerActorId
 /** Everyone who may have them: the two, then stashes and cars. Asked often, so not the whole city. */
 function* holders(o) {
   const own = [o.fixerActorId, o.customerActorId].map((id) => id && game.actors.get(id)).filter(Boolean); yield* own;
-  for (const a of game.actors) if (!own.includes(a) && (a.type === 'container' || a.type === 'character' || a.type === 'vehicle')) yield a;
+  for (const a of game.actors) if (!own.includes(a) && (a.type === 'character' || isPlace(a))) yield a;
 }
 const carries = (o, i, keys) => { const m = mark(i); return keys.some((k) => m[k] === o.id); };
 /** Everything with this order's mark, wherever it is: [{ actorId, ids, name, amount, stuck }]. For a reset. */
