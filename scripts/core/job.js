@@ -99,8 +99,8 @@ export function foldJob(id, events) {
   };
   /** The first purchase is claimed: the client is held to the terms, and he to them. */
   const commit = (e, was) => {
-    const t = e.job.terms; open = { state: was, charge: o.charge }; o.sending = null;
-    Object.assign(o, { state: STATE.SETTLING, claim: { live: true, plan: e.job.plan }, claimedBy: e.author, claimedAt: e.time, attempt: o.attempt, steps: {}, hands: {}, gates: {}, waiting: null, track: { dealer: false, list: 0 }, sides: [...(e.job.plan.handoff ?? [])],
+    const t = e.job.terms, kept = o.state === STATE.ATTENTION; open = { state: was, charge: o.charge }; o.sending = null; // a list whose records changed stays with the GM
+    Object.assign(o, { state: kept ? STATE.ATTENTION : STATE.SETTLING, claim: { live: true, plan: e.job.plan }, claimedBy: e.author, claimedAt: e.time, attempt: o.attempt, steps: {}, hands: {}, gates: {}, waiting: null, track: { dealer: false, list: 0 }, sides: [...(e.job.plan.handoff ?? [])],
       charge: t.charge, handoff: t.handoff ?? null, met: t.met === true, fee: t.fee ? { ...t.fee } : null, haggle: { ...o.haggle, sale: t.haggle?.sale ?? null }, kept: o.npc ? null : o.kept, paused: { kind: 'parts', reason: 'Getting it together.', private: null } });
   };
   const reopen = () => { Object.assign(o, { state: open.state, charge: open.charge, claim: null, track: null, sides: [], hands: {}, gates: {}, paused: null, handoff: null, met: false, fee: null }); open = null; };
@@ -112,9 +112,13 @@ export function foldJob(id, events) {
     const bid = e.orderId; let b = buys.get(bid);
     if (!b) { // a claim without the lock-in it came from: that record was changed or removed. Believe the ledger, and leave it to a GM.
       const def = e.type === 'settling' && e.role === 'executor' && !e.edited && e.buy?.lines?.length ? { supplier: String(e.buy.supplier), lines: e.buy.lines } : null; if (!def) return; b = begin(bid, def, e.time); }
-    const was = o.state, before = b.o.state; b.take(e.type === 'settling' ? { ...e, terms: e.was } : e);
+    const was = o.state; if (e.type === 'settling') b.claimed = e; b.take(e.type === 'settling' ? { ...e, terms: e.was } : e);
     if (e.type === 'decide' && b.o.state === STATE.SETTLING && o.claim && o.state !== STATE.SETTLING) { Object.assign(b.o, { state: STATE.RECONCILE, reconcile: { reason: 'The job this was bought for is over. Give it back, or settle it by hand.', from: 'settle' } }); return; }
-    if (e.type === 'settling' && b.o.state === STATE.SETTLING && before !== STATE.SETTLING) { if (o.claim ? o.state !== STATE.SETTLING : !e.job || !(o.npc ? was === STATE.ACCEPTED : was === STATE.REQUESTED)) unclaim(b); else if (!o.claim) commit(e, was); }
+    if (b.o.claim && !b.counted) { // from now on it is one of the job's purchases, and the first of them holds the client to the terms
+      const mine = b.claimed, may = o.tampered || (o.npc ? was === STATE.ACCEPTED : was === STATE.REQUESTED); b.counted = true;
+      if (o.claim ? [STATE.SETTLING, STATE.ATTENTION].includes(o.state) : may && !!mine.job) { if (!o.claim) commit(mine, was); } else if (b.o.state === STATE.SETTLING) { unclaim(b); b.counted = false; }
+    }
+    if (e.type === 'released') b.counted = !!b.o.claim;
     if (e.type === 'released' && open && b.o.state === STATE.READY && !Object.keys(o.steps).length && ![...buys.values()].some((x) => x.o.claim || Object.keys(x.o.steps).length)) reopen();
   };
   for (const e of sorted) {
