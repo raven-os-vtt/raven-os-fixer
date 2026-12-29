@@ -587,7 +587,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       sum.own = left > 0 ? `You pay ${eb(cost)}, ${eb(left)} under the list price` : `You pay ${eb(cost)}${keeps ? ' and keep 1 extra' : ', the list price'}`;
       lock = { handoff: null, total: null, text: `Lock it in · ${mine ? 'set it aside' : 'start sourcing'}${hours ? ` · ${hours}h` : ''}` };
     }
-    lock.off = off; if (!p.source) { sum.tbd = pays; lock.text = 'Lock it in'; jobLine = null; } if (mine) sum.gives = `You give up ${o.line.qty > 1 ? `${o.line.qty} × ${o.line.name}` : ownText(p.source.items, o.line.name)}, worth ${eb(o.line.unitPrice * o.line.qty)}.`;
+    lock.off = off; if (!p.source) { sum.tbd = pays; lock.text = 'Lock it in'; jobLine = null; } if (mine) sum.gives = `You give up ${o.line.qty > 1 ? `${o.line.qty} × ${o.line.name}` : ownText(p.source.items, o.line.name)}, worth ${eb(o.line.unitPrice * o.line.qty)}${p.source.parts.length ? ' without what is fitted to it' : ''}.`;
     return { client: { name: buyer, text: pays, haggle: open('sale'), said: said('sale'), reprice: !npc && !!can.revise },
       dealer: mine || !p.source ? { head: 'The goods', text: mine ? `${p.source.place[0].toUpperCase()}${p.source.place.slice(1)}. Nobody has to be paid for ${o.line.qty > 1 ? 'them' : 'it'}` : 'Nowhere to get it yet', haggle: null, said: said('buy') } : { head: shop?.name ?? (track ? 'The dealer' : 'The supplier'), text: `asks ${sum.cost}${pocket ? ', out of your own pocket' : ''}`, haggle: open('buy'), said: said('buy') },
       ways, rate, sum, lock, job: jobLine, drop: !npc ? 'Turn down' : can.take ? 'Decline' : 'Drop the job' };
@@ -595,7 +595,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** The order with the deal and the source the player has picked but not sent yet. */
   #picked(o) { return OPEN_FOR_DEAL.has(o.state) && !o.source ? { ...o, deal: this.extra.has(o.id) ? 'extra' : 'off', source: this.#chosen(o) } : o; }
   /** Why the terms cannot be sent as they stand. null: they can. */
-  #unready(o) { const p = this.#picked(o); return !p.source ? 'First choose where it comes from: something of your own, or somebody who trusts you with one.' : dealOf(p) === 'extra' ? this.#extraShut(p) : null; }
+  #unready(o) { const p = this.#picked(o); return !p.source ? (this.#sources(o).length ? 'First choose where it comes from.' : 'It takes one of your own, or a contact who trusts you with one.') : dealOf(p) === 'extra' ? this.#extraShut(p) : null; }
   /** What a Haggle did or could do, for the Fixer whose order it is and the GM. One line per attempt, one button per attempt still open. */
   #haggleView(o, can, isGM) {
     const list = o.track ? asking(o) : o.line.unitPrice * o.line.qty, off = (rank) => buyAfter(list, 1, rank), lines = [], open = [], fixer = game.actors.get(o.fixerActorId), rank = operatorRank(fixer), first = isGM ? (fixer?.name ?? 'The Fixer').split(' ')[0] : 'You';
