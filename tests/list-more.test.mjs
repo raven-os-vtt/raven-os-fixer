@@ -117,3 +117,10 @@ test('a purchase undone before is not in the receipt of the whole again: what is
   await w.gm.executor.gmUndo('j1'); await run(w); const done = w.gm.store.allEvents().filter((e) => e.type === 'refunded' && e.orderId === 'j1').at(-1), eb = Object.fromEntries(done.adjust.filter((x) => x.kind === 'eb').map((x) => [x.actorId, x.amount])), h = done.adjust.find((x) => x.kind === 'hours');
   assert.deepEqual(money(w), [0, 0]); assert.equal(spent(w), 0); assert.deepEqual(eb, { RONIN: 550, ...(before[1] ? { IVARS: -before[1] } : {}) }); assert.equal(h.amount, hours); w.close();
 });
+test("the buyer's browser is not told of the purchases, and still sees where his things are: what goes missing stops the payment", async () => {
+  const w = await start(); await askList(w, [L(RIFLE), L(PISTOL, 5), L(TOOL, 2)]); await lock(w, { L1: OPEN, L2: OPEN, L3: OPEN }); await run(w); await payAll(w);
+  const o = () => job(w), mine = () => w.peon.store.visibleOrders().find((x) => x.id === 'j1'), where = () => w.peon.goods.whereIs(mine()); assert.deepEqual([mine().buys.length, where().at, where().all.map((x) => x.at)], [0, 'fixer', ['fixer', 'fixer', 'fixer']]);
+  await w.steven.store.appendNext('give', 'j1', { attempt: o().attempt, where: 'fixer' }); await w.settle(); const at = where().at; await w.peon.store.appendNext('receive', 'j1', { attempt: 0, total: mine().charge, where: at });
+  const gone = w.A('IVARS').items.find((i) => i.flags?.[MOD]?.part === 'L2'); await w.gm.game.actors.get('IVARS').deleteEmbeddedDocuments('Item', [gone._id]); await w.settle(); await run(w);
+  assert.equal(o().state, 'settling'); assert.deepEqual(money(w)[0], 0); assert.match(o().paused.reason, /Heavy Pistol can't be found/); assert.equal(where().at, 'none'); w.close();
+});

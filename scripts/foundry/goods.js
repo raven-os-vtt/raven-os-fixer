@@ -59,10 +59,20 @@ export function tiedTo(o, orders, held) {
   for (const x of orders) for (const g of x.gave?.items ?? []) if (g.data?.[0]) look(g.data[0], x.id); // an NPC has it: only the record knows
   return [...out.values(), ...(out.size ? [] : maybe.values())];
 }
+/**
+ * The same for the client of a list: his browser is told of no purchase (core/orders.js, forPlayer), but the things themselves carry the mark of the job
+ * and of the line. Without this his "Pay" would say that the goods are nowhere, and that means: he has them already.
+ */
+function unseen(o) {
+  const ours = (i, l) => { const m = mark(i); return typeof m.hold === 'string' && m.hold.startsWith(`${o.id}-`) && (m.part === l.id || m.hold.startsWith(`${o.id}-own_${l.id}-`)); };
+  return o.lines.map((line) => { for (const a of holders(o)) { const items = a.items.filter((i) => ours(i, line)); if (!items.length || amountOf(items) < line.qty * (line.unitSize ?? 1)) continue;
+    return { at: a.id === o.fixerActorId ? 'fixer' : a.id === o.customerActorId ? 'buyer' : 'place', how: a.type === 'character' ? 'with' : 'in', actorId: a.id, name: a.name, stuck: false, items, own: mark(items[0]).hold.includes('-own_'), piece: { line } }; }
+    return { at: 'none', actorId: null, name: null, stuck: false, items: [], own: false, piece: { line } }; });
+}
 /** Where all of the goods are now: { at: 'fixer' | 'buyer' | 'place' | 'none', actorId, name, stuck, items }. */
 export function whereIs(o) {
   if (isList(o)) {
-    const all = pieces(o).map((p) => ({ ...whereIs(p), piece: p, own: isOwn(p) || p.source?.kind === 'own' })), at = new Set(all.map((w) => w.at)), names = [...new Set(all.map((w) => w.name).filter(Boolean))], lost = all.filter((w) => w.at === 'none');
+    const all = !o.buys.length && o.steps.stock ? unseen(o) : pieces(o).map((p) => ({ ...whereIs(p), piece: p, own: isOwn(p) || p.source?.kind === 'own' })), at = new Set(all.map((w) => w.at)), names = [...new Set(all.map((w) => w.name).filter(Boolean))], lost = all.filter((w) => w.at === 'none');
     return { at: lost.length || !all.length ? 'none' : at.size === 1 ? all[0].at : 'place', how: all[0]?.how, actorId: null, name: names.join(' and ') || null, stuck: all.some((w) => w.stuck), items: all.flatMap((w) => w.items), all, lost: lost.map((w) => w.piece.line.name), stuckOn: all.find((w) => w.stuck)?.piece.line.name ?? null };
   }
   const want = o.line.qty * (o.line.unitSize ?? 1);
