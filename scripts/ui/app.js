@@ -972,6 +972,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.track) {
       try { const w = whereIs(o), full = findOrder(o.id) ?? o, own = o.source?.kind === 'own' || isList(o), why = type !== 'give' ? null : isList(o) ? full.buys.filter((b) => b.claim?.plan?.own && b.state === STATE.DELIVERED).map((b) => ownTrouble(forClient(full, b))).find(Boolean) : own ? ownTrouble(full) : null; if (why) throw new Error(why);
         if (type === 'give' && o.npc && isList(o)) { const away = w.all.find((x) => !x.own && x.at !== 'fixer'); if (away) throw new Error(`You need the ${away.piece.line.name} on you to hand it over.`); }
+        if (isList(o) && w.part) throw new Error(`The ${w.lost.join(' and the ')} can't be found any more. ${type === 'give' ? 'Put it back on you or in a stash first.' : `${other} has to put it back first. You have not paid.`}`);
         if (type === 'give' && o.npc && !own && w.at !== 'fixer') throw new Error(`You need the ${o.line.name} on you to hand it over.`);
         await appendNext(type, o.id, { attempt: o.attempt, where: w.at, ...(type === 'receive' ? { total: o.charge } : {}) }, type === 'give' ? `${o.line.name} is ready.` : `Pays ${eb(o.charge)} for ${o.line.name} ×${o.line.qty}.`);
         this.#say(type === 'receive' ? `${eb(o.charge)} for ${o.line.name}. ${executorOnline() ? 'Done.' : 'It goes through when a GM is connected.'}` : o.npc ? `You meet ${o.npc.name}.` : `You told ${game.actors.get(o.customerActorId)?.name} it's ready.`);

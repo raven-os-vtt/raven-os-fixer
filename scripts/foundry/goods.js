@@ -73,7 +73,7 @@ function unseen(o) {
 export function whereIs(o) {
   if (isList(o)) {
     const all = !o.buys.length && o.steps.stock ? unseen(o) : pieces(o).map((p) => ({ ...whereIs(p), piece: p, own: isOwn(p) || p.source?.kind === 'own' })), at = new Set(all.map((w) => w.at)), names = [...new Set(all.map((w) => w.name).filter(Boolean))], lost = all.filter((w) => w.at === 'none');
-    return { at: lost.length || !all.length ? 'none' : at.size === 1 ? all[0].at : 'place', how: all[0]?.how, actorId: null, name: names.join(' and ') || null, stuck: all.some((w) => w.stuck), items: all.flatMap((w) => w.items), all, lost: lost.map((w) => w.piece.line.name), stuckOn: all.find((w) => w.stuck)?.piece.line.name ?? null };
+    return { at: lost.length || !all.length ? 'none' : at.size === 1 ? all[0].at : 'place', how: all[0]?.how, actorId: null, name: names.join(' and ') || null, stuck: all.some((w) => w.stuck), items: all.flatMap((w) => w.items), all, lost: lost.map((w) => w.piece.line.name), part: lost.length > 0 && lost.length < all.length, stuckOn: all.find((w) => w.stuck)?.piece.line.name ?? null };
   }
   const want = o.line.qty * (o.line.unitSize ?? 1);
   for (const a of holders(o)) { const items = a.items.filter((i) => carries(o, i, ['hold'])); if (!items.length || amountOf(items) < want) continue;

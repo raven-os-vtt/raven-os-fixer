@@ -380,7 +380,8 @@ function listTrouble(o) {
   for (const b of o.buys.filter((x) => isOwn(x) && buyDone(x))) { const why = ownTrouble(forClient(o, b)); if (why) return why; }
   const w = whereIs(o), bought = w.all.filter((x) => !x.own); if (w.stuck) return null; // said on its own
   if (o.npc) { const away = bought.find((x) => x.at !== 'fixer'); return away ? `The ${away.piece.line.name} can't be found where it was. You need all of it on you.` : null; }
-  return o.hands.customer?.where !== 'none' && bought.some((x) => x.at === 'none') ? `The ${bought.find((x) => x.at === 'none').piece.line.name} can't be found where it was.` : null;
+  // All of it nowhere, and the client says he has it: it went from hand to hand at the table. One thing nowhere while the rest is there is something else: it is missing.
+  const lost = bought.filter((x) => x.at === 'none'); return lost.length && (o.hands.customer?.where !== 'none' || lost.length < w.all.length) ? `The ${lost[0].piece.line.name} can't be found where it was.` : null;
 }
 
 /** Can these hours be spent, or have they been already? */
