@@ -23,7 +23,7 @@ export async function world({ buyer = 500, fixer = 600, days = 1, stuckMs = 60, 
     items: (id, order) => A(id).items.filter((i) => i.flags?.[MOD]?.order === order).length,
     order: (id, c = gm) => c.store.allOrders().find((o) => o.id === id),
     /** The GM moves the campaign clock on. */
-    async pass(hours) { s.run('gm', { op: 'world', key: 'time', value: s.world.time + hours * 3600 }); await settle(s); await gm.executor.reconcile(); await settle(s); },
+    async pass(hours) { s.run('gm', { op: 'world', key: 'time', value: s.world.time + hours * 3600 }); await settle(s); await (this.gm ?? gm).executor.reconcile(); await settle(s); },
     /** Place and fulfil one Fixer order (nothing settles until a GM client reconciles). */
     async request(id, product = RIFLE, total = product.price) {
       await peon.store.append('request', id, { customerActorId: 'RONIN', fixerActorId: 'IVARS', fixerUserId: 'steven', routeId: 'fixer:IVARS', line: { uuid: product.uuid, name: product.name, img: '', type: product.type, unitPrice: product.price, qty: total / product.price, unitSize: 1 }, total, delivery: { kind: 'inventory' }, live: true }); await settle(s);

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.26.0 (2026-12-29, step C3, branch `requisitions-c3`, local only)
+
+One thing from several places, and a job handed over in parts.
+- **Several places.** Five rifles can come from two or three suppliers, in as many purchases, now or later. "Several places" on a thing opens it; without it an order looks and works as before.
+- **All at once or in parts** is the client's choice: a crewmate ticks it in the Shop or on his order, a GM for an NPC. A job can go from all at once to in parts, not back.
+- **In parts:** the Fixer ticks what he brings and how many, sees what the client pays for it, and sends it. One delivery at a time, each with its own handover, payment and last look at the goods. The units of a thing keep the price that was agreed; odd eurobucks go with the first ones.
+- **The delivery fee** is one amount for the job and goes with the first delivery that goes through. The bonus is paid once. Half an hour for every trip he makes, when he makes it. A list that is delivered all at once charges its trip then too, no longer with the first purchase.
+- **Less than ordered:** the client can say at any time that he does not wait for the rest; the Fixer can on a job in parts. What was delivered stays delivered and paid.
+- **By hand:** one whole delivery can be handed over at the table while others are still open. Not half of one.
+- **Undo** follows what hangs together: this delivery (payment, trip and goods back to the Fixer, still for this client), then this purchase, or everything.
+- The free one from a won Haggle is his. It is offered for the same job and never taken by itself.
+- Requisitions that were under way on 0.25 go on as they were agreed.
+
 ## 0.25.1 (2026-12-29, correction of C2, branch `requisitions-c2-fix`, local only)
 
 From Orrin's review of 0.25.0: a buyer could pay in full while part of the goods was missing or lay in two places.
