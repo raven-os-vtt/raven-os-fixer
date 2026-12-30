@@ -34,17 +34,18 @@ export const gotOf = (o) => linesOf(o).map((l) => ({ part: l.id, qty: l.qty }));
 /** Did the buyer (or a GM for him) say so, for exactly this job? */
 export const saidGot = (o) => { const g = o.hands?.customer?.got, want = gotOf(o); return Array.isArray(g) && g.length === want.length && want.every((w) => g.some((x) => x.part === w.part && x.qty === w.qty)); };
 
+export const BAD = 'Not all of it is together';
 const WHOLE = (l) => (l.want > 1 ? `${l.want} × ${l.name}` : l.name);
 const howMany = (l) => ({ short: `${l.have} of ${l.want} found`, none: l.want > 1 ? `none of ${l.want} found` : 'not found', split: `in ${l.spots.length} places`, away: 'not where it can be handed over', stuck: 'something is loaded or built into it, and has to come out first' }[l.state] ?? '');
 /** For the record, which the GM and both players may read: which thing, and how many. Not where the rest is. null: nothing stands in the way. */
 export function troubleOf(c, said = false) {
   if (c.ok || (c.byHand && said)) return null;
   if (c.byHand) return 'None of the goods can be found. If they changed hands at the table, the buyer has to say so.';
-  const bad = c.lines.filter((l) => l.state !== 'ok'); return `Not all of it is together. ${(bad.length ? bad : c.lines).map((l) => (l.state === 'own' ? l.why.replace(/([^.!?])$/, '$1.') : `${l.name}: ${howMany(l)}.`)).join(' ')}`.trim();
+  const bad = c.lines.filter((l) => l.state !== 'ok'); return `${BAD}. ${(bad.length ? bad : c.lines).map((l) => (l.state === 'own' ? l.why.replace(/([^.!?])$/, '$1.') : `${l.name}: ${howMany(l)}.`)).join(' ')}`.trim();
 }
 
 /**
- * The same in words for one of the people: { bad, byHand, say, lines: Map(id → { text, ok }) }. `bad`: nobody can say ready or pay.
+ * The same in words for one of the people: { bad, byHand, say, lines: Map(id → { text, ok }) }. `bad`: nobody can say ready or pay (`BAD` is the headline for that).
  * `sees(spot)`: may this person be told where that is? The buyer is not told of places he can't open.
  */
 export function tellHandover(c, { me, fixer, buyer, sees = () => true, list = false }) {
@@ -57,10 +58,10 @@ export function tellHandover(c, { me, fixer, buyer, sees = () => true, list = fa
   const off = c.lines.filter((l) => l.state !== 'ok'), split = off.some((l) => l.state === 'short' && l.stack), mine = off.some((l) => l.spots.some((s) => s.at === 'buyer'));
   const end = (t) => t.replace(/([^.!?])$/, '$1.'), what = list ? '' : `${off.map((l) => end(l.state === 'own' ? (hers ? `${l.name} is ${text(l)}` : text(l)) : `${WHOLE(l)}: ${text(l)}`)).join(' ')} `;
   const only = off.every((l) => ['own', 'stuck'].includes(l.state)); // said by the thing itself: nothing to bring together
-  const say = hers ? `${what}Not all of it is together, so there is nothing to pay yet. ${mine ? `You have part of it: get the rest from ${fixer}, or give yours back.` : `${fixer} has to bring it together.`}`
+  const say = hers ? `${what}There is nothing to pay yet. ${mine ? `You have part of it: get the rest from ${fixer}, or give yours back.` : `${fixer} has to bring it together.`}`
     : only ? `${what}Nothing is paid until that is put right.`
-      : his ? `${what}Not all of it is together, so nothing can change hands. ${c.npc ? 'You need all of it on you.' : `Put each thing in one place: on you, in a stash, or with ${buyer}.`}${split ? ' A stack that was split has to be one stack again.' : ''}`
-        : `${what}Not all of it is together, so nothing is paid. It can go on once ${c.npc ? `${fixer} has all of it` : 'each thing is in one place'}. If something is gone for good, the deal has to be ended or undone.`;
+      : his ? `${what}Nothing can change hands yet. ${c.npc ? 'You need all of it on you.' : `Put each thing in one place: on you, in a stash, or with ${buyer}.`}${split ? ' A stack that was split has to be one stack again.' : ''}`
+        : `${what}Nothing is paid yet. It can go on once ${c.npc ? `${fixer} has all of it` : 'each thing is in one place'}. If something is gone for good, the deal has to be ended or undone.`;
   return { bad, byHand: false, say, lines };
 }
 /** What the buyer is asked before he pays for goods that nobody can find any more. */

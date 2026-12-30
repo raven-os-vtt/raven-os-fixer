@@ -4,6 +4,7 @@
  */
 import { asking, dealerPrice, dealerLine, atDealer, onHim, playing, inTrouble, bidLine } from '../core/deal.js';
 import { inTransit, payParts } from '../core/orders.js';
+import { BAD } from '../core/handover.js';
 
 const B = (action, text, kind = '', more = {}) => ({ action, text, kind, ...more });
 /** What each button does, for when someone points at it. By action, or by action and what it is for. */
@@ -40,7 +41,7 @@ export function dealView(o, can, x) {
     note = his ? (o.track.dealer ? 'Your hours are in. When it turns up, the dealer wants to see you.' : 'Your hours are in. It is on its way.') : hers ? `${fixer} is asking around. You pay nothing until you say so yourself.` : "Leave it, or meddle: the dealer's price, how long it takes, or play the dealer yourself."; }
   else if (kind === 'dealer') { label = 'With the dealer'; cls = 'waiting'; note = his ? `${said || 'You put the money down. They look at it, then at you. '}`.trim() : hers ? `${fixer} is getting it for you.` : `You are the dealer. ${fixer} puts ${eb(o.buy?.total ?? 0)} on the table.`; }
   else if (kind === 'funds-fixer' || kind === 'funds-customer') { label = kind === 'funds-fixer' ? 'Short of money' : 'Waiting for the money'; cls = 'waiting'; note = `${wait}${his && can.walk ? ' Get the money, or walk away.' : ''}`; }
-  else if (G?.bad) { label = o.buys || o.line.qty > 1 ? 'Not all of it is together' : 'Where is it?'; cls = 'waiting'; note = `${G.say}${his && !o.npc ? ' If something is gone for good, end the deal.' : ''}`; }
+  else if (G?.bad) { label = o.buys || o.line.qty > 1 ? BAD : 'Where is it?'; cls = 'waiting'; note = `${G.say}${his && !o.npc ? ' If something is gone for good, end the deal.' : ''}`; }
   else if (G?.byHand && !(o.hands.customer?.got)) { label = "It can't be found"; cls = 'waiting'; const it = o.buys || o.line.qty > 1 ? 'them' : 'it', none = o.buys || o.line.qty > 1 ? 'None of it can be found any more.' : `The ${item} can't be found any more.`;
     note = hers ? (o.hands.fixer ? `${none} Did ${fixer} hand ${it} to you at the table? Then say so, and you pay ${due}. If not, don't: ${fixer} or the GM has to sort it out.` : `${none} ${fixer} has to sort it out. You have not paid.`) : his ? (o.hands.fixer ? `${none} ${buyer} has to say that they have ${it}. Nothing is paid until then.` : `${none} If you handed ${it} over at the table, say so: ${buyer} confirms it and pays. Otherwise put ${it} back, or end the deal.`)
       : `${none} If ${buyer} got ${it} from hand to hand, they say so, or you say it for them. If not, undo the deal.`; }

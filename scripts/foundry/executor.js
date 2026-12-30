@@ -50,7 +50,7 @@
 import { MOD, setting, liveAllowed, leadTable, dealTrack, log, warn } from './config.js';
 import { dealerPrice, atDealer, onHim, verdict, mayMove } from '../core/deal.js';
 import { heldOf, tiedTo, whereIs, handover, holdData, moveHeld, takeHeld, release, forClient } from './goods.js';
-import { troubleOf, saidGot, gotOf, tellHandover } from '../core/handover.js';
+import { troubleOf, saidGot, gotOf, tellHandover, BAD } from '../core/handover.js';
 import { isOwn, checkOwn, holdOwn, ownTrouble, restoreOwn, freeOwn } from './own.js';
 import { HOUR, leadOf, onTheWay, etaText } from '../core/transit.js';
 import { categoryOf } from '../core/prices.js';
@@ -814,7 +814,7 @@ export async function gmStand(orderId, side, { byHand = false } = {}) {
   const { order: o } = fresh(orderId);
   if (!HAND_SIDES.includes(side) || !mayI(o, byHand && o.hands.customer ? 'stand-got' : `stand-${side}`)) throw new Stale('That Hand Off has changed. Nothing was sent.');
   const who = side === 'npc' ? o.npc.name : actorName(side === 'fixer' ? o.fixerActorId : o.customerActorId), hand = side === 'customer' && byHand;
-  if (o.track) { const c = handover(o); if (hand ? !c.byHand : !c.ok && !(side === 'fixer' && c.byHand)) throw new Stale(hand ? 'Some of it has turned up again. Look once more. Nothing was sent.' : c.byHand ? `None of it can be found. Say that ${who} has it from hand to hand, or undo the deal.` : tellHandover(c, { me: 'gm', fixer: actorName(o.fixerActorId), buyer: o.npc?.name ?? actorName(o.customerActorId) }).say); }
+  if (o.track) { const c = handover(o); if (hand ? !c.byHand : !c.ok && !(side === 'fixer' && c.byHand)) throw new Stale(hand ? 'Some of it has turned up again. Look once more. Nothing was sent.' : c.byHand ? `None of it can be found. Say that ${who} has it from hand to hand, or undo the deal.` : `${BAD}. ${tellHandover(c, { me: 'gm', fixer: actorName(o.fixerActorId), buyer: o.npc?.name ?? actorName(o.customerActorId) }).say}`); }
   await append('stand', o.id, { side, attempt: o.attempt, ...(hand ? { got: gotOf(o), total: o.charge } : {}) }, o.attempt * 10 + HAND_SIDES.indexOf(side) + (hand ? 5 : 0), `${game.user.name} ${hand ? `says that ${who} has all of it, from hand to hand` : `accepts the Hand Off for ${who}`}.`);
   scheduleReconcile('hand off', 50);
 }

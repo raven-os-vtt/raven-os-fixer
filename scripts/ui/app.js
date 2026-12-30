@@ -46,7 +46,7 @@ import { placeOf, gmStep, seekStep, gigDeck } from './deck-view.js';
 import { goLook } from './look.js';
 import { hasDealer, dealerPrice, asking, trackOf, dealerLine, paidDealer, playing, stage, onHim } from '../core/deal.js';
 import { whereIs, handover } from '../foundry/goods.js';
-import { tellHandover, handText, gotOf } from '../core/handover.js';
+import { tellHandover, handText, gotOf, BAD } from '../core/handover.js';
 import { registry } from '../foundry/registry.js';
 import { tasks as homeRows } from '../foundry/console.js';
 
@@ -71,13 +71,13 @@ const phoneLook = () => deckOn() && !!book()?.sections;
 /** A buyer's own order that waits for them. */
 /** Deck: something a Fixer gets for himself. */
 const selfOrder = (o) => !!o.fixerUserId && o.fixerUserId === o.customerUserId;
-const mineNow = (v) => !!(v.can.accept || v.can.receive || v.can['out-yes']);
+const mineNow = (v) => !!(v.can.accept || v.can.receive || v.can.got || v.can['out-yes']);
 const world = () => Number(game.time?.worldTime) || 0;
 /** Until the Fixer sends the job, the deal shown is the one picked on screen. */
 const OPEN_FOR_DEAL = new Set([STATE.REQUESTED, STATE.ACCEPTED, STATE.REVISED, STATE.APPROVAL]);
 /** In a list: what this person can do something about, then what is still going on, then what is done. Newest first within each. */
 const DONE = new Set([STATE.DELIVERED, STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED, STATE.ENDED]);
-const openFirst = (list) => { const rank = (v) => (v.can.accept || v.can.receive || v.can.give || v.can.buy || v.can.fine || v.can['out-yes'] ? 0 : v.done ? 2 : 1); return list.map((v, i) => [v, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([v]) => v); };
+const openFirst = (list) => { const rank = (v) => (v.can.accept || v.can.receive || v.can.got || v.can.give || v.can.bring || v.can.buy || v.can.fine || v.can['out-yes'] ? 0 : v.done ? 2 : 1); return list.map((v, i) => [v, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([v]) => v); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const cap1 = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 const spanless = (h) => (h ? `here in ${spanText(h)}` : 'here at once');
@@ -247,7 +247,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const desk = openFirst(orders.filter((o) => o.fixerUserId === user.id && !(deckOn() && selfOrder(o))).map(view));
     const jobs = visibleGigs(), gigViews = jobs.map((g) => this.#gigView(g, isGM));
     const resting = (o) => { const w = eyeOf(o.id); return !!w && !w.hit; }; // he keeps an eye out: it waits for a way, not for him
-    const waiting = (o) => o.can.fulfil || o.can.take || o.can.handover || o.list?.needs || (o.deal && (o.can.buy || o.can.give || o.can.fine || o.can['out-yes']));
+    const waiting = (o) => o.can.fulfil || o.can.take || o.can.handover || o.list?.needs || (o.deal && (o.can.buy || o.can.give || o.can.bring || o.can.fine || o.can['out-yes']));
     const holding = desk.filter((o) => o.hand && !waiting(o)), todo = desk.filter(waiting), queue = isGM ? gmQueue(orders, { now: serverNow() }).map(view) : [];
     for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => mineNow(o) || (deckOn() && waiting(o))).length, desk: todo.filter((o) => !resting(o)).length + holding.filter((o) => o.can.give).length, gm: queue.length, gigs: gigViews.filter((g) => g.calls).length, watch: watches(actor?.id).filter((w) => !w.of && w.hit).length }[t.id] || null; }
 
@@ -558,8 +558,11 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (isGM && o.kept && !hand) note = `${note} You are holding this deal: it will wait for you at the Hand Off.`.trim();
     let deal = null;
     if (o.track && (o.state === STATE.SETTLING || (isGM && can.undo))) {
-      const me = isGM ? 'gm' : o.fixerUserId === game.user.id ? 'fixer' : 'customer', nm = (id) => first(id);
-      deal = dealView(o, can, { me, fixer: nm(o.fixerActorId), buyer: npc ? npc.name : nm(o.customerActorId), eb, online, where: o.steps.stock && o.state === STATE.SETTLING ? whereIs(findOrder(o.id) ?? o) : null, own: o.source?.kind === 'own' || !!o.exact, goods: onHim(o) ? this.#goodsOf(o, me) : null, count: unitsIn(linesOf(o)), wait: o.paused ? why(o.paused) : '', extra: this.extra.has(o.id) && extraOpen(o) });
+      const me = isGM ? 'gm' : o.fixerUserId === game.user.id ? 'fixer' : 'customer', nm = (id) => first(id), G = onHim(o) ? this.#goodsOf(o, me) : null;
+      // What nobody can do while something is missing calls nobody; what the Fixer has to bring together calls him.
+      if (G?.bad) for (const a of ['receive', 'give', 'got', 'fine', 'stand-fixer', 'stand-customer', 'stand-got']) delete can[a]; else if (!G?.byHand) { delete can.got; delete can['stand-got']; }
+      if (G && me === 'fixer' && G.bad) can.bring = true;
+      deal = dealView(o, can, { me, fixer: nm(o.fixerActorId), buyer: npc ? npc.name : nm(o.customerActorId), eb, online, where: o.steps.stock && o.state === STATE.SETTLING ? whereIs(findOrder(o.id) ?? o) : null, own: o.source?.kind === 'own' || !!o.exact, goods: G, count: unitsIn(linesOf(o)), wait: o.paused ? why(o.paused) : '', extra: this.extra.has(o.id) && extraOpen(o) });
       if (o.state === STATE.SETTLING) { label = deal.label; cls = deal.cls; note = deal.note; }
     }
     if (o.state === STATE.ENDED) { cls = 'resolved'; note = endedText(o, { me: isGM ? 'gm' : o.fixerUserId === game.user.id ? 'fixer' : 'customer', fixer: first(o.fixerActorId), buyer: npc ? npc.name : first(o.customerActorId), eb }); }
@@ -978,7 +981,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (o.track) {
       try { const c = handover(o); // counted now, not when the window was drawn: an offer that is still on screen is no proof
         if (type === 'receive' && c.byHand) return await this.#gotIt(o);
-        if (!c.ok && !c.byHand) { this.render(); throw new Error(`${tellHandover(c, { me: type === 'give' ? 'fixer' : 'customer', fixer: other, buyer: o.npc?.name ?? other, sees: () => type === 'give' }).say}${type === 'receive' ? ' You have not paid.' : ''}`); }
+        if (!c.ok && !c.byHand) { this.render(); throw new Error(`${BAD}. ${tellHandover(c, { me: type === 'give' ? 'fixer' : 'customer', fixer: other, buyer: o.npc?.name ?? other, sees: () => type === 'give' }).say}${type === 'receive' ? ' You have not paid.' : ''}`); }
         const w = whereIs(findOrder(o.id) ?? o);
         await appendNext(type, o.id, { attempt: o.attempt, where: w.at, ...(type === 'receive' ? { total: o.charge } : {}) }, type === 'give' ? `${o.line.name} is ready.` : `Pays ${eb(o.charge)} for ${o.line.name} ×${o.line.qty}.`);
         this.#say(type === 'receive' ? `${eb(o.charge)} for ${o.line.name}. ${executorOnline() ? 'Done.' : 'It goes through when a GM is connected.'}` : o.npc ? `You meet ${o.npc.name}.` : `You told ${game.actors.get(o.customerActorId)?.name} it's ready.`);
