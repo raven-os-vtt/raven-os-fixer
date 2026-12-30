@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.25.1 (2026-12-29, correction of C2, branch `requisitions-c2-fix`, local only)
+
+From Orrin's review of 0.25.0: a buyer could pay in full while part of the goods was missing or lay in two places.
+- **Every unit is counted, thing by thing, once.** The window that offers "It's ready" or "Pay", the rows on Home, the cards and the GM's browser that settles all ask the same check (`core/handover.js`). Before, a thing of which not all lay in one place counted as "nowhere", and when that was so for everything it passed for handed over by hand. This also concerned an order for several of one thing, since 0.13.
+- While something is missing or lies in several places nobody can say ready or pay. Each thing says how many are where, and what to do. Put together again, the deal goes on by itself and is paid once.
+- **Handed over at the table:** only when not one mark of the job is left anywhere. The buyer is then asked, with every thing, its number and the amount. An ordinary "Pay" is never taken for that. A GM can say it for him. Something of the Fixer's own can't go that way.
+- The last look is right before the money moves. Goods that vanish between the payment and the handover stop the deal for a GM; it was closed as delivered.
+- A GM can no longer answer for a client, a buyer or a Fixer while something is missing.
+- More of a stack than was asked for stays with the Fixer; it was deleted. Goods given to a mook are found.
+- A list says when its price is settled: with the first thing that is locked in.
+
 ## 0.25.0 (2026-12-29)
 
 Several things on one requisition (step C2).

@@ -5,6 +5,7 @@
  */
 import { MOD, setting } from '../foundry/config.js';
 import { visibleOrders } from '../foundry/store.js';
+import { goodsState } from '../foundry/goods.js';
 import { snapshot, pingFor, waitingFor, searchPings, needsYou, soundFor } from '../core/pings.js';
 import { gigShot, gigPing } from '../core/gigs.js';
 import { gigs, playerName } from '../foundry/gigs.js';
@@ -38,7 +39,7 @@ export function look() {
 /** On coming in: what was already waiting, in a line or two. */
 /** Jobs he keeps an eye out for wait for a way, not for him. */
 let resting = () => false; export const restingBy = (fn) => { resting = fn; };
-export const catchUp = (open) => { for (const p of waitingFor(visibleOrders().filter((o) => !resting(o.id)), { userId: game.user.id, isGM: game.user.isGM })) announce(p, open); };
+export const catchUp = (open) => { for (const p of waitingFor(visibleOrders().filter((o) => !resting(o.id) && !(o.customerUserId === game.user.id && goodsState(o) === 'bad')), { userId: game.user.id, isGM: game.user.isGM })) announce(p, open); };
 /** Records changed: look again once the burst is over. */
 export function watchPings(open) {
   clearTimeout(soon); soon = setTimeout(() => { for (const p of look()) announce(p, open); }, 150);

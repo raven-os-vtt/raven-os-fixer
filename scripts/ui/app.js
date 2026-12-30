@@ -25,7 +25,7 @@ import { fillGigPayout } from '../foundry/payout.js';
 import { delayForm, timesForm } from './dates.js';
 import { operatorCap } from '../core/reach.js';
 import { book, personOf, trusts } from '../foundry/people.js';
-import { mayTakeFrom, ownChoices, ownTrouble } from '../foundry/own.js';
+import { mayTakeFrom, ownChoices } from '../foundry/own.js';
 import { watches, eyeOf, eyeKept, watchFor, watchingFor, keepWatching, stopWatching, shareWatch, crewmates } from '../foundry/watch.js';
 import { watchDeck } from './watch-view.js';
 import { ownText, special } from '../core/own.js';
@@ -35,7 +35,7 @@ import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, canWithdraw, gmQueue, l
 import { offerFigures } from '../foundry/offers.js';
 import { rollHaggle } from '../foundry/haggle.js';
 import { saleAfter, buyAfter, buyDeal, extraAllowed, extraOpen, dealOf, dealHolds, coversOf, coversList, wonPrice, triedWith } from '../core/haggle.js';
-import { supplierOf, isList, withBuys, linesOf, lineText, linePrice, listTotal, isOpenSupplier, LIST_MAX } from '../core/requisition.js';
+import { supplierOf, isList, withBuys, linesOf, lineText, unitsIn, linePrice, listTotal, isOpenSupplier, LIST_MAX } from '../core/requisition.js';
 import { buyOf, openLines, canChoose, termsFor, nextBuy } from '../core/job.js';
 import { draftOf, lockOf, bestShelf, sourceOf, lineState, supplierTalk, otherTries, sharesOf, sellerName, dealerOf, goodsText, goodsBrief } from './list-view.js';
 import { postList, noLists } from '../foundry/lists.js';
@@ -44,8 +44,9 @@ import { npcOfferForm } from './offer-form.js';
 import { dealView, endedText, boughtOf } from './deal-view.js';
 import { placeOf, gmStep, seekStep, gigDeck } from './deck-view.js';
 import { goLook } from './look.js';
-import { hasDealer, dealerPrice, asking, trackOf, dealerLine, paidDealer, playing, stage } from '../core/deal.js';
-import { whereIs, forClient } from '../foundry/goods.js';
+import { hasDealer, dealerPrice, asking, trackOf, dealerLine, paidDealer, playing, stage, onHim } from '../core/deal.js';
+import { whereIs, handover } from '../foundry/goods.js';
+import { tellHandover, handText, gotOf } from '../core/handover.js';
 import { registry } from '../foundry/registry.js';
 import { tasks as homeRows } from '../foundry/console.js';
 
@@ -141,7 +142,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       haggle: FixerApp.#haggle, look: FixerApp.#look, callOff: FixerApp.#callOff, merchantEdit: FixerApp.#merchantEdit, merchantRetire: FixerApp.#merchantRetire, grant: FixerApp.#grant, take: FixerApp.#take, handover: FixerApp.#handover, npcOffer: FixerApp.#npcOffer,
       fulfil: FixerApp.#fulfil, reprice: FixerApp.#reprice, refuse: FixerApp.#refuse, lock: FixerApp.#lock, way: FixerApp.#way, jobRate: FixerApp.#jobRate, hoursHelp: FixerApp.#hoursHelp,
       approve: FixerApp.#gm, reject: FixerApp.#gm, closeOrder: FixerApp.#gm, openItem: FixerApp.#openItem,
-      receive: FixerApp.#hand, give: FixerApp.#hand, buy: FixerApp.#buy, walk: FixerApp.#walk, outAsk: FixerApp.#out, outYes: FixerApp.#out, outNo: FixerApp.#out, outBack: FixerApp.#out,
+      receive: FixerApp.#hand, give: FixerApp.#hand, byHand: FixerApp.#byHand, buy: FixerApp.#buy, walk: FixerApp.#walk, outAsk: FixerApp.#out, outYes: FixerApp.#out, outNo: FixerApp.#out, outBack: FixerApp.#out,
       asks: FixerApp.#asks, bid: FixerApp.#bid, answer: FixerApp.#answer, fine: FixerApp.#fine, rate: FixerApp.#rate, dealer: FixerApp.#dealer, undealer: FixerApp.#dealer, move: FixerApp.#move, undo: FixerApp.#undo, stand: FixerApp.#stand, keep: FixerApp.#keep, letgo: FixerApp.#keep, calloff: FixerApp.#panelOpen, callOffGo: FixerApp.#callOffGo,
       clearDone: FixerApp.#clearDone, showDone: FixerApp.#showDone, newOrder: FixerApp.#newOrder, stock: FixerApp.#stock, stockAdd: FixerApp.#stockAdd, stockReset: FixerApp.#stockReset, fold: FixerApp.#foldAll,
       arrive: FixerApp.#arrive, delay: FixerApp.#delay, stop: FixerApp.#stop, meet: FixerApp.#meet, times: FixerApp.#times, goto: FixerApp.#goTo,
@@ -508,6 +509,9 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.basketShown = { total, to: to?.actorId ?? null, ready };
     return { in: this.basketIn, n, words: plural(n, 'item'), items: lines.map((l) => ({ uuid: l.uuid, name: l.name, img: l.img, qty: l.qty, per: l.qty > 1 ? `${eb(l.unitPrice)} each` : 'Market price', price: eb(linePrice(l)) })), total: eb(total), to: fixers.map((f) => ({ id: f.actorId, name: f.name, on: f.actorId === to?.actorId })), many: fixers.length > 1, ready, who: to?.name.split(' ')[0] ?? null, why: ready ? null : lines.length < 2 ? 'Put another thing on it. For one thing, ask for it by itself.' : !to ? 'Say who you ask.' : 'Take off what is gone.', for: actor.name, wealth: eb(actor.system?.wealth?.value ?? 0) };
   }
+  /** Is all of it there to change hands, in this person's words: the one count the settlement goes by too (foundry/goods.js, handover). */
+  #goodsOf(o, me) { const first = (id) => (game.actors.get(id)?.name ?? 'Someone').split(' ')[0];
+    return tellHandover(handover(o), { me, fixer: first(o.fixerActorId), buyer: o.npc ? o.npc.name : first(o.customerActorId), list: isList(o) && deckOn(), sees: (s) => me !== 'customer' || !!game.actors.get(s.actorId)?.testUserPermission(game.user, 'LIMITED') }); }
   #orderView(o, { online, isGM }) {
     const acts = actionsFor(o, { userId: game.user.id, isGM });
     const can = Object.fromEntries(acts.map((a) => [a, true]));
@@ -555,7 +559,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     let deal = null;
     if (o.track && (o.state === STATE.SETTLING || (isGM && can.undo))) {
       const me = isGM ? 'gm' : o.fixerUserId === game.user.id ? 'fixer' : 'customer', nm = (id) => first(id);
-      deal = dealView(o, can, { me, fixer: nm(o.fixerActorId), buyer: npc ? npc.name : nm(o.customerActorId), eb, online, where: o.steps.stock && o.state === STATE.SETTLING ? whereIs(o) : null, own: o.source?.kind === 'own' || !!o.exact, wait: o.paused ? why(o.paused) : '', extra: this.extra.has(o.id) && extraOpen(o) });
+      deal = dealView(o, can, { me, fixer: nm(o.fixerActorId), buyer: npc ? npc.name : nm(o.customerActorId), eb, online, where: o.steps.stock && o.state === STATE.SETTLING ? whereIs(findOrder(o.id) ?? o) : null, own: o.source?.kind === 'own' || !!o.exact, goods: onHim(o) ? this.#goodsOf(o, me) : null, count: unitsIn(linesOf(o)), wait: o.paused ? why(o.paused) : '', extra: this.extra.has(o.id) && extraOpen(o) });
       if (o.state === STATE.SETTLING) { label = deal.label; cls = deal.cls; note = deal.note; }
     }
     if (o.state === STATE.ENDED) { cls = 'resolved'; note = endedText(o, { me: isGM ? 'gm' : o.fixerUserId === game.user.id ? 'fixer' : 'customer', fixer: first(o.fixerActorId), buyer: npc ? npc.name : first(o.customerActorId), eb }); }
@@ -570,6 +574,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const pend = o.pending && !DONE.has(o.state) ? { ...o.pending, was: eb(o.pending.original), now: eb(o.pending.total), delta: `${o.pending.delta >= 0 ? '+' : '−'}${eb(Math.abs(o.pending.delta))}` } : null;
     const haggle = o.fixerActorId && !list ? this.#haggleView(o, can, isGM) : null;
     if (list?.talking) { label = 'Negotiation'; note = ''; }
+    if (list && !isGM && o.customerUserId === game.user.id && o.state === STATE.REQUESTED) note = `Waiting for ${first(o.fixerActorId)}. Until the first thing is locked in, ${first(o.fixerActorId)} can still ask you for another price. After that it stands.`;
     const nego = !list && !isGM && o.fixerUserId === game.user.id && [STATE.REQUESTED, STATE.ACCEPTED].includes(o.state) && (can.take || can.handover || can.fulfil) ? this.#negoView(o, can, { offer, haggle, job }) : null;
     if (nego) { label = 'Negotiation'; if (!o.returned) note = ''; const w = eyeOf(o.id); if (w && this.#mayWait(o)) { label = w.hit ? 'A way opened' : 'Keeping an eye out'; note = w.hit ? `${w.hit} Choose it below, or keep watching.` : `${w.gone ? 'This is not sold here any more, so nothing can turn up.' : `Nothing new yet.${w.there.length ? ` You know about: ${w.there.map((x) => x.where).join(', ')}.` : ''}`}${note ? ` ${note}` : ''}`; } }
     return { id: o.id, nego, list, done: DONE.has(o.state), name: o.line.name, img: o.line.img, qty: o.line.qty, uuid: o.line.uuid, total: eb(npc ? goodsPay(o) : o.authorizedTotal), charge: o.charge === null ? null : eb(o.charge),
@@ -688,10 +693,11 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   #listView(o, can, { isGM, online, why, first, userOf }) {
     const his = !isGM && o.fixerUserId === game.user.id, me = isGM ? 'gm' : his ? 'fixer' : 'customer', fixer = first(o.fixerActorId), over = DONE.has(o.state), talking = his && (can.take || can.handover || can.fulfil), choose = his && (talking || canChoose(o)) && openLines(o).length > 0;
-    const D = choose ? this.#draft(o) : null, goods = o.npc ? goodsPay(o) : Math.min(o.charge ?? o.authorizedTotal, this.less.get(o.id) ?? o.authorizedTotal), shares = sharesOf(o, goods), shopOf = (s) => this.#shopOf(s), where = o.steps.stock || over ? null : whereIs(o), spots = o.state === STATE.SETTLING ? (where ?? whereIs(o)).all ?? [] : [], when = (eta) => etaText(eta, world());
+    const D = choose ? this.#draft(o) : null, goods = o.npc ? goodsPay(o) : Math.min(o.charge ?? o.authorizedTotal, this.less.get(o.id) ?? o.authorizedTotal), shares = sharesOf(o, goods), shopOf = (s) => this.#shopOf(s), spots = o.state === STATE.SETTLING ? whereIs(me === 'customer' ? findOrder(o.id) ?? o : o).all ?? [] : [], G = !over && o.state === STATE.SETTLING && !o.steps.wallet && (o.steps.stock || (me !== 'customer' && spots.length)) ? this.#goodsOf(o, me) : null, when = (eta) => etaText(eta, world());
     const items = o.lines.map((l) => {
       const w = D?.picks.get(l.id), ways = D?.ways.get(l.id), key = `${o.id}/${l.id}`, free = !buyOf(o, l.id), opens = !!ways && free;
-      const st = over ? { text: '', tone: '', done: false, note: null } : me === 'customer' ? (o.steps.stock && spots.find((x) => x.piece.line.id === l.id)?.at === 'none' ? { text: "Can't be found right now", tone: 'amber', done: false } : o.have?.includes(l.id) ? { text: `${fixer} has it`, tone: 'green', done: true } : { text: o.claim ? 'Not there yet' : '', tone: 'dim', done: false }) : lineState(o, l, { me, fixer, shopOf, when, why, w, wayText: opens ? this.#wayText(o, l, w, ways, D.draft.find((b) => b.lines.some((x) => x.id === l.id))) : null, spot: spots.find((x) => x.piece.line.id === l.id) });
+      const g = G?.lines.get(l.id), lost = g && !g.ok && (o.steps.stock || spots.some((x) => x.piece.line.id === l.id)) && !o.hands.customer?.got; // what has been brought and is not (all) there: in numbers, and where the rest is
+      const st = over ? { text: '', tone: '', done: false, note: null } : lost ? { text: cap1(g.text), tone: 'amber', done: false, note: null } : me === 'customer' ? (o.have?.includes(l.id) ? { text: `${fixer} has it`, tone: 'green', done: true } : { text: o.claim ? 'Not there yet' : '', tone: 'dim', done: false }) : lineState(o, l, { me, fixer, shopOf, when, why, w, wayText: opens ? this.#wayText(o, l, w, ways, D.draft.find((b) => b.lines.some((x) => x.id === l.id))) : null, spot: spots.find((x) => x.piece.line.id === l.id) });
       return { id: key, uuid: l.uuid, name: l.qty > 1 ? `${l.qty} × ${l.name}` : l.name, img: l.img, price: eb(shares.get(l.id)), ...st, opens, open: opens && this.itemOpen.has(key), sources: opens && this.itemOpen.has(key) ? this.#lineSources(o, l, ways, w) : null, exact: me === 'customer' ? this.#exactLine(o, l) : null };
     });
     const list = { id: o.id, below: !choose && !over && (!!o.steps.stock || !!can['out-yes'] || !!can.accept || [STATE.REVIEW, STATE.RECONCILE, STATE.ATTENTION].includes(o.state)), says: [me === 'customer' ? 'What you asked for' : 'What they want', over ? 'Agreed' : me === 'customer' ? 'You pay' : 'They pay'], goods: goodsBrief(o.lines), items, talking, choose, buys: me === 'customer' ? [] : o.buys.map((b) => this.#buyCard(o, b, { me, isGM, online, why, fixer, shopOf })).filter(Boolean), haggle: null, bar: null };
@@ -721,7 +727,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     // While something is missing he carries what it has cost so far (D51): it is his loss if the rest never turns up.
     const paid = o.buys.filter((b) => b.steps.buy && b.state !== STATE.REFUNDED).reduce((x, b) => x + paidDealer(b), 0), worked = o.buys.filter((b) => b.claim && b.state !== STATE.REFUNDED).reduce((x, b) => x + (b.hours ?? 0), 0), carry = o.claim ? ` So far you have put in ${eb(paid)} and ${worked} work hours.` : '';
     const missing = left.length ? `${n ? `Not in this: ${left.map((l) => l.name).join(', ')}. ` : ''}${buyer} gets nothing and pays nothing until you have all of it.${carry}` : null, none = !n && left.every((l) => !(D.ways.get(l.id) ?? []).some((x) => !x.no));
-    list.client = talking ? { name: buyer, text: o.npc ? `${buyer} pays ${eb(goodsPay(o))} for all of it, handed over together` : `${buyer} pays up to ${eb(terms.total)} for all of it, handed over together`, reprice: !o.npc && !!can.revise } : null;
+    list.client = talking ? { name: buyer, text: `${o.npc ? `${buyer} pays ${eb(goodsPay(o))}` : `${buyer} pays up to ${eb(terms.total)}`} for all of it, handed over together. The first thing you lock in settles this price${o.npc ? ': no Haggle with them after that' : ': no asking for more after that'}.`, reprice: !o.npc && !!can.revise } : null;
     list.bar = { title: !n ? `Still to find: ${left.map((l) => l.name).join(', ')}` : left.length ? `${eb(cost)} for ${n} of ${D.open.length} things` : `You ${net < 0 ? 'lose' : 'make'} ${eb(Math.abs(net))}`, good: !left.length && (net > 0 || (net === 0 && extras > 0)), bad: !left.length && net < 0, keeps: extras ? `and keep ${extras} extra` : null,
       text: left.length ? missing : `They pay ${eb(pay)}. It costs you ${eb(cost + before)}${hours ? ` and ${o.claim ? 'another ' : ''}${hours} work hours` : ''}.${gives.length ? ` You give up ${gives.join(' and ')}.` : ''}`, off: none ? null : off, shut: !n || !!off, quiet: !talking && !n, lock: `${left.length && n ? `Lock in ${n} of ${D.open.length}` : 'Lock it in'}${hours ? ` · ${hours}h` : ''}`, drop: talking && can.refuse ? (!o.npc ? 'Turn down' : can.take ? 'Decline' : 'Drop the job') : null };
     list.job = this.#jobLine(this.#account(actor), hours); this.listShown.set(o.id, JSON.stringify(lockOf(D.draft, terms)));
@@ -970,10 +976,10 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.busy) return; this.busy = true;
     const other = type === 'give' ? game.actors.get(o.customerActorId)?.name : game.actors.get(o.fixerActorId)?.name, last = handsLeft(o).length === 1;
     if (o.track) {
-      try { const w = whereIs(o), full = findOrder(o.id) ?? o, own = o.source?.kind === 'own' || isList(o), why = type !== 'give' ? null : isList(o) ? full.buys.filter((b) => b.claim?.plan?.own && b.state === STATE.DELIVERED).map((b) => ownTrouble(forClient(full, b))).find(Boolean) : own ? ownTrouble(full) : null; if (why) throw new Error(why);
-        if (type === 'give' && o.npc && isList(o)) { const away = w.all.find((x) => !x.own && x.at !== 'fixer'); if (away) throw new Error(`You need the ${away.piece.line.name} on you to hand it over.`); }
-        if (isList(o) && w.part) throw new Error(`The ${w.lost.join(' and the ')} can't be found any more. ${type === 'give' ? 'Put it back on you or in a stash first.' : `${other} has to put it back first. You have not paid.`}`);
-        if (type === 'give' && o.npc && !own && w.at !== 'fixer') throw new Error(`You need the ${o.line.name} on you to hand it over.`);
+      try { const c = handover(o); // counted now, not when the window was drawn: an offer that is still on screen is no proof
+        if (type === 'receive' && c.byHand) return await this.#gotIt(o);
+        if (!c.ok && !c.byHand) { this.render(); throw new Error(`${tellHandover(c, { me: type === 'give' ? 'fixer' : 'customer', fixer: other, buyer: o.npc?.name ?? other, sees: () => type === 'give' }).say}${type === 'receive' ? ' You have not paid.' : ''}`); }
+        const w = whereIs(findOrder(o.id) ?? o);
         await appendNext(type, o.id, { attempt: o.attempt, where: w.at, ...(type === 'receive' ? { total: o.charge } : {}) }, type === 'give' ? `${o.line.name} is ready.` : `Pays ${eb(o.charge)} for ${o.line.name} ×${o.line.qty}.`);
         this.#say(type === 'receive' ? `${eb(o.charge)} for ${o.line.name}. ${executorOnline() ? 'Done.' : 'It goes through when a GM is connected.'}` : o.npc ? `You meet ${o.npc.name}.` : `You told ${game.actors.get(o.customerActorId)?.name} it's ready.`);
       } catch (e) { this.#say(e.message); } finally { this.busy = false; } return;
@@ -982,6 +988,20 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this.sayFor = last ? null : o.id; this.#say(!last ? `You're ready. ${other} still has to accept.` : o.kept ? 'You are both ready. The GM is holding this one for now.' : executorOnline() ? 'You are both ready. It changes hands now.' : 'You are both ready. It changes hands when a GM is connected.');
     } catch (e) { this.#say(e.message); } finally { this.busy = false; }
   }
+  /**
+   * Nobody can find any of it any more. If it went from hand to hand at the table only he can know: he reads what and how much once more, and that is what he
+   * says yes to (core/handover.js). The GM's browser counts again before it takes a eurobuck: should some of it turn up, his word is not enough.
+   */
+  async #gotIt(o0) {
+    const o = o0 && this.#order(o0.id), gm = game.user.isGM, may = (x) => actionsFor(x, { userId: game.user.id, isGM: gm }), can = (x) => x && may(x).some((a) => (gm ? ['stand-customer', 'stand-got'] : ['receive', 'got']).includes(a)) && handover(x).byHand; if (!can(o)) { this.#say('That has changed. Look once more. Nothing was sent.'); return; }
+    const t = handText(o), it = t.n > 1 ? `all ${t.n} items` : 'it', name = (id) => esc((game.actors.get(id)?.name ?? 'Someone').split(' ')[0]), buyer = name(o.customerActorId), who = gm ? `${buyer} has` : 'You have', due = eb(o.charge);
+    if (!(await DialogV2.confirm({ window: { title: gm ? 'Did they get it by hand?' : 'Did you get it by hand?' }, classes: ['ros'], position: { width: 420 }, rejectClose: false, yes: { label: gm ? `${buyer} has ${it} · Pay ${due}` : `I received ${it} by hand · Pay ${due}` }, no: { label: 'No, not yet', default: true },
+      content: `<div class="ros-root ros-pad"><p>None of this can be found any more. Only say yes if ${name(o.fixerActorId)} handed all of it over at the table:</p><ul>${t.goods.map((g) => `<li>${esc(g)}</li>`).join('')}</ul><p>${who} all of that, and ${gm ? `${buyer} pays` : 'you pay'} <b>${due}</b>. Nothing more is handed over after this.</p></div>` }))) return;
+    const now = this.#order(o.id); if (!can(now) || now.charge !== o.charge) { this.#say('That has changed. Look once more. Nothing was sent.'); return; }
+    if (gm) await gmStand(o.id, 'customer', { byHand: true }); else await appendNext('receive', o.id, { attempt: now.attempt, where: 'none', total: now.charge, got: gotOf(now) }, `Has ${t.goods.join(', ')} from hand to hand. Pays ${due}.`);
+    this.#say(gm ? 'Written down. The deal goes on.' : executorOnline() ? `You have it. ${due} paid.` : `You said that you have it. ${due} goes through when a GM is connected.`);
+  }
+  static #byHand(ev, el) { return this.#do(() => this.#gotIt(this.#order(el.dataset.id))); }
   /* ---- the deal track ---- */
   #may(el, what) { const o = this.#order(el.dataset.id); if (!o || !actionsFor(o, { userId: game.user.id, isGM: game.user.isGM }).includes(what)) throw new Error('That deal has changed. Nothing was sent.'); return o; }
   /** The Fixer pays the dealer: exactly what the button said. */

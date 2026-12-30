@@ -80,10 +80,12 @@ const elsewhere = (o, f) => f?.key === 'hold' && thirdParty(o, f.actor);
 /** Why it cannot go from where it is right now. The buyer having it already is fine: then he only pays. */
 const reach = (o, f) => (f.actor.id === o.customerActorId || mayTakeFrom(f.actor, o.fixerActorId, o.fixerUserId) ? null : f.actor.type === 'character' ? `is with ${f.actor.name} now. Get it back first, or end the deal.` : `is in ${f.actor.name}, and you can't take things from there now. Move it, or end the deal.`);
 /** What stands in the way of handing it over, as things are: something loaded, or not what was agreed. null: nothing. */
-export function ownTrouble(o) {
-  for (const p of planOf(o)?.items ?? []) { const f = one(o, p.id, ['hold']); if (!f) return `${p.name} can't be found where it was.`; const far = reach(o, f); if (far) return `${p.name} ${far}`; const t = changedText(p, f.item, f.list) ?? (blocked(f.item, f.list, { mod: MOD, orderId: o.id, worn: f.actor.id === o.fixerActorId }) || null); if (t) return t.startsWith(p.name) ? t : `${p.name}: ${t}`; if (p.n !== null && amountOf(f.item) !== p.n) return `There are ${amountOf(f.item)} of ${p.name} now, not ${p.n}.`; }
+export function ownTrouble(o, { moved = false } = {}) {
+  for (const p of planOf(o)?.items ?? []) { if (moved && one(o, p.id, ['order'])) continue; const f = one(o, p.id, ['hold']); if (!f) return `${p.name} can't be found where it was.`; const far = reach(o, f); if (far) return `${p.name} ${far}`; const t = changedText(p, f.item, f.list) ?? (blocked(f.item, f.list, { mod: MOD, orderId: o.id, worn: f.actor.id === o.fixerActorId }) || null); if (t) return t.startsWith(p.name) ? t : `${p.name}: ${t}`; if (p.n !== null && amountOf(f.item) !== p.n) return `There are ${amountOf(f.item)} of ${p.name} now, not ${p.n}.`; }
   return null;
 }
+/** The buyer has every one of them already. */
+export const ownMoved = (o) => { const l = planOf(o)?.items ?? []; return l.length > 0 && l.every((p) => one(o, p.id, ['order'])); };
 /** For a reset: where the goods are, or that an NPC took them and there is a record to bring them back from. */
 export function ownHeld(o) {
   const plan = planOf(o), out = []; if (!plan) return out;

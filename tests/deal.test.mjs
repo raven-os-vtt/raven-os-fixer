@@ -42,8 +42,9 @@ test('gone after she said yes: nobody is paid until it is back', async () => {
   const w = await setup(); await w.place('o1'); await run(w); await buy(w, 'o1'); await run(w); await ready(w, 'o1'); await pay(w, 'o1'); const i = held(w, 'o1')[0]; w.s.run('gm', { op: 'deleteItem', actor: 'IVARS', id: i._id }); await w.settle(); await run(w);
   assert.equal(w.order('o1').paused.kind, 'goods'); assert.equal(w.eb('RONIN'), 5000); w.s.run('gm', { op: 'createItems', actor: 'IVARS', items: [i] }); await w.settle(); await run(w); assert.deepEqual(books(w, 'o1').slice(0, 3), ['delivered', 4500, 5000]); w.close();
 });
-test('handed over outside the module and she knows it: she can still pay and close it', async () => {
-  const w = await setup(); await w.place('o1'); await run(w); await buy(w, 'o1'); await run(w); w.s.run('gm', { op: 'deleteItem', actor: 'IVARS', id: held(w, 'o1')[0]._id }); await w.settle(); await ready(w, 'o1'); await pay(w, 'o1'); await run(w); assert.deepEqual(books(w, 'o1'), ['delivered', 4500, 5000, 35.5, []]); w.close();
+test('handed over outside the module and she knows it: an ordinary yes is not enough, saying what she has is (0.25.1)', async () => {
+  const w = await setup(); await w.place('o1'); await run(w); await buy(w, 'o1'); await run(w); w.s.run('gm', { op: 'deleteItem', actor: 'IVARS', id: held(w, 'o1')[0]._id }); await w.settle(); await ready(w, 'o1'); await pay(w, 'o1'); await run(w); assert.deepEqual([w.order('o1').state, w.eb('RONIN')], ['settling', 5000]);
+  await w.peon.store.appendNext('receive', 'o1', { attempt: 0, where: 'none', total: 500, got: [{ part: 'o1', qty: 1 }] }); await w.settle(); await run(w); assert.deepEqual(books(w, 'o1'), ['delivered', 4500, 5000, 35.5, []]); w.close();
 });
 test('something loaded into it: it waits, and nothing is lost', async () => {
   const w = await setup(); await w.place('o1'); await run(w); await buy(w, 'o1'); await run(w); const id = held(w, 'o1')[0]._id, load = async (list) => { w.s.run('gm', { op: 'updateItems', actor: 'IVARS', updates: [{ _id: id, 'system.installedItems': { list } }] }); await w.settle(); }; await load(['mag']);

@@ -49,14 +49,15 @@
  */
 import { MOD, setting, liveAllowed, leadTable, dealTrack, log, warn } from './config.js';
 import { dealerPrice, atDealer, onHim, verdict, mayMove } from '../core/deal.js';
-import { heldOf, tiedTo, whereIs, holdData, moveHeld, takeHeld, release, forClient } from './goods.js';
+import { heldOf, tiedTo, whereIs, handover, holdData, moveHeld, takeHeld, release, forClient } from './goods.js';
+import { troubleOf, saidGot, gotOf, tellHandover } from '../core/handover.js';
 import { isOwn, checkOwn, holdOwn, ownTrouble, restoreOwn, freeOwn } from './own.js';
 import { HOUR, leadOf, onTheWay, etaText } from '../core/transit.js';
 import { categoryOf } from '../core/prices.js';
 import { STATE, RECOVERY, termsOf, canWithdraw, handedOver, handsLeft, inHand, inTransit, actionsFor, HAND_SIDES, payParts } from '../core/orders.js';
 import { assess, refundPlan, signature, withdrawal, compensated, STEP_NAME } from '../core/recovery.js';
 import { buildPlan, publicPlan, fundsShort, walletsOf, jobClaim } from '../core/settlement.js';
-import { allThere, buyDone } from '../core/job.js';
+import { allThere } from '../core/job.js';
 import { resolveOverride } from '../core/overrides.js';
 import { DAY_HOURS, DEFAULT_ACTIVITIES, spendHours, contactHours } from '../core/hours.js';
 import { pendingOf, contactRev, contactId, knows, extraGone } from '../core/merchants.js';
@@ -369,21 +370,11 @@ const shortOf = (actorId, needs, kind, reason, what) => { const has = Number(gam
 const dealerShort = (o) => shortOf(o.fixerActorId, dealerPrice(o), 'funds-fixer', 'Waiting for the Fixer to have the money for the dealer.', 'to pay the dealer');
 const buyerShort = (o) => (o.npc ? null : shortOf(o.customerActorId, o.charge, 'funds-customer', 'Waiting for the buyer to have the money.', 'to pay for this'));
 const FIGHT = (who) => ({ wait: 'combat', problems: [`${who} is in combat. Nothing changes hands until it ends.`] });
-/** The buyer said yes to goods that can no longer be found anywhere. */
-const missing = (o) => { if (isOwn(o)) return null; // ownTrouble says it better
-  const w = whereIs(o); return w.at === 'none' && o.hands.customer?.where && o.hands.customer.where !== 'none' ? w : null; };
+/** What stands in the way of handing it over, counted thing by thing. null: nothing. `moved`: it was paid for, and part of it may be with the buyer already. */
+const goodsTrouble = (o, x) => troubleOf(handover(o, x), saidGot(o));
 
 /** Whose name is on the goods of a purchase: the client of its list. */
 const forWhom = (b) => { const j = findOrder(b.of); return j?.npc?.name ?? (game.actors.get(j?.customerActorId)?.name ?? 'the buyer').split(' (')[0]; };
-/** What stands in the way of handing over a list, thing by thing. null: nothing. */
-function listTrouble(o) {
-  for (const b of o.buys.filter((x) => isOwn(x) && buyDone(x))) { const why = ownTrouble(forClient(o, b)); if (why) return why; }
-  const w = whereIs(o), bought = w.all.filter((x) => !x.own); if (w.stuck) return null; // said on its own
-  if (o.npc) { const away = bought.find((x) => x.at !== 'fixer'); return away ? `The ${away.piece.line.name} can't be found where it was. You need all of it on you.` : null; }
-  // All of it nowhere, and the client says he has it: it went from hand to hand at the table. One thing nowhere while the rest is there is something else: it is missing.
-  const lost = bought.filter((x) => x.at === 'none'); return lost.length && (o.hands.customer?.where !== 'none' || lost.length < w.all.length) ? `The ${lost[0].piece.line.name} can't be found where it was.` : null;
-}
-
 /** Can these hours be spent, or have they been already? */
 const canPay = (actor, time, key) => !time.charge || (!!actor && (hoursOf(actor).tx[key] !== undefined || canSpend(actor, time.hours)));
 async function runTrack(order, plan, attempt, myResume) {
@@ -396,7 +387,7 @@ async function runTrack(order, plan, attempt, myResume) {
   /** Money moves next. Whoever walked out before this record wins. */
   const gate = async (step) => { await append('gate', id, { step, attempt }, myResume * 10 + STEP[step], `Goes ahead: ${step}`); if (!stillSettling(id)) throw new Interrupted('the deal was called off first'); };
   /** What an NPC takes of his own things, before it leaves the sheet. */
-  const list = isList(order), record = (gift, from = id) => append('gave', from, gift, 0, `${order.npc?.name ?? 'The client'} takes ${gift.items.length} item${gift.items.length === 1 ? '' : 's'} of the Fixer's own.`);
+  let justPaid = false; const list = isList(order), record = (gift, from = id) => append('gave', from, gift, 0, `${order.npc?.name ?? 'The client'} takes ${gift.items.length} item${gift.items.length === 1 ? '' : 's'} of the Fixer's own.`);
   const end = (how, as, note) => append('ended', id, { how, as, note: note ?? null }, 0, `The deal is off: ${how}${note ? `. ${note}` : ''}`);
   try {
     testStop('claim');
@@ -456,25 +447,26 @@ async function runTrack(order, plan, attempt, myResume) {
       if (verdict(o) === 'off') return await end('off', 'client', o.meet.note);
       if (['rob', 'gone'].includes(verdict(o))) { await gate('wallet'); await takeHeld(o, record); return await end(verdict(o) === 'rob' ? 'robbed' : 'gone', 'client', o.meet.note); }
       if (!handedOver(o) || o.pending) return await wait({ wait: 'handoff', problems: [o.npc ? 'The goods are with the Fixer.' : 'Ready when they are.'] });
-      const w = whereIs(o), off = list ? listTrouble(o) : plan.own ? ownTrouble(o) : null;
-      if (off) return await wait({ wait: 'goods', problems: [off] });
-      if (w.stuck) return await wait({ wait: 'goods', problems: [`Something is loaded or built into the ${w.stuckOn ?? order.line.name}. It has to come out before it changes hands.`] });
-      if (!list && (missing(o) || (o.npc && !plan.own && w.at !== 'fixer'))) return await wait({ wait: 'goods', problems: [`The ${order.line.name} can't be found where it was.`] });
+      // The money moved and the browser died before it could say so: then it is finished, and what is missing is looked at below.
+      const w = whereIs(o), moved = [o.customerActorId, o.fixerActorId].some((a) => game.actors.get(a)?.flags?.[MOD]?.paid?.[K.client] !== undefined), off = moved ? null : goodsTrouble(o); if (off) return await wait({ wait: 'goods', problems: [off] });
       const who = unconfirmed(order); if (who) return await wait(who);
       const short = buyerShort(o); if (short) return await wait(short);
       if ((w.at === 'fixer' || list) && !o.npc && (inCombat(order.customerActorId) || inCombat(order.fixerActorId))) return await wait(FIGHT('One of them'));
       if (testing.beforeWallet) { const fn = testing.beforeWallet; testing.beforeWallet = null; await fn(order); }
       await gate('wallet'); o = await mine();
+      const late = moved ? null : goodsTrouble(o); if (late) return await wait({ wait: 'goods', problems: [late] }); // the last look: nothing is asked of anybody between this and the money
       const from = o.npc ? o.npc.name : actorName(o.customerActorId), { bonus, fee } = o.npc ? payParts(o) : { bonus: 0, fee: 0 };
       const pays = [...(o.npc ? [] : [{ actorId: o.customerActorId, delta: -o.charge, lines: [[-o.charge, `${me?.name ?? 'The Fixer'}, for ${itemText(order)}`]] }]),
         { actorId: o.fixerActorId, delta: o.charge, lines: [[o.charge - bonus - fee, `${from}, for ${itemText(order)}`], ...(fee ? [[fee, `${from}, for the delivery`]] : []), ...(bonus ? [[bonus, `Bonus from ${from}`]] : [])] }];
       const ups = pays.filter((p) => game.actors.get(p.actorId).flags?.[MOD]?.paid?.[K.client] === undefined).map((p) => walletUpdate(game.actors.get(p.actorId), p, K.client));
       if (ups.length) await Actor.updateDocuments(ups, { render: false });
-      await mark('wallet');
+      justPaid = true; await mark('wallet');
     }
     let place = null;
     if (!done.item) {
       const o = await mine(); if (testing.beforeItem) { const fn = testing.beforeItem; testing.beforeItem = null; await fn(order); }
+      // Paid for, and gone in that very moment: a GM decides, and nothing is called delivered. (What an NPC took leaves no mark, so for him it is only asked in the same breath as the payment.)
+      const off = !o.npc || justPaid ? goodsTrouble(o, { moved: true }) : null; if (off) throw new Error(`it was paid for, but it can't be handed over. ${off}`);
       if (o.npc) await takeHeld(o, record); else place = await moveHeld(o, plan);
       await mark('item');
     }
@@ -619,9 +611,7 @@ function pauseCleared(order) {
     if (kind === 'handoff') return (handedOver(order) && !order.pending) || !!verdict(order);
     if (kind === 'funds-fixer') return !dealerShort(order);
     if (kind === 'funds-customer') return !buyerShort(order);
-    if (kind === 'goods' && isList(order)) { const w = whereIs(order); return !w.stuck && !listTrouble(order); }
-    if (kind === 'goods' && isOwn(order)) return !ownTrouble(order);
-    if (kind === 'goods') { const w = whereIs(order); return !w.stuck && !missing(order) && (!order.npc || w.at === 'fixer'); }
+    if (kind === 'goods') return order.steps.stock ? !goodsTrouble(order) : !ownTrouble(order); // before that: something of his own that could not be set aside
     if (kind === 'combat') return !inCombat(order.fixerActorId) && !inCombat(order.customerActorId);
     if (kind === 'identity') return !unconfirmed(order);
     return true;
@@ -816,12 +806,16 @@ export async function gmWithdraw(orderId, sig) {
 /* ---- a GM's hand in a Hand Off ---- */
 
 const mayI = (order, what) => actionsFor(order, { userId: game.user.id, isGM: game.user.isGM }).includes(what);
-/** GM: accept a Hand Off for someone: an absent player, or the NPC he plays. */
-export async function gmStand(orderId, side) {
+/**
+ * GM: accept a Hand Off for someone: an absent player, or the NPC he plays. Not while something is missing. `byHand`: nobody can find any of it any more, and
+ * he says for the buyer that it went from hand to hand; without that the answer is no.
+ */
+export async function gmStand(orderId, side, { byHand = false } = {}) {
   const { order: o } = fresh(orderId);
-  if (!HAND_SIDES.includes(side) || !mayI(o, `stand-${side}`)) throw new Stale('That Hand Off has changed. Nothing was sent.');
-  const who = side === 'npc' ? o.npc.name : actorName(side === 'fixer' ? o.fixerActorId : o.customerActorId);
-  await append('stand', o.id, { side, attempt: o.attempt }, o.attempt * 10 + HAND_SIDES.indexOf(side), `${game.user.name} accepts the Hand Off for ${who}.`);
+  if (!HAND_SIDES.includes(side) || !mayI(o, byHand && o.hands.customer ? 'stand-got' : `stand-${side}`)) throw new Stale('That Hand Off has changed. Nothing was sent.');
+  const who = side === 'npc' ? o.npc.name : actorName(side === 'fixer' ? o.fixerActorId : o.customerActorId), hand = side === 'customer' && byHand;
+  if (o.track) { const c = handover(o); if (hand ? !c.byHand : !c.ok && !(side === 'fixer' && c.byHand)) throw new Stale(hand ? 'Some of it has turned up again. Look once more. Nothing was sent.' : c.byHand ? `None of it can be found. Say that ${who} has it from hand to hand, or undo the deal.` : tellHandover(c, { me: 'gm', fixer: actorName(o.fixerActorId), buyer: o.npc?.name ?? actorName(o.customerActorId) }).say); }
+  await append('stand', o.id, { side, attempt: o.attempt, ...(hand ? { got: gotOf(o), total: o.charge } : {}) }, o.attempt * 10 + HAND_SIDES.indexOf(side) + (hand ? 5 : 0), `${game.user.name} ${hand ? `says that ${who} has all of it, from hand to hand` : `accepts the Hand Off for ${who}`}.`);
   scheduleReconcile('hand off', 50);
 }
 /** GM: hold a Hand Off, before or while it waits, or let it go on. */

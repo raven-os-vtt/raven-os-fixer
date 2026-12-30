@@ -14,7 +14,7 @@ function foundAll(o, there, { name, eb }) {
     extra: `${one ? '' : `${goods.map(lineText).join(', ')}. `}${eb(sum)}${one ? '' : ' in all'}, from your own pocket. For ${o.npc ? o.npc.name : name(o.customerActorId)}.` };
 }
 /** Oldest first: [{ id, kind: 'arrived' | 'sold' | 'lost' | 'contact', at, title, text, img?, uuid?, orderId?, merchantId?, actorId, preview }]. `since`: only what is newer. */
-export function newsFor({ orders = [], contacts = [] }, { userId, actorIds = [], since = 0, name, merchant, eb }) {
+export function newsFor({ orders = [], contacts = [] }, { userId, actorIds = [], since = 0, name, merchant, eb, goods = () => null }) {
   const out = [], mine = new Set(actorIds);
   for (const o of withBuys(orders)) {
     const item = o.of ? o.lines.map(lineText).join(', ') : `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}`, base = { id: `order-${o.id}`, at: o.updated, title: item, img: o.line.img, uuid: o.line.uuid, orderId: o.of ?? o.id, preview: !!o.result?.simulated };
@@ -23,6 +23,7 @@ export function newsFor({ orders = [], contacts = [] }, { userId, actorIds = [],
     if (fixer && isList(o)) { const there = o.buys.filter((b) => stage(b) === 'found' && b.foundAt); if (there.length) out.push(foundAll(o, there, { name, eb })); } // one card for the job, however many dealers wait
     if (o.of && stage(o) === 'found') continue;
     const at = stage(o), other = o.npc ? o.npc.name : name(buyer ? o.fixerActorId : o.customerActorId);
+    const g = at === 'ready' && buyer ? goods(o) : null; if (g === 'bad' || g === 'hand') continue; // no "Pay" on a card while something can't be found
     if (at === 'ready' && buyer) { out.push({ ...base, id: `ready-${o.id}`, at: o.hands.fixer.at, kind: 'ready', actorId: o.customerActorId, tab: 'orders', go: `Pay ${eb(o.charge)}`, text: `${other} has ${o.lines ? 'all of it' : 'it'} for you.` }); continue; }
     if (at === 'found' && fixer && o.foundAt) { out.push({ ...base, id: `found-${o.id}`, at: o.foundAt, kind: 'found', actorId: o.fixerActorId, tab: 'desk', go: 'Go see them', text: `“${dealerLine(o)}”`, extra: `${eb(dealerPrice(o))}, from your own pocket. For ${other}.` }); continue; }
     if (o.state === STATE.ENDED) { if (o.ended?.by !== 'fixer' || buyer) out.push({ ...base, kind: 'lost', actorId: buyer ? o.customerActorId : o.fixerActorId, tab: buyer ? 'orders' : 'desk', text: buyer ? 'You paid nothing.' : o.ended?.note ? `“${o.ended.note}”` : 'The deal is off.' }); continue; }

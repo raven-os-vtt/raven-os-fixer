@@ -172,7 +172,8 @@ test('changed while he was asked about the shared stash, and between the yes to 
 });
 test('set aside, then equipped, or out of his reach: nobody pays; put right, it goes on once', async () => {
   for (const [bad, good, why] of [[(w) => carry(w, 'IVARS', { equipped: 'equipped' }), (w) => P(w, { op: 'updateItems', actor: 'IVARS', updates: [{ _id: 'widow', 'system.equipped': 'carried' }] }), /equipped/], [(w) => P(w, { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.steven': 0 }] }), (w) => P(w, { op: 'updateActors', updates: [{ _id: 'STASH', 'ownership.steven': 3 }] }), /can't take things from there/]]) {
-    const w = await setup(); await job(w); await picked(w); await click(w, 'lock', 'n1', LOCK); await click(w, 'give', 'n1'); assert.ok(w.order('n1').hands.fixer); await bad(w); await w.settle(); await w.gm.executor.gmStand('n1', 'npc'); await w.settle(); await run(w); await run(w);
+    const w = await setup(); await job(w); await picked(w); await click(w, 'lock', 'n1', LOCK); await click(w, 'give', 'n1'); assert.ok(w.order('n1').hands.fixer); await bad(w); await w.settle(); await assert.rejects(w.gm.executor.gmStand('n1', 'npc'), why); // 0.25.1: refused at the click; a yes from a window of before still stops at the settlement
+    await w.gm.store.append('stand', 'n1', { side: 'npc', attempt: w.order('n1').attempt }, 2); await w.settle(); await run(w); await run(w);
     assert.deepEqual([w.order('n1').state, w.order('n1').paused.kind, w.eb('IVARS')], ['settling', 'goods', 1000]); assert.match(w.order('n1').paused.reason, why); good(w); await w.settle(); await run(w); await run(w); assert.deepEqual([w.order('n1').state, w.eb('IVARS'), bag(w, 'STASH').length + bag(w, 'IVARS').length], ['delivered', 1700, 0]); w.close(); }
 });
 test('a crewmate took it: the deal waits, and neither handing over, walking away nor Undo takes it off their sheet', async () => {

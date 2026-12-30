@@ -17,7 +17,7 @@ export function placeOf(tab, tabs, { isGM = false, phone = false } = {}) {
 
 /* ---------------- a GM steps in ---------------- */
 /** What each of a GM's buttons does to the deal: moves it on now, touches price or dealer, makes it wait, or turns it back. */
-const GROUP = Object.freeze({ arrive: 'now', stand: 'now', approve: 'now', letgo: 'now', 'answer/yes': 'now', 'move/hand': 'now', 'meet/now': 'now',
+const GROUP = Object.freeze({ arrive: 'now', stand: 'now', byHand: 'now', approve: 'now', letgo: 'now', 'answer/yes': 'now', 'move/hand': 'now', 'meet/now': 'now',
   asks: 'talk', dealer: 'talk', undealer: 'talk', bid: 'talk', 'move/say': 'talk', resolve: 'talk', withdraw: 'talk', ack: 'talk', 'meet/other': 'talk',
   delay: 'wait', keep: 'wait', review: 'wait', 'meet/later': 'wait',
   undo: 'back', stop: 'back', calloff: 'back', closeOrder: 'back', reject: 'back', 'answer/no': 'back', 'move/off': 'back', 'move/shit': 'back', 'move/rob': 'back', 'move/take': 'back', 'move/gone': 'back', 'meet/none': 'back' });

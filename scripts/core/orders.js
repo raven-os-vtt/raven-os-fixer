@@ -332,7 +332,9 @@ export function replay(sorted) {
       case 'receive': case 'give': case 'stand': { // one side of a Hand Off, by its own player or by a GM for them
         const side = e.type === 'stand' ? e.side : e.type === 'give' ? 'fixer' : 'customer';
         const next = !o.track || (o.steps.stock && !o.pending && (side === 'fixer' || (o.hands.fixer && !(side === 'customer' && e.total !== undefined && e.total !== o.charge))));
-        if (inHand(o) && o.paused?.kind !== 'transit' && next && o.sides.includes(side) && e.attempt === o.attempt) o.hands[side] ??= { by: e.author, gm: e.type === 'stand', at: e.time, ...(e.where ? { where: e.where } : {}) };
+        const fits = inHand(o) && o.paused?.kind !== 'transit' && next && o.sides.includes(side) && e.attempt === o.attempt, got = side === 'customer' && o.track && Array.isArray(e.got) && e.total === o.charge ? e.got.map((g) => ({ part: String(g?.part), qty: Number(g?.qty) })) : null; // `got`: he says he has it from hand to hand, for this amount (core/handover.js)
+        if (fits && got && !o.steps.wallet && !o.gates.wallet) o.hands.customer = { ...(o.hands.customer ?? { at: e.time }), by: e.author, gm: e.type === 'stand', got }; // also when he had said yes before it went missing
+        else if (fits) o.hands[side] ??= { by: e.author, gm: e.type === 'stand', at: e.time, ...(e.where ? { where: e.where } : {}) };
         else { notes.push('Ignored an acceptance of a Hand Off that no longer applied.'); break; }
         if (side === 'npc') o.kept = null; // he plays them: one click, not two
         break;
@@ -536,6 +538,7 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
   if (T) a.push(...trackActions(order, { mine, fixer, isGM }));
   if (mine && left.includes('customer')) a.push('receive');
   if (fixer && left.includes('fixer')) a.push('give');
+  if (canGot(order) && (mine || isGM)) a.push(mine ? 'got' : 'stand-got');
   if (isGM) a.push(...left.map((s) => `stand-${s}`), ...(!T && (waits || held) ? ['calloff'] : []), ...(coming ? ['arrive', 'delay'] : []), ...(coming && order.state === STATE.READY ? ['stop'] : []), ...(canKeep(order) && !order.claim !== (waits || held) && !left.includes('npc') ? [order.kept ? 'letgo' : 'keep'] : []));
   if (isGM && order.state === STATE.APPROVAL) a.push('approve', 'reject');
   if (isGM && !a.includes('close') && ((order.state === STATE.ATTENTION && !(order.claim?.live && Object.keys(order.steps).length)) || (order.state === STATE.READY && order.waiting && WAIT[order.waiting.kind]?.gm))) a.push('close');
@@ -546,6 +549,8 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
   if (isGM && order.state === STATE.CANCELLED && order.legacyCommitted?.length && !order.acked) a.push('ack');
   return a;
 }
+/** The buyer said yes, and then it could not be found any more. He can still say that it is his already, from hand to hand (the window offers it only when not one mark is left). */
+const canGot = (o) => !!o.track && !o.npc && !o.of && o.state === STATE.SETTLING && !!o.steps.stock && !o.steps.wallet && !o.gates.wallet && o.paused?.kind === 'goods' && !!o.hands.customer && !o.hands.customer.got;
 /** What can be done about one purchase of a list. The rest is about the whole job. */
 function buyActions(o, { fixer, isGM }) {
   const a = [], coming = inTransit(o); if (o.track) a.push(...trackActions(o, { mine: false, fixer, isGM }));

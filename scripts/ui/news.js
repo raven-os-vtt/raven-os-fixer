@@ -9,13 +9,14 @@ import { contacts, merchantById } from '../foundry/merchants.js';
 import { myFixers } from '../foundry/crew.js';
 import { helloOf, levelLabel, TRADES } from '../core/merchants.js';
 import { newsFor } from '../core/news.js';
+import { goodsState } from '../foundry/goods.js';
 import { signals } from './pings.js';
 
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`, esc = (t) => foundry.utils.escapeHTML(String(t ?? ''));
 const HEAD = { ready: "Order's ready", found: 'Found it', arrived: 'Delivered', sold: 'Handed over', lost: 'It fell through', contact: 'New contact' };
 const ICON = { weapons: 'fa-gun', armor: 'fa-vest', gear: 'fa-toolbox', chrome: 'fa-microchip', net: 'fa-network-wired' };
 let session = [], mark = null, soon = null, first = true;
-const all = (since) => newsFor({ orders: visibleOrders(), contacts: contacts() }, { userId: game.user.id, actorIds: myFixers().map((f) => f.actorId), since, eb, name: (id) => game.actors.get(id)?.name ?? 'Someone',
+const all = (since) => newsFor({ orders: visibleOrders(), contacts: contacts() }, { userId: game.user.id, actorIds: myFixers().map((f) => f.actorId), since, eb, goods: goodsState, name: (id) => game.actors.get(id)?.name ?? 'Someone',
   merchant: (id) => { const m = merchantById(id); return m && { name: m.name, hello: helloOf(m), who: levelLabel(m), trade: TRADES[m.trade].label, icon: ICON[m.trade] }; } });
 
 /** Where a line of news leads. Deck: a new merchant's own shelf. */

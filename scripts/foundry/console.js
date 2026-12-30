@@ -19,12 +19,13 @@ import { charactersOf, myFixers } from './crew.js';
 import { book } from './people.js';
 import { potentialHours } from '../core/hours.js';
 import { watches, eyeKept } from './watch.js';
+import { goodsState } from './goods.js';
 
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
 const first = (id, or) => (game.actors.get(id)?.name ?? or).split(' ')[0];
 export const names = (o) => ({ fixer: first(o.fixerActorId, 'The Fixer'), buyer: o.npc ? o.npc.name : first(o.customerActorId, 'Someone') });
 /** This user's open orders, one line each. A GM may ask for one player's lines. */
-export const tasks = (user = game.user) => [...tasksFor(visibleOrders(), { userId: user.id, isGM: user.isGM, who: names, eb, now: serverNow(), world: world(), online: executorOnline(), eye: eyes(user), kept: user.id === game.user.id && !user.isGM ? eyeKept : undefined }), ...turnedUp(user), ...searching(user), ...gigTasks(gigs(), { userId: user.id, isGM: user.isGM, who: playerName, eb, when: (at) => etaText({ at }, world()).replace(' (now)', ''), names: list })];
+export const tasks = (user = game.user) => [...tasksFor(visibleOrders(), { userId: user.id, isGM: user.isGM, who: names, eb, now: serverNow(), world: world(), online: executorOnline(), goods: goodsState, eye: eyes(user), kept: user.id === game.user.id && !user.isGM ? eyeKept : undefined }), ...turnedUp(user), ...searching(user), ...gigTasks(gigs(), { userId: user.id, isGM: user.isGM, who: playerName, eb, when: (at) => etaText({ at }, world()).replace(' (now)', ''), names: list })];
 const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
 /** His own watches, never somebody else's: a GM who asks for a player's lines does not get them. */
 const own = (user) => (user.id === game.user.id && !user.isGM ? watches() : []);
