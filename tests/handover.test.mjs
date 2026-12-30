@@ -186,3 +186,7 @@ test('the buyer has all of it and one too many lies with the Fixer: paid once, a
 test('"Pay" is still on his screen when the last of it goes: the click asks him, and a no leaves everything as it is', async () => {
   const w = await four(), F = chair(w, 'fixer'), B = chair(w, 'buyer'); await F.one(); await F.click('give'); assert.ok(texts(await B.one()).includes('receive')); await drop(w, 'IVARS', marked(w, 'IVARS').map((i) => i._id)); const asked = answer(w.peon, false); await B.click('receive'); assert.equal(asked.length, 1); assert.deepEqual([job(w).state, job(w).hands.customer, money(w)[0]], ['settling', undefined, 0]); w.close();
 });
+test('the other way round: the Fixer has all of it and one too many lies in a stash: that one stays there, without the mark', async () => {
+  const w = await four(), F = chair(w, 'fixer'), more = marked(w, 'IVARS').filter((i) => i.name.startsWith('Assault')).slice(0, 1).map((i) => { const c = structuredClone(i); delete c._id; return c; }); await w.gm.game.actors.get('STASH').createEmbeddedDocuments('Item', more, { CPRsplitStack: true }); await w.settle();
+  await F.one(); await F.click('give'); const B = chair(w, 'buyer'); await B.one(); await B.click('receive'); assert.deepEqual([job(w).state, money(w)[0], has(w, 'RONIN'), has(w, 'IVARS'), has(w, 'STASH'), marked(w, 'STASH').length], ['delivered', -1200, { 'Assault Rifle': 2, 'Heavy Pistol': 2 }, {}, { 'Assault Rifle': 1 }, 0]); w.close();
+});
