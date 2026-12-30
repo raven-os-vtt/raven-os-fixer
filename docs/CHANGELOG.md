@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.1 (2026-12-30, branch `requisitions-c4-notes`, local only)
+
+Kieran's notes from playing 0.27.0.
+- **The ways to get a thing say what they cost in work.** "Ordinary search: a weapons dealer, +2.5h of work, then here at once" instead of only "here at once". On a job for several things the hours are what that way adds to the rest as it is picked now, so it shows that asking around for a second thing can cost more than taking it along in one search. The rules for hours are the same.
+- **An item can be dropped where one is asked for:** onto a merchant's shelf that is being changed, into the GM's form for a new NPC requisition, and into the Shop. From the item search on Ctrl+Space (Quick Insert), a compendium, the sidebar or a sheet. Nothing is taken from where it was.
+- On the GM's page a purchase with nothing left to say or do is a line, not a fold that opens on nothing.
+
 ## 0.27.0 (2026-12-29, step C4, branch `requisitions-c4`, local only)
 
 Keeping an eye out for what is still missing on a job. The last planned step of the requisitions.

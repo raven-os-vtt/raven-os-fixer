@@ -3,6 +3,7 @@
  * follows the item and the amount, until a GM types a price. Below it: what the Fixer would make, also with a won Haggle.
  * Several things (0.25.0): every item picked is a line with its own number; the payment is one amount for all of them.
  */
+import { takesItems } from './item-drop.js';
 import { setting } from '../foundry/config.js';
 import { products, priceTiers } from '../foundry/catalogue.js';
 import { offerTargets, offerFigures, postOffer } from '../foundry/offers.js';
@@ -36,7 +37,7 @@ export async function npcOfferForm() {
       ${senderField({ label: 'Who is asking', name: 'name', placeholder: 'e.g. Rourke, or pick an actor', list: people, autofocus: true })}</div>
     ${senderBox}
     <div class="rfx-wants" data-wants hidden></div>
-    <div class="rfx-find"><label><span data-findlabel>What they want</span><input type="search" name="find" placeholder="Search gear…" autocomplete="off"></label>
+    <div class="rfx-find"><label><span data-findlabel>What they want</span><input type="search" name="find" placeholder="Search gear, or drop an item here…" autocomplete="off"></label>
     <div class="rfx-hits" role="listbox" aria-label="Matching gear"></div></div>
     <div class="rfx-two"><label><span><span data-paylabel>Payment for the goods (eb)</span><button type="button" class="ros-mini cyan" data-msrp hidden title="Go back to the market price">Market price</button></span><input type="number" name="payment" min="0" step="1" placeholder="Pick an item first"></label>
       <label>Handoff<select name="handoff"><option value="either">Either: the Fixer chooses</option><option value="collection">They collect</option><option value="delivery">The Fixer delivers</option></select></label></div>
@@ -115,8 +116,11 @@ export async function npcOfferForm() {
       f.rival.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); rhits.querySelector('button')?.click(); } });
       rhits.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-actor]'); if (!b) return; rival = game.actors.get(b.dataset.actor) ?? null; f.rival.value = rival?.name ?? ''; rhits.innerHTML = '';
         if (rival && !f.name.value.trim()) f.name.value = rival.name; show(); });
-      hits.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-uuid]'); if (!b) return; const p = list.find((x) => x.uuid === b.dataset.uuid); if (p && picked.length < LIST_MAX) picked.push({ p, qty: 1 }); f.find.value = ''; hits.innerHTML = '';
-        rows(); show(); if (picked.length > 1) f.find.focus(); else wants.querySelector('input')?.select(); });
+      hits.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-uuid]'); if (!b) return; add(list.find((x) => x.uuid === b.dataset.uuid)); });
+      const add = (p) => { if (p && picked.length < LIST_MAX) picked.push({ p, qty: 1 }); f.find.value = ''; hits.innerHTML = ''; rows(); show(); if (picked.length > 1) f.find.focus(); else wants.querySelector('input')?.select(); };
+      const cannot = (text) => { hits.innerHTML = `<p class="ros-note">${esc(text)}</p>`; };
+      takesItems(form, { list: () => list.filter((p) => Number.isSafeInteger(p.price)), miss: (name) => cannot(`${name} has no price in the catalogue, so nobody can be asked for it.`),
+        take: (p) => { if (p.unsupported) cannot(`${p.name}: ${p.unsupported}.`); else if (picked.some((x) => x.p.uuid === p.uuid)) cannot(`${p.name} is on the list already.`); else if (picked.length >= LIST_MAX) cannot(`A list has at most ${LIST_MAX} different things on it.`); else add(p); } });
       wants.addEventListener('input', (ev) => { const k = ev.target.dataset.qty; if (k !== undefined) picked[k].qty = ev.target.value.trim() === '' ? NaN : Number(ev.target.value); });
       wants.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-off]'); if (!b) return; picked.splice(Number(b.dataset.off), 1); rows(); show(); });
       show();

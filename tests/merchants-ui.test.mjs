@@ -17,8 +17,8 @@ test('without contacts the desk looks as before: no choice, ordinary hours', asy
 test('a contact who has it is picked by itself; a favour is offered but never picked by itself', async () => {
   const w = await setup(); await know(w); const l = await rare(w), shelf = (await w.gm.merchants.shelf(TACKS)).map((x) => x.uuid); await w.request('o1', l); await w.request('o2', goods.find((g) => g.type === 'weapon' && g.price === 500 && !shelf.includes(g.uuid)));
   const { ctx } = await open(w.steven, 'desk'), of = (id) => ctx.desk.todo.find((o) => o.id === id);
-  assert.deepEqual(of('o1').sources.options.map((s) => [s.text, s.hours, s.on]), [['Brass Tacks has it', '1h', true], ['Ordinary search', '5h', false]]); assert.equal(of('o1').hours, 1);
-  assert.deepEqual(of('o2').sources.options.map((s) => [s.text, s.hours, s.on]), [['Brass Tacks asks around', '3h', false], ['Ordinary search', '5h', true]]); w.close();
+  assert.deepEqual(of('o1').sources.options.map((s) => [s.text, s.when.split(' of work')[0], s.on]), [['Brass Tacks has it', '1h', true], ['Ordinary search', '5h', false]]); assert.equal(of('o1').hours, 1);
+  assert.deepEqual(of('o2').sources.options.map((s) => [s.text, s.when.split(' of work')[0], s.on]), [['Brass Tacks asks around', '3h', false], ['Ordinary search', '5h', true]]); w.close();
 });
 test('fulfil sends what the window shows, and settles for those hours', async () => {
   const w = await setup(); await know(w); const l = await rare(w); await w.request('o1', l); const d = await open(w.steven, 'desk'); await d.act('fulfil', { id: 'o1' }); await w.settle(); assert.deepEqual([w.order('o1').source.kind, w.order('o1').hours], ['shelf', 1]); await run(w); await run(w);
@@ -44,7 +44,7 @@ test('a won Haggle: the desk says when the deal counts, and shows the price of w
 });
 test('an NPC job shows hours and profit for the picked source', async () => {
   const w = await setup(); await know(w); const l = await rare(w); await w.gm.store.append('npcoffer', 'n', { fixerActorId: 'IVARS', fixerUserId: 'steven', routeId: 'fixer:IVARS', npc: { name: 'Rourke', handoff: 'either', bonus: 0, condition: true, notes: '', opponent: { label: 'Regular', base: 10 } }, line: { uuid: l.uuid, name: l.name, img: '', type: l.type, unitPrice: 500, qty: 1, unitSize: 1 }, total: 600, delivery: { kind: 'npc' }, live: true }); await w.settle(); await w.steven.store.append('take', 'n', {}); await w.settle();
-  const d = await open(w.steven, 'desk'), o = d.ctx.desk.todo[0]; assert.deepEqual(o.offer.rows.map((r) => r.hours), [0.5, 1]); assert.equal(o.sources.options[0].hours, '0.5 or 1h'); await d.act('handover', { id: 'n', handoff: 'collection' }); await w.settle(); await run(w); await run(w); assert.equal(w.order('n').state, 'delivered'); assert.equal(w.bank('IVARS'), 7.5); w.close();
+  const d = await open(w.steven, 'desk'), o = d.ctx.desk.todo[0]; assert.deepEqual(o.offer.rows.map((r) => r.hours), [0.5, 1]); assert.equal(o.sources.options[0].when.split(' of work')[0], '0.5 or 1h'); await d.act('handover', { id: 'n', handoff: 'collection' }); await w.settle(); await run(w); await run(w); assert.equal(w.order('n').state, 'delivered'); assert.equal(w.bank('IVARS'), 7.5); w.close();
 });
 test('contacts tab: ask first, then the hours; shelf with what is left; players without a Fixer do not have it', async () => {
   const w = await setup(); let c = await open(w.steven, 'contacts'); assert.deepEqual([c.ctx.fixers[0].hours, c.ctx.fixers[0].known.length, c.ctx.fixers[0].trades.length], [8, 0, 5]);
