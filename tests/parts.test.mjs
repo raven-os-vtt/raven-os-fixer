@@ -91,3 +91,7 @@ test('an order for several of one thing becomes a list when he wants two places 
   await lockUnits(w, [['L1', 2, shelf(M, w)], ['L1', 3, OPEN]]); await payAll(w); await meet(w); assert.deepEqual([job(w).state, has(w, 'RONIN'), money(w)[0]], ['delivered', { 'Assault Rifle': 5 }, -2500]); w.close();
   const a = await start(); await a.place('j1', RIFLE, { total: 1000 }); await a.gm.executor.reconcile(); await a.settle(); await a.steven.store.append('aslist', 'j1', { trade: 'weapons' }); await a.settle(); assert.equal(a.order('j1').buys, undefined, 'locked in already: it stays what it is'); a.close();
 });
+test('the bonus is asked once, whatever a second delivery says; and again when the first is undone', async () => {
+  const w = await start(); await partly(w, { npc: { bonus: 50 }, lines: [L(PISTOL, 3)], total: 300 }); await lockUnits(w, [['L1', 3, OPEN]]); await payAll(w); const go = async (qty) => { const o = job(w), units = [{ part: 'L1', from: o.buys[0].id, qty }], t = dropTerms(o, units, true); await w.steven.store.appendNext('deliver', 'j1', { units, met: true, total: t.total }); await w.settle(); await run(w); const d = liveDrop(job(w)); await w.gm.executor.gmStand('j1', 'npc'); await w.settle(); await run(w); return [d.charge, d.bonusAsked]; };
+  assert.deepEqual(await go(1), [250, 50]); assert.deepEqual(await go(1), [100, 0]); await w.gm.executor.gmUndo(job(w).drops[0].id); await w.settle(); await run(w); assert.deepEqual(await go(1), [250, 50]); assert.deepEqual(await go(1), [100, 0]); assert.equal(job(w).state, 'delivered'); w.close();
+});
