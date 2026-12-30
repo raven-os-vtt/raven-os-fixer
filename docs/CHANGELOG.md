@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.28.0 (2026-12-30, clean-up, branch `cleanup`, local only)
+## 0.28.0 (2026-12-30, clean-up; released with everything since 0.18.1)
 
 Nothing new to learn: the window looks and works as it did on Deck.
 - **One look.** The Classic pages, their code and their styles are gone. **Needs Interface Core 0.26.0 or newer.**
