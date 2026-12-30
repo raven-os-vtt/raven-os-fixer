@@ -78,8 +78,8 @@ Hooks.once('ready', async () => {
 // Records changed anywhere: redraw open windows; a GM client reconciles. No sockets needed: documents sync by themselves.
 const onPage = (page) => { if (isOurs(page?.parent)) { refreshFixer(); scheduleReconcile('record'); if (['met', 'grant'].includes(page.flags?.[MOD]?.evt?.type)) syncSoon(); if (game.ready) { watchPings(openFixer); watchNews(openFixer); } } };
 for (const h of ['createJournalEntryPage', 'updateJournalEntryPage', 'deleteJournalEntryPage']) Hooks.on(h, onPage);
-// The goods of a deal were dropped in a stash, or taken out of one: the button says where they are.
-for (const h of ['createItem', 'updateItem', 'deleteItem']) Hooks.on(h, (i) => { if (i?.flags?.[MOD]?.hold && i.parent) { refreshFixer(); scheduleReconcile('goods', 1500); } else if (onOffer(i)) refreshFixer(); if (watched(i)) lookSoon(); });
+// The goods of a deal moved, or are gone: the windows say where they are, the settlement looks again, and the card that offers to pay goes with them.
+for (const h of ['createItem', 'updateItem', 'deleteItem']) Hooks.on(h, (i) => { if (i?.flags?.[MOD]?.hold && i.parent) { refreshFixer(); scheduleReconcile('goods', 1500); if (game.ready) watchNews(openFixer); } else if (onOffer(i)) refreshFixer(); if (watched(i)) lookSoon(); });
 Hooks.on(`${MOD}.changed`, () => { if (game.ready) lookSoon(); }); // orders, contacts, crews, a new week: anything that can open a way or close one
 for (const h of ['createActor', 'deleteActor']) Hooks.on(h, (a) => { if (isPlace(a)) lookSoon(); });
 Hooks.on('updateActor', (a, c) => { if (isPlace(a) && (c?.ownership !== undefined || c?.flags?.[game.system.id] !== undefined)) refreshFixer(); }); // a place he may take things from, or not any more
