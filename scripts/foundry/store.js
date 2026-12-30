@@ -15,7 +15,7 @@
 import { MOD, warn } from './config.js';
 import { eventId, outboxId, stableId, LEDGER_ID, FOLDER_ID } from '../core/ids.js';
 import { foldAll, canSee, forPlayer } from '../core/orders.js';
-import { withBuys } from '../core/requisition.js';
+import { withAll } from '../core/requisition.js';
 
 const isDup = (e) => /already exists/i.test(e?.message ?? '');
 /**
@@ -143,7 +143,7 @@ export function allEvents() {
       const rightful = isLedger ? !!authorUser?.isGM : author === rec.userId;
       const note = isLedger && evt.type === 'wait'; // a rewritable note: dated by its last change, never "edited"
       const untouched = (note || st.createdTime === st.modifiedTime) && page.id === eventId(evt.orderId, evt.type, evt.rev ?? 0);
-      const role = isLedger ? 'executor' : (['request', 'listrequest', 'accept', 'decline', 'cancel', 'receive'].includes(evt.type) ? 'customer' : 'fixer');
+      const role = isLedger ? 'executor' : (['request', 'listrequest', 'splitrequest', 'inparts', 'accept', 'decline', 'cancel', 'receive'].includes(evt.type) || (evt.type === 'cut' && evt.side === 'customer') ? 'customer' : 'fixer');
       out.push({ ...evt, role, author: isLedger ? author : rec.userId, time: (note ? st.modifiedTime : st.createdTime) ?? 0, edited: !(rightful && untouched), pageId: page.id });
     }
   }
@@ -151,7 +151,7 @@ export function allEvents() {
 }
 export const allOrders = () => foldAll(allEvents());
 /** One order by its id, also a purchase of a list (its id is made of the list's own: core/requisition.js). */
-export const findOrder = (id, orders = allOrders()) => withBuys(orders).find((o) => o.id === id);
+export const findOrder = (id, orders = allOrders()) => withAll(orders).find((o) => o.id === id);
 /** GMs get the orders as they are. A player gets only the orders they are part of, without the GM's side (core/orders.js, forPlayer). */
 export const visibleOrders = () => allOrders().filter((o) => canSee(o, game.user.id, game.user.isGM)).map((o) => (game.user.isGM ? o : forPlayer(o, game.user.id)));
 /** Private GM notes of one order. For GMs only; never part of an order, a receipt or a player's window. */

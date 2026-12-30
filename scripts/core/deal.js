@@ -20,6 +20,7 @@
  * An order carries `track: { dealer, list }` from its claim on. Orders claimed before 0.13.0 have none and finish the old way.
  */
 import { wonPrice, dealHolds } from './haggle.js';
+import { dropLive, unitsIn, linesOf } from './requisition.js';
 import { pick01 } from './ids.js';
 
 export const SMALL = 100;
@@ -34,12 +35,14 @@ export const dealerPrice = (o, deal = o.buy?.deal ?? o.deal) => (dealHolds(o) &&
 
 /** A list: is money or a thing on its way from a dealer to him this very moment? Then nobody walks out until it has landed. */
 export const moving = (o) => !!o.buys?.some((b) => b.state === 'settling' && !b.steps.stock && (b.gates.buy || b.steps.buy));
+/** In parts: is one delivery going on? Then the job as a whole waits for how that ends. */
+export const delivering = (o) => !!o.drops?.some(dropLive);
 /** The goods are here and the dealer waits for the Fixer. */
 export const atDealer = (o) => !!o.track?.dealer && o.state === 'settling' && !!o.steps.time && !o.steps.buy && !!o.paused && o.paused.kind !== 'transit';
 /** The Fixer has the goods and nobody has paid him yet. */
 export const onHim = (o) => !!o.track && o.state === 'settling' && !!o.steps.stock && !o.steps.wallet;
 /** May this deal still be ended by the people in it? Not once money is about to move for good. */
-export const canEnd = (o) => !!o.track && !o.of && !moving(o) && o.state === 'settling' && !o.steps.wallet && !o.gates.wallet && !(o.gates.buy && !o.steps.buy);
+export const canEnd = (o) => !!o.track && !o.of && !o.jobId && !moving(o) && !delivering(o) && o.state === 'settling' && !o.steps.wallet && !o.gates.wallet && !(o.gates.buy && !o.steps.buy);
 const TALK = ['say', 'shit'];
 /** Has the dealer or client a GM plays made up his mind? 'hand', 'rob', 'off', 'take', 'gone', or null. */
 export const verdict = (o) => (o.meet && !TALK.includes(o.meet.go) ? o.meet.go : null);
@@ -88,8 +91,14 @@ export function trackOf(o, { live = o.live } = {}) {
 }
 /** A list has the same track without the dealer: there may be several of them, and each says so on its own. */
 function listTrack(o) {
+  if (o.parts && (o.claim || o.state === 'delivered')) return partsTrack(o);
   const over = o.state === 'delivered', all = !!o.steps.stock || over; let now = !['refunded', 'ended', 'refunding'].includes(o.state);
   return [['negotiation', 'Negotiation', !!o.claim || over], ['sourcing', 'Sourcing', all], ['have', o.npc ? 'You have it' : 'All of it', !!o.hands.fixer || over], o.npc ? ['client', 'The client', !!o.steps.wallet || over] : ['paid', 'Paid', over]]
     .map(([id, label, done]) => { const at = done ? 'done' : now ? 'now' : ''; if (!done) now = false; return { id, label, at, tip: STEP[id] }; });
 }
-const STEP = { have: 'Everything on the list is there. It is handed over together.', ordered: 'Asked for.', negotiation: 'The price, both Haggles and the delivery are settled here, before any sourcing hours are spent.', sourcing: "The Fixer's hours are spent and the goods are on their way.", dealer: 'Found it. The Fixer buys it from the dealer with their own money.', ready: 'The Fixer has the goods and says when they are ready.', client: 'The Fixer meets the client, hands it over and is paid.', paid: 'The buyer pays, with a click of their own.' };
+/** In parts: the last step counts what has been handed over. */
+function partsTrack(o) {
+  const over = o.state === 'delivered', want = unitsIn(linesOf(o)), given = o.tally?.lines.reduce((n, l) => n + l.given, 0) ?? 0, open = o.tally?.lines.some((l) => l.open || l.coming), on = !['refunded', 'ended', 'refunding'].includes(o.state);
+  return [['negotiation', 'Negotiation', 'done'], ['sourcing', 'Sourcing', over || !open ? 'done' : on ? 'now' : ''], ['handed', `Handed over ${given} of ${want}`, over ? 'done' : on && (given || !open || o.drops.length) ? 'now' : '']].map(([id, label, at]) => ({ id, label, at, tip: STEP[id] }));
+}
+const STEP = { handed: 'The client takes it in parts. Each delivery is paid when it changes hands.', have: 'Everything on the list is there. It is handed over together.', ordered: 'Asked for.', negotiation: 'The price, both Haggles and the delivery are settled here, before any sourcing hours are spent.', sourcing: "The Fixer's hours are spent and the goods are on their way.", dealer: 'Found it. The Fixer buys it from the dealer with their own money.', ready: 'The Fixer has the goods and says when they are ready.', client: 'The Fixer meets the client, hands it over and is paid.', paid: 'The buyer pays, with a click of their own.' };

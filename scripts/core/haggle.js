@@ -104,6 +104,6 @@ export const haggleKey = (orderId, side) => `${orderId}-h${side}`;
  * Every attempt of an order with its key (0.25.0): with the client, and one with each supplier. The first with a supplier keeps the key it always had, so the
  * half hour an older version charged for it is found again.
  */
-export const attemptsOf = (o) => [...(o.haggle?.sale ? [{ key: haggleKey(o.id, 'sale'), try: o.haggle.sale }] : []), ...(o.tries && Object.keys(o.tries).length ? Object.entries(o.tries).map(([supplier, t], i) => ({ key: i ? `${haggleKey(o.id, 'buy')}-${supplier}` : haggleKey(o.id, 'buy'), try: t })) : o.haggle?.buy && !o.of ? [{ key: haggleKey(o.id, 'buy'), try: o.haggle.buy }] : [])];
+export const attemptsOf = (o) => [...(o.haggle?.sale ? [{ key: haggleKey(o.id, 'sale'), try: o.haggle.sale }] : []), ...(o.tries && Object.keys(o.tries).length ? Object.entries(o.tries).map(([supplier, t], i) => ({ key: i ? `${haggleKey(o.id, 'buy')}-${t.as ?? supplier}` : haggleKey(o.id, 'buy'), try: t })) : o.haggle?.buy && !o.of ? [{ key: haggleKey(o.id, 'buy'), try: o.haggle.buy }] : [])];
 /** Has he haggled with this supplier on this job? One try each (D49, D52): not again by another route, another window or a later purchase. */
 export const triedWith = (o, supplier) => o.tries?.[supplier] ?? null;

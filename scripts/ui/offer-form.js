@@ -28,9 +28,9 @@ export async function npcOfferForm() {
   if (!targets.length) throw new Error('No Fixer can take an offer yet. Their player has to have that character assigned, or be paired with it in the crew editor.');
   const list = await products(), tiers = await priceTiers();
   let picked = [], rival = null, typed = false; // what they want: [{ p, qty }], and the actor on the other side when it is not a preset
-  const people = everyone();
+  const people = everyone(); let box = { hidden: true };
   const read = (form) => { const f = form.elements, num = (n) => (f[n].value.trim() === '' ? NaN : Number(f[n].value)); const [fixerActorId, fixerUserId] = f.fixer.value.split(':'), sender = actorOf(people, f.name.value), own = !!ownStats(form, sender), byActor = !own && f.bargaining.value === 'actor';
-    return { fixerActorId, fixerUserId, name: f.name.value.trim(), senderActorId: sender?.id ?? null, own, items: picked.map(({ p, qty }) => ({ uuid: p.uuid, qty })), payment: num('payment'), handoff: f.handoff.value, bonus: num('bonus'), notes: f.notes.value.trim(), bargaining: own || byActor ? 'regular' : f.bargaining.value, opponentRank: !own && !byActor && f.isFixer.checked ? Number(f.rank.value) : 0, opponentActorId: own ? sender.id : byActor ? rival?.id ?? null : null }; };
+    return { fixerActorId, fixerUserId, name: f.name.value.trim(), senderActorId: sender?.id ?? null, own, items: picked.map(({ p, qty }) => ({ uuid: p.uuid, qty })), payment: num('payment'), handoff: f.handoff.value, parts: !!f.parts?.checked && !box.hidden, bonus: num('bonus'), notes: f.notes.value.trim(), bargaining: own || byActor ? 'regular' : f.bargaining.value, opponentRank: !own && !byActor && f.isFixer.checked ? Number(f.rank.value) : 0, opponentActorId: own ? sender.id : byActor ? rival?.id ?? null : null }; };
   const content = `<div class="ros-root ros-pad rfx-form rfx-offer">
     <div class="rfx-two"><label>For<select name="fixer">${targets.map((t) => `<option value="${t.key}">${esc(t.name)} · Operator ${t.rank}${t.shared ? ` · ${esc(t.player)}` : ''}</option>`).join('')}</select></label>
       ${senderField({ label: 'Who is asking', name: 'name', placeholder: 'e.g. Rourke, or pick an actor', list: people, autofocus: true })}</div>
@@ -40,6 +40,7 @@ export async function npcOfferForm() {
     <div class="rfx-hits" role="listbox" aria-label="Matching gear"></div></div>
     <div class="rfx-two"><label><span><span data-paylabel>Payment for the goods (eb)</span><button type="button" class="ros-mini cyan" data-msrp hidden title="Go back to the market price">Market price</button></span><input type="number" name="payment" min="0" step="1" placeholder="Pick an item first"></label>
       <label>Handoff<select name="handoff"><option value="either">Either: the Fixer chooses</option><option value="collection">They collect</option><option value="delivery">The Fixer delivers</option></select></label></div>
+    <label class="rfx-inparts" data-parts hidden title="The Fixer may bring some of it now and the rest later. Each delivery is paid when they get it; the delivery price is asked once."><input type="checkbox" name="parts"> They take it in parts</label>
     <div class="rfx-two"><label data-how>How they bargain<select name="bargaining">${Object.entries(BARGAINERS).map(([k, b]) => `<option value="${k}" ${k === 'regular' ? 'selected' : ''}>${b.label} (${b.base})</option>`).join('')}<option value="actor">Use an actor's sheet…</option></select></label>
     <div class="rfx-isfixer" data-preset><label><input type="checkbox" name="isFixer"> Is a Fixer?</label><label hidden data-rank>Operator rank<select name="rank">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i === 3 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label></div></div>
     <div class="rfx-find" data-rival hidden><label>Whose sheet<input type="search" name="rival" placeholder="Search characters and mooks…" autocomplete="off"></label>
@@ -59,6 +60,7 @@ export async function npcOfferForm() {
         hits.innerHTML = found.slice(0, SHOWN).map((p) => `<button type="button" class="ros-row" role="option" data-uuid="${esc(p.uuid)}"><span class="top"><span class="nm">${esc(p.name)}</span><span class="src">${esc(p.source ?? p.packLabel)}</span><span class="rfx-price">${eb(p.price)}</span></span></button>`).join('')
           + (found.length > SHOWN ? `<p class="ros-note">${found.length - SHOWN} more: keep typing.</p>` : q && !found.length ? '<p class="ros-note">Nothing by that name.</p>' : '');
       };
+      box = root.querySelector('[data-parts]') ?? box;
       const back = root.querySelector('[data-msrp]');
       /** The payment follows item and amount until a GM types one. */
       const market = () => (picked.length && picked.every((x) => Number.isSafeInteger(x.qty) && x.qty >= 1) ? listTotal(picked.map((x) => ({ unitPrice: x.p.price, qty: x.qty }))) : null);
@@ -69,7 +71,7 @@ export async function npcOfferForm() {
       /** The form grows with every item: it moves up, so "Send it" stays on the screen. */
       const fit = () => { const box = root.getBoundingClientRect?.(), over = box ? box.bottom - (globalThis.innerHeight - 8) : 0; if (over > 0 && box.top > 8) dialog.setPosition?.({ top: Math.max(8, box.top - over) }); };
       const show = () => {
-        price(); sums(); const v = read(form), t = targets.find((x) => x.actorId === v.fixerActorId && x.userId === v.fixerUserId), lines = [], miss = [];
+        price(); sums(); box.hidden = !(picked.length && picked.every((x) => Number.isSafeInteger(x.qty)) && unitsIn(picked) > 1); const v = read(form), t = targets.find((x) => x.actorId === v.fixerActorId && x.userId === v.fixerUserId), lines = [], miss = [];
         showSender(root, actorOf(people, f.name.value)); const own = v.own && !!ownStats(root, actorOf(people, f.name.value)), byActor = !own && f.bargaining.value === 'actor'; f.bargaining.disabled = own; rbox.hidden = !byActor; root.querySelector('[data-preset]').hidden = byActor || own; root.querySelector('[data-rank]').hidden = !f.isFixer.checked;
         if (!v.name) miss.push('who is asking'); if (!picked.length) miss.push('the item');
         const qtyOk = picked.every(({ qty }) => Number.isSafeInteger(qty) && qty >= 1 && qty <= 99), payOk = Number.isSafeInteger(v.payment) && v.payment >= 0, bonusOk = Number.isSafeInteger(v.bonus) && v.bonus >= 0;
@@ -78,13 +80,14 @@ export async function npcOfferForm() {
         let bad = []; const one = picked.length === 1 ? picked[0].p : null, rules = { overrides: setting('overrides'), options: { requireSources: setting('requireSources') } }, him = esc(t.name.split(' ')[0]);
         if (picked.length > 1) {
           bad = picked.flatMap(({ p }) => offerProblems(p, rules).map((x) => `${p.name}: ${x}`)); const no = noLists([t.actorId]); if (no) bad.push(no);
-          if (qtyOk) lines.push(`<p><b>${unitsIn(picked)} items, one job.</b> Market price <b>${eb(market())}</b>. It is handed over all together, for one payment.</p>`);
-          const far = picked.filter(({ p }) => beyondReach(p.price, t.rank) !== null); if (far.length) lines.push(`<p class="rfx-warn">${esc(far.map(({ p }) => p.name).join(', '))}: beyond ${him}${/s$/i.test(him) ? "'" : "'s"} reach (${eb(beyondReach(far[0].p.price, t.rank))} an item). You can still ask: it takes one of their own, or a contact who trusts them and has one. The client gets nothing until all of it is there.</p>`);
+          if (qtyOk) lines.push(`<p><b>${unitsIn(picked)} items, one job.</b> Market price <b>${eb(market())}</b>. ${v.parts ? 'They take it in parts and pay for each delivery.' : 'It is handed over all together, for one payment.'}</p>`);
+          const far = picked.filter(({ p }) => beyondReach(p.price, t.rank) !== null); if (far.length) lines.push(`<p class="rfx-warn">${esc(far.map(({ p }) => p.name).join(', '))}: beyond ${him}${/s$/i.test(him) ? "'" : "'s"} reach (${eb(beyondReach(far[0].p.price, t.rank))} an item). You can still ask: it takes one of their own, or a contact who trusts them and has one. ${v.parts ? 'The rest can go ahead of it.' : 'The client gets nothing until all of it is there.'}</p>`);
           if (qtyOk && payOk && !bad.length) { const made = v.payment - market(), won = saleAfter(v.payment, t.rank); lines.push(`<p>At market prices ${him} makes <b class="${made > 0 ? 'good' : 'bad'}">${eb(made)}</b> on the goods.${won > v.payment ? ` If ${him} wins a Haggle with them, they pay <b>${eb(won)}</b>.` : ''}</p>`); }
         }
         if (one) { const qty = picked[0].qty;
           bad = offerProblems(one, rules);
           const unit = purchaseUnit(one);
+          if (v.parts) { const no = noLists([t.actorId]); if (no) bad.push(no); else lines.push('<p>They take it in parts and pay for each delivery.</p>'); }
           if (qtyOk) lines.push(`<p>Market price <b>${eb(one.price * qty)}</b>${unit.size > 1 ? ` (sold as a ${unit.label}: ${qty * unit.size} in all)` : ''}.</p>`);
           const cap = bad.length ? null : beyondReach(one.price, t.rank);
           if (cap !== null) lines.push(`<p class="rfx-warn">Beyond ${him}${/s$/i.test(him) ? "'" : "'s"} reach (${eb(cap)} an item). You can still ask, but ${him} can't go looking for it: it takes one of their own, or a contact who trusts them and has one. You can put one on a merchant's shelf.</p>`);

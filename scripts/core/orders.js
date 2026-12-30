@@ -83,7 +83,8 @@
  * Nothing here moves money. A click is an authorization; only the executor settles.
  */
 import { readAttempt, readCovers, oldTerms, saleAfter, saleAfterOld, validOpponent, dealOf, extraOpen, triedWith } from './haggle.js';
-import { supplierOf } from './requisition.js';
+import { supplierOf, liveDrop, dropGiven } from './requisition.js';
+import { freeLots, openUnits, canParts } from './job.js';
 import { readSource } from './source.js';
 import { readRate, rateFee } from './delivery.js';
 import { dealerPrice, atDealer, onHim, canEnd, verdict, playing, mayMove, mayBid } from './deal.js';
@@ -133,7 +134,7 @@ export const inTransit = (o) => (o.state === STATE.SETTLING && o.paused?.kind ==
 /** The goods are there and wait for the sides to accept. */
 export const atHand = (o) => inHand(o) && !!o.paused && (o.track ? onHim(o) : o.paused.kind !== 'transit');
 /** May a GM hold this deal? Also before the goods are there, and an NPC job that would run by itself: holding it gives it a Hand Off. */
-const canKeep = (o) => (o.of ? false : o.track && (o.npc || o.gates.wallet) ? false : OPEN.has(o.state) ? o.live && !!o.fixerActorId && o.fixerActorId !== o.customerActorId : inHand(o));
+const canKeep = (o) => (o.of || o.parts ? false : o.track && (o.npc || o.gates.wallet) ? false : OPEN.has(o.state) ? o.live && !!o.fixerActorId && o.fixerActorId !== o.customerActorId : inHand(o));
 const whole = (n) => Number.isSafeInteger(n) && n >= 0;
 
 export function validRequest(e) {
@@ -146,7 +147,7 @@ export function validRequest(e) {
 export const HANDOFFS = Object.freeze(['collection', 'delivery', 'either']);
 export const handoffsOf = (npc) => (npc?.handoff === 'either' ? ['collection', 'delivery'] : HANDOFFS.includes(npc?.handoff) ? [npc.handoff] : []);
 /** What the NPC pays for the goods: the offer, or what a won Haggle made of it, and what they agreed to on top since (`raise`, 0.18.0). */
-export const goodsPay = (order) => haggledPay(order) + (order.raise ?? 0);
+export const goodsPay = (order) => order.goodsLeft ?? haggledPay(order) + (order.raise ?? 0); // `goodsLeft`: something was taken off the list since (core/job.js)
 /** The same without the raise: what the Haggle itself came to. */
 export function haggledPay(order) {
   const h = order.haggle?.sale, offer = order.authorizedTotal; if (!h?.won) return offer;
@@ -476,9 +477,9 @@ export const canRaise = (o) => !!o.track && !o.of && !o.buys && !o.trouble && ca
 /** Is an NPC asked for more, and does a GM still have to answer for them? */
 export const canAnswer = (o) => !!o.npc && !!o.track && !!o.pending && o.state === STATE.SETTLING && !o.steps.wallet;
 /** May the Fixer leave? From the dealer until he has paid; from an NPC's job also with the goods, until he goes to meet them, and again when they offer less than he asked. */
-export const canWalk = (o) => (o.buys ? !!o.npc && canEnd(o) && o.state === STATE.SETTLING && (!o.hands.fixer || (!!o.bid && mayBid(o))) : false) || (atDealer(o) && !o.buy && !o.gates.buy) || (atDealer(o) && !!o.buy && !o.gates.buy && !!o.paused?.kind.startsWith('funds')) || (!!o.npc && !o.of && onHim(o) && !o.gates.wallet && (!o.hands.fixer || (!!o.bid && mayBid(o))));
+export const canWalk = (o) => (o.buys ? !!o.npc && canEnd(o) && o.state === STATE.SETTLING && (!o.hands.fixer || (!!o.bid && mayBid(o))) : false) || (atDealer(o) && !o.buy && !o.gates.buy) || (atDealer(o) && !!o.buy && !o.gates.buy && !!o.paused?.kind.startsWith('funds')) || (!!o.npc && !o.of && onHim(o) && !o.gates.wallet && ((!o.hands.fixer && !o.jobId) || (!!o.bid && mayBid(o))));
 /** May a GM take the whole deal back? Any time after the claim, also when it is long done. */
-export const canUndo = (o) => !!o.track && !o.fixed && [STATE.SETTLING, STATE.ENDED, STATE.DELIVERED, STATE.REVIEW, STATE.RECONCILE].includes(o.state) && !(o.state === STATE.RECONCILE && o.compensating && !o.undone);
+export const canUndo = (o) => !!o.track && !o.fixed && !(o.jobId && (!o.steps.stock || (o.state === STATE.ENDED && !dropGiven(o) && o.ended?.how !== 'gone'))) && [STATE.SETTLING, STATE.ENDED, STATE.DELIVERED, STATE.REVIEW, STATE.RECONCILE].includes(o.state) && !(o.state === STATE.RECONCILE && o.compensating && !o.undone);
 
 /** Compensation showed up on an order that was not being refunded: nothing may carry on by itself until a GM has looked. */
 function strayCompensation(o) {
@@ -505,7 +506,8 @@ export function forPlayer(o, userId) {
   const wait = (w) => (w ? { ...w, private: w.private && own(w.private.actorId) ? { actorId: w.private.actorId, text: w.private.text } : null } : w);
   const isolated = o.claim?.live && (o.state === STATE.ATTENTION || o.state === STATE.RECONCILE);
   const his = o.fixerUserId === userId; // a list: the buyer knows what they asked for and how far it is, not where any of it comes from
-  const list = o.buys ? { buys: his ? o.buys.map((b) => ({ ...forPlayer({ ...b, customerUserId: null }, userId), claim: b.claim ? { live: b.claim.live } : null })) : [], have: o.lines.filter((l) => o.buys.some((b) => b.state === STATE.DELIVERED && b.lines.some((x) => x.id === l.id))).map((l) => l.id), ...(his ? {} : { sending: null }) } : {};
+  const list = o.buys ? { buys: his ? o.buys.map((b) => ({ ...forPlayer({ ...b, customerUserId: null }, userId), claim: b.claim ? { live: b.claim.live } : null })) : [], have: o.lines.filter((l) => { const t = o.tally?.lines.find((x) => x.id === l.id); return t ? t.want > 0 && t.there + t.out + t.given >= t.want : false; }).map((l) => l.id), ...(his ? {} : { sending: null, tally: o.tally ? { ...o.tally, money: { ...o.tally.money, committed: null } } : null }),
+    drops: (o.drops ?? []).map((d) => ({ ...forPlayer(d, userId), ...(his ? {} : { units: d.units.map(({ part, qty }) => ({ part, qty })) }) })) } : {}; // what a delivery is made of says where he got it
   return { ...o, ...list, tries: his ? o.tries : {}, gave: null, exact: exactOf(o), haggle: o.fixerUserId === userId ? o.haggle : { sale: null, buy: null }, deal: o.fixerUserId === userId ? o.deal : 'off', notes: [], // what a Fixer got out of a supplier, and who that is, is his business
     ...(o.fixerUserId === userId ? {} : { noExtra: false, ask: null, buy: null, meet: null, talk: [], trouble: null, took: false, foundAt: null, ended: o.ended ? { ...o.ended, note: null } : null, track: o.track ? { dealer: o.track.dealer, list: null } : null, source: null, sourcedAt: null, returns: 0, returned: null, hours: null, keepHours: false }),
     dealer: null, kept: o.kept ? { at: o.kept.at } : null, waiting: wait(o.waiting), paused: wait(o.paused), claim: o.claim ? { live: o.claim.live } : null, review: null, withdrawn: null, decidedBy: null,
@@ -515,13 +517,14 @@ export function forPlayer(o, userId) {
 }
 
 /** The very item somebody gets, when it is not a plain one from the catalogue: shown to them before they pay. Not where it lay. */
-export const exactOf = (o) => { if (o.buys) { const items = o.buys.filter((b) => b.state === STATE.DELIVERED).flatMap((b) => (exactOf(b)?.items ?? []).map((i) => ({ ...i, line: b.lines[0].name }))); return items.length ? { items } : null; } const l = o.source?.kind === 'own' ? o.claim?.plan?.own?.items ?? o.source.items : null; return l?.length ? { items: l.map(({ n, name, parts }) => ({ n, name, parts })) } : null; };
+export const exactOf = (o) => { if (o.jobId) return o.exactly ?? null; if (o.buys) { const items = o.buys.filter((b) => b.state === STATE.DELIVERED).flatMap((b) => (exactOf(b)?.items ?? []).map((i) => ({ ...i, line: b.lines[0].name }))); return items.length ? { items } : null; } const l = o.source?.kind === 'own' ? o.claim?.plan?.own?.items ?? o.source.items : null; return l?.length ? { items: l.map(({ n, name, parts }) => ({ n, name, parts })) } : null; };
 
 /** What each party may do next. The UI shows one primary action; everything else is an exception. */
 export function actionsFor(order, { userId, isGM = false } = {}) {
   const mine = order.customerUserId === userId, fixer = order.fixerUserId === userId;
   const a = [], more = order.haggle.buy ? 'haggle-more' : 'haggle-buy'; // 'haggle-more': he has tried one supplier; another one is another try (D52)
   if (order.of) return buyActions(order, { fixer, isGM }); // a purchase of a list
+  if (order.jobId) return dropActions(order, { mine, fixer, isGM }); // one delivery of a job in parts
   if (mine && OPEN.has(order.state) && order.state !== STATE.REVISED) a.push('cancel'); // a revised offer is accepted or declined: declining ends it
   if (mine && order.state === STATE.REVISED) a.push('accept', 'decline');
   if (order.npc) {
@@ -539,6 +542,7 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
   if (mine && left.includes('customer')) a.push('receive');
   if (fixer && left.includes('fixer')) a.push('give');
   if (canGot(order) && (mine || isGM)) a.push(mine ? 'got' : 'stand-got');
+  if (order.buys) a.push(...jobActions(order, { mine, fixer, isGM }));
   if (isGM) a.push(...left.map((s) => `stand-${s}`), ...(!T && (waits || held) ? ['calloff'] : []), ...(coming ? ['arrive', 'delay'] : []), ...(coming && order.state === STATE.READY ? ['stop'] : []), ...(canKeep(order) && !order.claim !== (waits || held) && !left.includes('npc') ? [order.kept ? 'letgo' : 'keep'] : []));
   if (isGM && order.state === STATE.APPROVAL) a.push('approve', 'reject');
   if (isGM && !a.includes('close') && ((order.state === STATE.ATTENTION && !(order.claim?.live && Object.keys(order.steps).length)) || (order.state === STATE.READY && order.waiting && WAIT[order.waiting.kind]?.gm))) a.push('close');
@@ -551,6 +555,25 @@ export function actionsFor(order, { userId, isGM = false } = {}) {
 }
 /** The buyer said yes, and then it could not be found any more. He can still say that it is his already, from hand to hand (the window offers it only when not one mark is left). */
 const canGot = (o) => !!o.track && !o.npc && !o.of && o.state === STATE.SETTLING && !!o.steps.stock && !o.steps.wallet && !o.gates.wallet && o.paused?.kind === 'goods' && !!o.hands.customer && !o.hands.customer.got;
+/** What a list has besides: taking it in parts, taking something off it, and handing over a part. */
+function jobActions(o, { mine, fixer, isGM }) {
+  const a = [], client = mine || isGM; // a GM answers for an NPC, and for a player who isn't here
+  if (client && canParts(o)) a.push('inparts');
+  if ((client || (fixer && o.parts)) && o.state === STATE.SETTLING && !o.steps.wallet && !o.hands.fixer && openUnits(o).length) a.push('cut');
+  if (o.parts && o.state === STATE.SETTLING) { const d = liveDrop(o); if (fixer && !d && freeLots(o).length) a.push('deliver'); if ((fixer || isGM) && d && canTakeBack(d)) a.push('takeback'); }
+  return a;
+}
+/** Can a delivery still be taken back, by the Fixer? Not once somebody said yes to it, and not when he is standing at the client's door. */
+export const canTakeBack = (d) => d.state === STATE.READY || (d.state === STATE.SETTLING && !d.npc && !d.steps.wallet && !d.gates.wallet && !d.hands.customer);
+/** One delivery: paying for it, the client at the door, and a GM's hand in it. */
+function dropActions(o, { mine, fixer, isGM }) {
+  const a = [], left = atHand(o) ? handsLeft(o).filter((s) => s !== 'fixer') : [];
+  if (o.track) a.push(...trackActions(o, { mine, fixer, isGM })); if (mine && left.includes('customer')) a.push('receive');
+  if (canGot(o) && (mine || isGM)) a.push(mine ? 'got' : 'stand-got');
+  if (isGM) { a.push(...left.map((s) => `stand-${s}`)); if (RECOVERY.has(o.state) || (o.state === STATE.ATTENTION && o.claim?.live)) a.push('resolve'); if (canWithdraw(o) && !o.undone) a.push('withdraw');
+    if (o.state === STATE.READY && WAIT[o.waiting?.kind]?.gm) a.push('close'); }
+  return a;
+}
 /** What can be done about one purchase of a list. The rest is about the whole job. */
 function buyActions(o, { fixer, isGM }) {
   const a = [], coming = inTransit(o); if (o.track) a.push(...trackActions(o, { mine: false, fixer, isGM }));
@@ -594,7 +617,7 @@ export function gmQueue(orders, { now = Date.now(), stuckMs = 60000 } = {}) {
     || (atHand(o) && (o.kept ? !o.track || !!o.hands.fixer : handsLeft(o).includes('npc') && (!o.track || (!!o.hands.fixer && !o.bid)))) // the client's side of a meeting, and what a GM chose to hold
     || (o.state === STATE.SETTLING && !o.paused && now - (o.claimedAt ?? 0) > stuckMs)
     || (o.state === STATE.REFUNDING && now - (o.updated ?? 0) > stuckMs)
-    || (!!o.buys?.length && [STATE.REQUESTED, STATE.ACCEPTED, STATE.SETTLING].includes(o.state) && gmQueue(o.buys, { now, stuckMs }).length > 0)); // one of a list's purchases
+    || (!!o.buys?.length && [STATE.REQUESTED, STATE.ACCEPTED, STATE.SETTLING].includes(o.state) && gmQueue([...o.buys, ...(o.drops ?? [])], { now, stuckMs }).length > 0)); // one of a list's purchases
 }
 /** Orders a 0.3.x GM closed for good after something had been spent. Listed for a look by hand; never reopened or refunded automatically. */
 export const legacyCommitted = (orders) => orders.filter((o) => o.state === STATE.CANCELLED && o.legacyCommitted?.length && !o.acked);

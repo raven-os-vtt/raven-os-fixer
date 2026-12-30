@@ -18,15 +18,15 @@ export function placeOf(tab, tabs, { isGM = false, phone = false } = {}) {
 /* ---------------- a GM steps in ---------------- */
 /** What each of a GM's buttons does to the deal: moves it on now, touches price or dealer, makes it wait, or turns it back. */
 const GROUP = Object.freeze({ arrive: 'now', stand: 'now', byHand: 'now', approve: 'now', letgo: 'now', 'answer/yes': 'now', 'move/hand': 'now', 'meet/now': 'now',
-  asks: 'talk', dealer: 'talk', undealer: 'talk', bid: 'talk', 'move/say': 'talk', resolve: 'talk', withdraw: 'talk', ack: 'talk', 'meet/other': 'talk',
-  delay: 'wait', keep: 'wait', review: 'wait', 'meet/later': 'wait',
-  undo: 'back', stop: 'back', calloff: 'back', closeOrder: 'back', reject: 'back', 'answer/no': 'back', 'move/off': 'back', 'move/shit': 'back', 'move/rob': 'back', 'move/take': 'back', 'move/gone': 'back', 'meet/none': 'back' });
+  asks: 'talk', inParts: 'talk', dealer: 'talk', undealer: 'talk', bid: 'talk', 'move/say': 'talk', resolve: 'talk', withdraw: 'talk', ack: 'talk', 'meet/other': 'talk',
+  delay: 'wait', cutOpen: 'wait', keep: 'wait', review: 'wait', 'meet/later': 'wait',
+  undo: 'back', takeBack: 'back', stop: 'back', calloff: 'back', closeOrder: 'back', reject: 'back', 'answer/no': 'back', 'move/off': 'back', 'move/shit': 'back', 'move/rob': 'back', 'move/take': 'back', 'move/gone': 'back', 'meet/none': 'back' });
 export const TONES = Object.freeze({ now: 'green', talk: 'cyan', wait: 'amber', back: 'red' });
 const groupOf = (b) => GROUP[`${b.action}/${b.go ?? ''}`] ?? GROUP[b.action] ?? 'talk';
 /** The buttons of a deal that is not on the track, as the Classic card shows them, in the same words. `v` is the order view. */
 function plainOnes(v) {
   const c = v.can, B = (action, text, tip = '', more = {}) => ({ action, text, tip, ...more });
-  return [c.approve && B('approve', 'Approve'), c.reject && B('reject', "Don't approve"), ...(v.panel ? [] : [
+  return [c.inparts && B('inParts', `Let ${String(v.customer).split(' ')[0]} take it in parts`, 'They get what is there, and pay for it when they get it.'), c.approve && B('approve', 'Approve'), c.reject && B('reject', "Don't approve"), ...(v.panel ? [] : [
     ...(v.hand?.stand ?? []).map((s) => B('stand', s.text, '', { side: s.side })), c.arrive && B('arrive', 'It arrives now', "Ends the wait for this order only. The campaign date doesn't change."), c.delay && B('delay', 'Delay…', 'Pick a later date, with a reason if you like.'),
     c.letgo && B('letgo', 'Let it go on', 'The deal goes on by itself again.'), v.keepText && B('keep', v.keepText, 'The deal waits for you before anything is paid or handed over.'),
     c.stop && B('stop', 'It never arrives…', 'Ends it: nothing arrives and nothing is paid.'), c.calloff && B('calloff', 'Call it off…', 'Ends the deal before anyone paid. You decide about the hours.'), c.resolve && B('resolve', 'Resolve…'),

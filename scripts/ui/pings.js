@@ -12,7 +12,7 @@ import { gigs, playerName } from '../foundry/gigs.js';
 import { showFace, dropFace } from './face.js';
 import { contacts, merchantById } from '../foundry/merchants.js';
 import { pendingOf, TRADES } from '../core/merchants.js';
-import { withBuys } from '../core/requisition.js';
+import { withAll } from '../core/requisition.js';
 
 const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
 /** Interface Core's one place for sounds and pop-ups (0.23), or nothing with an older one. */
@@ -30,7 +30,7 @@ function searches() {
 }
 /** Compare with the last look. The first look only learns how things are. Returns what is new. */
 export function look() {
-  const user = { userId: game.user.id, isGM: game.user.isGM }, orders = withBuys(visibleOrders()), before = seen;
+  const user = { userId: game.user.id, isGM: game.user.isGM }, orders = withAll(visibleOrders()), before = seen;
   seen = new Map(orders.map((o) => [o.id, snapshot(o)]));
   dropFace(orders); if (before) for (const [id, now] of seen) if (before.has(id) && JSON.stringify(before.get(id)) !== JSON.stringify(now)) drop(id.split('-')[0]);
   const jobs = gigs(), was = seenGigs; seenGigs = new Map(jobs.map((g) => [g.id, gigShot(g)])); let found = []; try { found = searches(); } catch { /* merchants are not ready yet */ }
@@ -58,7 +58,7 @@ function announce(p, open) {
   const deck = document.documentElement.classList.contains('ros-deck');
   if (deck && p.kind === 'order') { const o = visibleOrders().find((x) => x.id === p.orderId); if (o?.customerUserId && o.customerUserId === o.fixerUserId) return; } // he has just asked himself: it is in front of him
   if (deck) signals()?.play(soundFor(p));
-  if (p.face) { const o = withBuys(visibleOrders()).find((x) => x.id === (p.about ?? p.orderId)); if (o) showFace(o, { name: p.from, img: p.kind === 'bid' || o.meet?.as === 'client' ? o.npc?.img : null, place: `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}` }, go); return; } // part of the scene, whatever the setting for messages says
+  if (p.face) { const o = withAll(visibleOrders()).find((x) => x.id === (p.about ?? p.orderId)); if (o) showFace(o, { name: p.from, img: p.kind === 'bid' || o.meet?.as === 'client' ? o.npc?.img : null, place: `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}` }, go); return; } // part of the scene, whatever the setting for messages says
   // A finished deal comes with a card of its own (ui/news.js), for the buyer and since 0.18.0 for the Fixer too: one notification, not two.
   if (setting('pings') !== false && p.kind !== 'delivered' && !['ready', 'found'].includes(p.kind) && !p.card && (signals()?.shows(needsYou(p)) ?? true)) toast(p, go);
 }

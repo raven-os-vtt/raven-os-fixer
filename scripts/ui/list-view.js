@@ -3,9 +3,9 @@
  * what people read. The job stays one thing: the client on top, one line per item, what needs somebody right now, and one bar with what it comes to.
  */
 import { STATE, WAIT, inTransit } from '../core/orders.js';
-import { buyOf, buyDone, openLines, nextBuy } from '../core/job.js';
+import { buyOf, buysOf, buyDone, nextBuy } from '../core/job.js';
 import { atDealer, inTrouble } from '../core/deal.js';
-import { lineText, lineSupplier, isOpenSupplier, shareOut } from '../core/requisition.js';
+import { lineText, lineSupplier, isOpenSupplier, shareOut, dropGiven, dropLive, dropPaid } from '../core/requisition.js';
 import { coveredLines, coveredQty, dealHolds, extraParts, buyDeal, wonPrice, extraAllowed, buyAfter } from '../core/haggle.js';
 import { quoteFor } from '../core/settlement.js';
 
@@ -21,22 +21,25 @@ export const sellerName = (supplier, shop, first = false) => (isOpenSupplier(sup
 
 /**
  * What he has picked so far, as the purchases it would be: [{ id, supplier, lines, haggle, deal, extraPart, source, quote }].
- * `picks`: line id → the way he chose (its source), `price(line)`: what it costs today, `free(supplier)`: the line he wants one more of, or null.
+ * `open`: what is still to be found, thing by thing; a thing he wants from several places is there several times, each with its own number and `key`.
+ * `picks`: that key → the way he chose (its source), `price(line)`: what it costs today, `free(supplier)`: the line he wants one more of, or null.
  */
-export function draftOf(o, picks, { price, free, tiers }) {
-  const by = new Map();
-  for (const line of openLines(o)) { const w = picks.get(line.id); if (!w || w.kind === 'later') continue; const source = sourceOf(w), l = { ...line, unitPrice: price(line), source }, s = lineSupplier(source, line); by.set(s, [...(by.get(s) ?? []), l]); }
-  return [...by].map(([supplier, lines]) => {
+export function draftOf(o, open, picks, { price, free, tiers }) {
+  const by = new Map(), clash = [];
+  for (const { key, ...line } of open) { const w = picks.get(key); if (!w || w.kind === 'later') continue; const source = sourceOf(w), l = { ...line, unitPrice: price(line), source }; let s = lineSupplier(source, line);
+    if (w.kind === 'own') for (let k = 2; by.has(s); k++) s = `own_${line.id}_${k}`; // each place of his own is a purchase of its own
+    const have = by.get(s) ?? [], same = have.find((x) => x.id === line.id); if (same && same.source.kind !== source.kind) clash.push(l); else if (same) same.qty += l.qty; else by.set(s, [...have, l]); }
+  return Object.assign([...by].map(([supplier, lines]) => {
     const id = nextBuy(o, supplier), t = o.tries[supplier], m = lines.find((l) => l.source.merchantId)?.source, b = { id, supplier, lines, line: { type: null }, live: o.live, fixerActorId: o.fixerActorId, haggle: { buy: t?.purchase === id ? t : null }, deal: 'off', extraPart: null, steps: {}, state: STATE.READY, sourcedAt: Infinity,
       source: lines[0].source.kind === 'own' ? lines[0].source : m ? { kind: 'ask', merchantId: m.merchantId, week: m.week } : { kind: 'open', merchantId: null, week: null } };
     const f = free(supplier); if (f && extraParts(b).includes(f)) Object.assign(b, { deal: 'extra', extraPart: f });
     return { ...b, quote: quoteFor(b, { tiers }) };
-  });
+  }), { clash }); // `clash`: some from the shelf and some asked for, with one merchant: he has to say which
 }
 /** The part of a way that is written down. */
 export const sourceOf = (w) => (w.kind === 'own' ? { kind: 'own', from: w.from, items: w.items.map(({ id, n, sig, name, parts }) => ({ id, n, sig, name, parts })) } : { kind: w.kind, merchantId: w.merchantId ?? null, week: w.week ?? null });
 /** What "Lock it in" sends. */
-export const lockOf = (draft, terms) => ({ ...terms, buys: draft.map((b) => ({ id: b.id, supplier: b.supplier, lines: b.lines.map((l) => ({ part: l.id, price: l.unitPrice, source: l.source })), deal: b.deal, extra: b.extraPart, total: b.quote.total, hours: b.quote.hours })) });
+export const lockOf = (draft, terms) => ({ ...terms, buys: draft.map((b) => ({ id: b.id, supplier: b.supplier, lines: b.lines.map((l) => ({ part: l.id, qty: l.qty, price: l.unitPrice, source: l.source })), deal: b.deal, extra: b.extraPart, total: b.quote.total, hours: b.quote.hours })) });
 /** Which merchant to pick by himself for what is open: the one who has most of it on the shelf, so it is one contact and one payment. */
 export function bestShelf(ways) { const n = new Map(); for (const list of ways) for (const w of list) if (w.kind === 'shelf' && !w.no) n.set(w.merchantId, (n.get(w.merchantId) ?? 0) + 1); return [...n].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null; }
 
@@ -56,6 +59,34 @@ export function lineState(o, line, { me, fixer, shopOf, when, why, w = null, way
   return { text: b.paused && b.paused.kind !== 'found' ? WAIT[b.paused.kind]?.label ?? 'Under way' : 'Under way', tone: 'amber', done: false, note: null };
 }
 
+/** One thing that comes from several places, or of which only a part has gone: each lot in a line of its own. null: it is all in one place, and `lineState` says it. */
+export function lotState(o, line, x) {
+  const lots = buysOf(o, line.id), t = o.tally?.lines.find((l) => l.id === line.id); if (!t || (lots.length < 2 && !t.given && !t.out && !t.cut && !(lots.length && t.open))) return null;
+  const out = [], add = (n, text, tone) => { if (n > 0) out.push({ text: `${n} ${text}`, tone }); }, you = x.me === 'fixer' ? 'with you' : `with ${x.fixer}`;
+  add(t.given, x.me === 'customer' ? 'yours' : 'handed over', 'green'); add(t.out, x.me === 'customer' ? 'ready for you' : 'in this delivery', 'amber');
+  if (x.me === 'customer') add(t.there, `with ${x.fixer}`, 'green');
+  else { let there = t.there; for (const { b, qty } of lots.filter((y) => buyDone(y.b) && there > 0)) { const used = (o.drops ?? []).filter((d) => dropLive(d) || dropGiven(d)).reduce((n, d) => n + d.units.filter((u) => u.part === line.id && u.from === b.id).reduce((m, u) => m + u.qty, 0), 0), n = Math.min(there, qty - used); add(n, b.source?.kind === 'own' ? 'set aside' : you, 'green'); there -= Math.max(0, n); }
+    for (const { b, qty } of lots.filter((y) => !buyDone(y.b))) { const s = lineState({ ...o, buys: [b] }, line, x); add(qty, s.text ? `${s.text[0].toLowerCase()}${s.text.slice(1)}` : 'under way', s.tone); } }
+  if (x.me === 'customer') add(t.coming + t.open, 'not there yet', 'dim'); else add(t.open, 'still to find', 'amber'); add(t.cut, 'not wanted any more', 'dim'); return { lots: out, done: t.want > 0 && t.given >= t.want };
+}
+/** The whole job in figures, as soon as it is more than one simple handover: { label, value, tone }. */
+export function sumsOf(o, { me, eb }) {
+  const t = o.tally, own = me === 'customer', n = (k) => t.lines.reduce((x, l) => x + l[k], 0); if (!t || !o.claim || !(o.parts || o.cut)) return null;
+  const want = n('want'), given = n('given'), here = n('there') + n('out'), open = n('open') + n('coming'), m = t.money;
+  return [{ label: own ? 'You want' : 'They want', value: String(want) }, { label: own ? 'You have' : 'Handed over', value: String(given), tone: given ? 'green' : '' }, { label: 'Here now', value: String(here), tone: here ? 'green' : '' }, { label: 'Still to come', value: String(open), tone: open ? 'amber' : '' },
+    { label: own ? 'You paid' : 'They paid', value: eb(m.paid), tone: m.paid ? 'green' : '' }, { label: own ? 'You still pay' : 'They still owe', value: eb(m.owing), tone: m.owing ? 'amber' : '' }, ...(own || m.committed === null ? [] : [{ label: me === 'fixer' ? 'You put in' : 'The Fixer put in', value: eb(m.committed) }])];
+}
+/** The deliveries so far, in words. */
+export function dropsText(d, { eb, buyer }) {
+  const goods = goodsText(d.lines), how = d.ended?.how;
+  if (d.state === STATE.DELIVERED) return { goods, state: `${eb(d.charge)} paid${d.asked ? `, asked ${eb(d.asked)}` : ''}`, tone: 'green' };
+  if (d.state === STATE.RESOLVED) return { goods, state: d.steps.wallet ? `${eb(dropPaid(d))} paid · settled by the GM` : 'Settled by the GM', tone: 'dim' };
+  if (d.state === STATE.REFUNDED) return { goods, state: 'Taken back by the GM', tone: 'dim' }; if (d.state === STATE.REFUNDING) return { goods, state: 'Being taken back', tone: 'amber' };
+  if (d.state === STATE.ENDED) return { goods, state: { robbed: `${buyer} got away with it`, gone: 'The goods are gone', off: `${buyer} walked away`, kept: 'No deal', back: 'Taken back' }[how] ?? 'Came to nothing', tone: ['robbed', 'gone'].includes(how) ? 'red' : 'dim' };
+  if (d.state === STATE.CANCELLED) return null; if ([STATE.REVIEW, STATE.RECONCILE, STATE.ATTENTION].includes(d.state)) return { goods, state: 'Needs a GM', tone: 'red' };
+  return { goods, state: 'Going on now', tone: 'amber' };
+}
+
 /** The Haggle with one supplier, over what he would buy there: what he could win, or how it went and what he can choose now. */
 export function supplierTalk(o, b, { eb, rank, shop, level, hours, shut = () => null }) {
   const t = o.tries[b.supplier], who = sellerName(b.supplier, shop), list = b.quote.list;
@@ -69,4 +100,4 @@ export function supplierTalk(o, b, { eb, rank, shop, level, hours, shut = () => 
 /** Tries with somebody he buys nothing from right now: said in a line, so nobody rolls twice in his head. */
 export const otherTries = (o, draft, shopOf) => Object.values(o.tries).filter((t) => !draft.some((b) => b.supplier === t.supplier) && !o.buys.some((b) => b.id === t.purchase && b.state !== STATE.ACCEPTED)).map((t) => ({ won: t.won, text: `${cap(sellerName(t.supplier, shopOf(t.supplier)))}: ${t.won ? 'won, and it counts if you buy that there' : 'lost'}. No second try there.` }));
 /** What the client pays, thing by thing. */
-export const sharesOf = (o, goods) => new Map(shareOut(o.lines, goods).map((s) => [s.id, s.agreed]));
+export const sharesOf = (o, goods) => { const all = o.claim ? o.shares : null; return new Map(all ? all.map((s) => [s.id, s.each.reduce((n, x, i) => n + ((o.cutAt?.[s.id] ?? []).includes(i) ? 0 : x), 0)]) : shareOut(o.lines, goods).map((s) => [s.id, s.agreed])); };

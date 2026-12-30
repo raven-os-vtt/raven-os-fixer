@@ -154,6 +154,15 @@ export async function deliverOwn(o) {
   }
   return { at: 'buyer', name: to.name };
 }
+/** One delivery of a job is taken back (0.26.0): that very item comes home, still set aside for the client. From his sheet, or from the record of what an NPC took. Safe to run again. */
+export async function recallOwn(o) {
+  const plan = planOf(o), home = game.actors.get(plan.from) ?? game.actors.get(o.fixerActorId), flags = { hold: o.id, order: null }; if (!home) throw new Error('There is no place left to put it back.');
+  for (const p of plan.items) {
+    const f = one(o, p.id, ['order']), there = one(o, p.id, ['hold']), data = f ? treeOf(f.item, f.list) : o.gave?.items?.find((g) => g.id === p.id)?.data, bag = p.bag && [...home.items].some((i) => i.id === p.bag) ? p.bag : null;
+    if (!there) { if (!data) throw new Error(`${p.name} can no longer be found.`); if (f?.actor.id === home.id) { await write(home, [flagged(f.item._id, flags)]); continue; } await put(home, dataFor(home, data, { flags, bag })); }
+    if (f) await take(f.actor, f.item, f.list);
+  }
+}
 /** What an NPC is about to take, for the record: written down before anything is taken off a sheet. */
 export const giftOf = (o) => ({ items: planOf(o).items.map((p) => { const f = one(o, p.id, ['hold']); return f ? { id: p.id, data: treeOf(f.item, f.list) } : null; }).filter(Boolean) });
 /** An NPC has them now. `record` keeps what giftOf saw; it is written first, and only once. */

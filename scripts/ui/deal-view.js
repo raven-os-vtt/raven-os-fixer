@@ -19,6 +19,7 @@ const TIP = {
   dealer: 'You act as the dealer: once the Fixer puts the money down, the deal waits for you.', undealer: 'The deal no longer waits for you at the dealer.', delay: 'Pick a later date, with a reason if you like.',
   keep: 'When everyone has agreed, nothing is paid or handed over until you let it go on.', letgo: 'The deal goes on by itself again.',
   undo: 'Takes back money, goods and hours, as if the deal never happened. Shows what changes first.',
+  inParts: 'They get what is there, and pay for it when they get it. There is no way back from this.', cutOpen: 'What nobody has locked in yet is off the job. Nothing is owed for it.', takeBack: 'The goods wait with the rest again. Nothing was paid for them.',
   byHand: 'Asks once more, with the goods and the amount. Nothing more is handed over after that.', 'stand/npc': 'You pay as the client and take the goods.', 'stand/fixer': "For a player who isn't here: says the order is ready.", 'stand/customer': "For a player who isn't here: pays from their eurobucks.",
   'move/hand': 'You take the money and hand over the goods.', 'move/off': 'You end it. Nothing changes hands.', 'move/say': 'A line the Fixer sees, said to their face.',
   'move/shit': "Tells the Fixer it's going sideways. Nothing is taken or paid: play it out, then say here how it ended.",
@@ -36,7 +37,9 @@ export function dealView(o, can, x) {
   if (bad) { label = "It's going sideways"; cls = 'attention'; note = gm ? `${said ? `You said: ${said}` : ''}You are ${them}, and it's going sideways. Nothing has been taken or paid. Play it out, then say how it ended.` : `${said}It's going sideways with ${them}. Nothing has been taken or paid yet. Play it out.`; }
   else if (o.buys && !o.steps.stock) { // a list: each purchase says for itself how far it is (ui/list-view.js)
     const n = o.lines.filter((l) => hers ? o.have.includes(l.id) : o.buys.some((y) => y.state === 'delivered' && y.lines.some((z) => z.id === l.id))).length, there = n ? ` ${n} of ${o.lines.length} things ${n === 1 ? 'is' : 'are'} there.` : '';
-    label = 'Sourcing'; cls = 'transit'; note = his ? `You hand it over when you have all of it.${there}` : hers ? `${fixer} is getting it together. You pay nothing until you say so yourself.${there}` : `Every purchase runs by itself. Step in below if you want to.${there}`; }
+    label = 'Sourcing'; cls = 'transit'; const t = o.parts ? o.tally.lines.reduce((s, l) => ({ here: s.here + l.there, more: s.more + l.open + l.coming, given: s.given + l.given }), { here: 0, more: 0, given: 0 }) : null; if (t && t.here && his) { label = 'You have some of it'; cls = 'holding'; }
+    if (t) note = his ? (t.here ? `${buyer} takes it in parts. Bring what you have, or wait for the rest.` : `${buyer} takes it in parts: bring some of it as soon as you have it.`) : hers ? `${fixer} brings it in parts. You pay for each delivery when you get it, with a click of your own.` : `${buyer} takes it in parts. Every purchase and every delivery runs by itself.`;
+    else note = his ? `You hand it over when you have all of it.${there}` : hers ? `${fixer} is getting it together. You pay nothing until you say so yourself.${there}` : `Every purchase runs by itself. Step in below if you want to.${there}`; }
   else if (inTransit(o)) { label = 'Sourcing'; cls = 'transit';
     note = his ? (o.track.dealer ? 'Your hours are in. When it turns up, the dealer wants to see you.' : 'Your hours are in. It is on its way.') : hers ? `${fixer} is asking around. You pay nothing until you say so yourself.` : "Leave it, or meddle: the dealer's price, how long it takes, or play the dealer yourself."; }
   else if (kind === 'dealer') { label = 'With the dealer'; cls = 'waiting'; note = his ? `${said || 'You put the money down. They look at it, then at you. '}`.trim() : hers ? `${fixer} is getting it for you.` : `You are the dealer. ${fixer} puts ${eb(o.buy?.total ?? 0)} on the table.`; }
@@ -83,6 +86,9 @@ export function dealView(o, can, x) {
   if (can['out-yes']) b.push(B('outYes', 'End the deal', 'set'), B('outNo', "No, the deal's on", 'mini'));
   const mid = b.length;
   if (can.revise) b.push(B('reprice', `Ask ${buyer} for more…`, 'cyan'));
+  if (can.takeback && !gm) b.push(B('takeBack', 'Take it back', 'cyan'));
+  if (can.inparts) b.push(B('inParts', hers ? 'Take it in parts' : `Let ${buyer} take it in parts`, 'cyan'));
+  if (can.cut) b.push(B('cutOpen', hers ? "Don't wait for the rest…" : gm ? `${buyer} doesn't wait for the rest…` : "Stop looking for the rest…", 'amber'));
   if (can.walk) b.push(B('walk', o.bid ? 'Keep the goods…' : onHim(o) ? 'Keep it yourself…' : o.buys ? 'Drop the job…' : 'Walk away…', 'bad'));
   if (can['out-ask']) b.push(B('outAsk', his ? 'End this deal…' : 'I want out…', 'bad'));
   if (can['out-back']) b.push(B('outBack', 'Never mind, go on', 'cyan'));
@@ -99,6 +105,7 @@ export function dealView(o, can, x) {
     if (can.keep) b.push(B('keep', 'Hold this deal', 'purple')); if (can.letgo) b.push(B('letgo', 'Let it go on', 'set'));
     if (can['stand-fixer'] && !G?.bad) b.push(B('stand', o.npc ? `Act for ${fixer}: meet ${buyer}` : `Act for ${fixer}: say it's ready`, 'cyan', { side: 'fixer' })); if (can['stand-customer'] && ready) b.push(B('stand', `Pay for ${buyer}`, 'cyan', { side: 'customer' }));
     if (hand && (can['stand-customer'] || can['stand-got'])) b.push(B('byHand', `${buyer} got ${x.count > 1 ? 'all of it' : 'it'} by hand…`, 'cyan'));
+    if (can.takeback) b.push(B('takeBack', 'Take this delivery back', 'amber'));
     if (can.undo) b.push(B('undo', o.of ? 'Undo this purchase…' : 'Undo everything…', 'bad'));
   }
   return { label, cls, note: [note, ...more].filter(Boolean).join(' '), first: b.slice(0, mid).map((x) => tipped(x, o)), rest: b.slice(mid).map((x) => tipped(x, o)) };
@@ -108,6 +115,8 @@ export function dealView(o, can, x) {
 export const boughtOf = (o) => (o.buys ?? []).filter((b) => b.steps.buy && b.source?.kind !== 'own' && b.state !== 'refunded');
 export function endedText(o, { me, fixer, buyer, eb }) {
   const e = o.ended ?? {}, his = me === 'fixer', who = his ? 'You' : fixer, word = e.note && me !== 'customer' ? ` “${e.note}”` : '', kept = o.buys ? `${boughtOf(o).some((b) => b.steps.stock) ? ` What ${his ? 'you' : fixer} bought stays with ${his ? 'you' : fixer}.` : ''}${o.buys.some((b) => b.source?.kind === 'own' && b.claim) ? ` ${his ? 'Your' : `${fixer}'s`} own things are back where they were.` : ''}` : o.source?.kind === 'own' ? ` ${his ? 'Your' : `${fixer}'s`} own things are back where they were.` : o.steps.stock ? ` What ${his ? 'you' : fixer} bought stays with ${his ? 'you' : fixer}.` : '', gone = ` The hours stay spent${o.steps.buy && !o.steps.stock ? `, and so is the ${eb(o.buy?.total ?? 0)}` : ''}.`;
+  if (o.parts && o.drops?.some((d) => d.state === 'delivered')) { const paid = o.tally.money.paid; return `${e.how === 'agreed' ? 'It was called off together' : his ? 'You dropped the rest' : `${fixer} dropped the rest`}. ${me === 'customer' ? `You paid ${eb(paid)} for what you got, and it stays yours.` : `${buyer} paid ${eb(paid)} for what they got.${kept}`}`; }
+  if (e.how === 'cut') return `${me === 'customer' ? 'You' : e.by === 'fixer' ? who : buyer} took everything off the list. Nobody paid.${me === 'customer' ? '' : kept}`;
   if (me === 'customer') return `${e.how === 'agreed' ? 'You both called it off.' : `It came to nothing on ${fixer}'s side.`} You paid nothing.`;
   if (e.how === 'agreed') return `${his ? `You and ${buyer}` : `${fixer} and ${buyer}`} called it off together.${o.buys ? `${kept}${gone}` : kept || gone}`;
   if (o.buys && ['walked', 'kept'].includes(e.how)) return `${who} dropped the job. ${buyer} paid nothing.${o.buys.some((b) => b.steps.stock) ? ` What was bought stays with ${his ? 'you' : fixer}.` : ''}`;

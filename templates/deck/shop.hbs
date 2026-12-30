@@ -21,7 +21,8 @@
         <span class="rfx-qty"><button type="button" class="ros-step" data-action="basketQty" data-d="-1" data-uuid="{{uuid}}" aria-label="One {{name}} less">−</button><b>{{qty}}</b><button type="button" class="ros-step" data-action="basketQty" data-d="1" data-uuid="{{uuid}}" aria-label="One {{name}} more">+</button></span><span class="rfl-price">{{price}}</span>
         <button type="button" class="rfl-x" data-action="basketDrop" data-uuid="{{uuid}}" aria-label="Take {{name}} off the list" title="Take it off the list."><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div></li>{{/each}}</ul>
       {{#if many}}<div class="rfd-ways" role="group" aria-label="Whom you ask"><h3 class="rfd-ch">Whom do you ask?</h3>{{#each to}}<button type="button" class="rfd-wayc{{#if on}} on{{/if}}" data-action="basketTo" data-to="{{id}}" aria-pressed="{{on}}"><i class="mark" aria-hidden="true"></i><b>{{name}}</b></button>{{/each}}</div>{{/if}}
-      <p class="rfd-note dim">{{#if who}}{{who}} finds all of it and can ask you for another price first.{{else}}Your Fixer finds all of it and can ask you for another price first.{{/if}} You pay once, last, with a click of your own, when everything is there.</p>
+      <p class="rfd-note dim">{{#if who}}{{who}} finds all of it and can ask you for another price first.{{else}}Your Fixer finds all of it and can ask you for another price first.{{/if}} {{#if inParts.on}}You pay for each delivery when you get it, with a click of your own.{{else}}You pay once, last, with a click of your own, when everything is there.{{/if}}</p>
+      <label class="rfx-inparts" title="Your Fixer may bring some now and the rest later. You pay for each delivery when you get it."><input type="checkbox" data-parts {{#if inParts.on}}checked{{/if}}> In parts is fine</label>
       <div class="rfd-bar"><div class="rfd-net"><b>{{total}}</b><small>{{#if why}}<span class="rfx-off">{{why}}</span>{{else}}Total, all in{{/if}}</small></div>
         <div class="rfd-acts"><button type="button" class="ros-btn rfx-go" data-action="basketSend" {{#unless ready}}disabled{{/unless}} {{#if @root.noRecord}}disabled{{/if}} {{#if @root.busy}}disabled{{/if}}>{{#if who}}Ask {{who}} · up to {{total}}{{else}}Ask for all of it{{/if}}</button></div></div>
     </article>{{/with}}
@@ -41,6 +42,7 @@
       <div class="rfd-lines">
         <div><span>Quantity</span><span class="rfx-qty"><button type="button" class="ros-step" data-action="qty" data-d="-1" aria-label="One less">−</button><b>{{qty}}</b><button type="button" class="ros-step" data-action="qty" data-d="1" aria-label="One more">+</button></span></div>
         <div><span>You get</span><b>{{gets}} × {{name}}</b></div>
+        {{#if inParts}}<div><span>How you get it</span><label class="rfx-inparts" title="Your Fixer may bring some now and the rest later. You pay for each delivery when you get it."><input type="checkbox" data-parts {{#if inParts.on}}checked{{/if}}> In parts is fine</label></div>{{/if}}
         {{#if @root.actor}}<div><span>For</span><b>{{@root.actor.name}}</b></div><div><span>Your eurobucks</span><b>{{@root.actor.wealth}}</b></div>{{/if}}
       </div>
       {{#if beyond}}<p class="rfd-note warn">{{beyond}}</p>{{/if}}

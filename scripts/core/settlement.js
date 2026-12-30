@@ -29,6 +29,7 @@ import { sourceProblem } from './merchants.js';
  */
 export function buildPlan(order, facts) {
   if (order.of) return buyPlan(order, facts);
+  if (order.jobId) return dropPlan(order, facts);
   if (order.npc) return npcPlan(order, facts);
   const problems = [];
   const { product, customer, fixer } = facts;
@@ -207,7 +208,22 @@ export function jobClaim(job, facts) {
     time: { actorId: job.fixerActorId, hours: pays, charge: pays > 0, known: true }, deliver: { uuid: 'list', name: job.line.name, amount: n, qty: n, unitSize: 1, to: job.npc ? null : job.customerActorId, mode: job.npc ? 'npc' : 'inventory' }, unit: { size: 1, label: '' },
     ...(job.npc ? { npc: { name: job.npc.name, handoff: t.handoff, bonus, condition: !!job.npc.condition, ...(fee ? { fee } : {}) } } : {}), job: listJob(job, { goods, fee, bonus, hours: pays }) };
   const { created, customerUserId, customerActorId, fixerUserId, fixerActorId, routeId, delivery, npc, who } = job;
-  return { plan, terms: { ...t, haggle: { sale: job.haggle.sale } }, ask: { created, time: created, author: customerUserId, customerUserId, customerActorId, fixerUserId, fixerActorId, routeId, delivery, who, ...(npc ? { npc: { ...npc } } : {}), lines: job.lines.map((l) => ({ ...l })), total: job.originalTotal } };
+  return { plan, terms: { ...t, haggle: { sale: job.haggle.sale } }, ask: { created, time: created, author: customerUserId, customerUserId, customerActorId, fixerUserId, fixerActorId, routeId, delivery, who, ...(npc ? { npc: { ...npc } } : {}), ...(job.parts ? { parts: true } : {}), ...(job.lines.length < 2 ? { least: 1 } : {}), lines: job.lines.map((l) => ({ ...l })), total: job.originalTotal } };
+}
+
+/**
+ * One delivery of a job in parts (0.26.0): are the two still who they are, can he spend the half hour of the trip, and is every unit there? Its price was fixed with the
+ * job and is on the delivery (core/job.js, dropTerms). facts: as for an order, with `trouble`: what is missing, or null.
+ */
+function dropPlan(d, facts) {
+  const { fixer, customer } = facts, hours = d.trip ? (facts.activities ?? DEFAULT_ACTIVITIES).arrangeDelivery : 0, n = unitsIn(d.lines);
+  if (!fixer?.exists) return { ok: false, problems: ['The Fixer character is missing.'] }; if (!fixer.identity?.ok) return identityWait('fixer', d.fixerActorId, fixer.identity);
+  if (!d.npc) { if (!customer?.exists) return { ok: false, problems: ['The customer character is missing.'] }; if (!customer.identity?.ok) return identityWait('customer', d.customerActorId, customer.identity); }
+  if (facts.trouble) return { ok: false, wait: 'goods', problems: [facts.trouble] };
+  const t = timeFor(d.fixerActorId, 'fixer', fixer, hours, facts.live); if (!t.time) return t;
+  return { ok: true, problems: [], charge: d.charge, supplierCost: 0, track: true, dealer: false, list: 0, wallets: [], time: t.time, handoff: ['fixer', d.npc ? 'npc' : 'customer'], goods: d.lines.map((l) => ({ part: l.id, uuid: l.uuid, name: l.name, qty: l.qty, unitSize: l.unitSize ?? 1, amount: l.qty * (l.unitSize ?? 1) })),
+    deliver: { uuid: d.line.uuid, name: d.line.name, amount: n, qty: n, unitSize: 1, to: d.npc ? null : d.customerActorId, mode: d.npc ? 'npc' : 'inventory' }, unit: { size: 1, label: '' },
+    ...(d.npc ? { npc: { name: d.npc.name, handoff: d.handoff, bonus: d.bonusAsked, condition: true, ...(d.feeAsked ? { fee: d.feeAsked } : {}) } } : {}), drop: { job: d.jobId, n: d.n, units: d.units, fee: d.feeAsked, bonus: d.bonusAsked, trip: d.trip } };
 }
 
 /** What a Fixer of this rank can go and find: null, or the highest price of one item. */

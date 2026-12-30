@@ -10,6 +10,7 @@
  *   none    not one of them can be found
  *   away    with somebody, or somewhere, it cannot be handed over from. For an NPC: anywhere but on the Fixer
  *   stuck   something is loaded or built into it
+ *   back    said to have gone from hand to hand, and there it is again (0.26.0, one delivery of a job in parts)
  *   own     a thing of the Fixer's own that is not as it was agreed: `why` says what
  *
  * A mark that is not found proves nothing. Only when no mark of the whole job is left anywhere may it have gone from hand to hand at the table, and then
@@ -21,7 +22,7 @@ import { linesOf, lineText, unitsIn } from './requisition.js';
 export function judge(pieces, { npc = false } = {}) {
   const lines = pieces.map((p) => {
     const have = p.spots.reduce((n, s) => n + s.n, 0), whole = p.spots.find((s) => s.n >= p.want && (npc ? s.at === 'fixer' : s.at !== 'away'));
-    const state = p.moved ? 'ok' : p.own ? (p.why ? 'own' : p.stuck ? 'stuck' : 'ok') : whole ? (p.stuck ? 'stuck' : 'ok') : !have ? 'none' : have < p.want ? 'short' : p.spots.length === 1 ? 'away' : 'split';
+    const state = p.moved ? 'ok' : p.back ? 'back' : p.own ? (p.why ? 'own' : p.stuck ? 'stuck' : 'ok') : whole ? (p.stuck ? 'stuck' : 'ok') : !have ? 'none' : have < p.want ? 'short' : p.spots.length === 1 ? 'away' : 'split';
     return { ...p, have, state };
   });
   // Something of his own is never 'none': it is that very thing, and it says itself what is wrong with it.
@@ -36,7 +37,7 @@ export const saidGot = (o) => { const g = o.hands?.customer?.got, want = gotOf(o
 
 export const BAD = 'Not all of it is together';
 const WHOLE = (l) => (l.want > 1 ? `${l.want} × ${l.name}` : l.name);
-const howMany = (l) => ({ short: `${l.have} of ${l.want} found`, none: l.want > 1 ? `none of ${l.want} found` : 'not found', split: `in ${l.spots.length} places`, away: 'not where it can be handed over', stuck: 'something is loaded or built into it, and has to come out first' }[l.state] ?? '');
+const howMany = (l) => ({ short: `${l.have} of ${l.want} found`, none: l.want > 1 ? `none of ${l.want} found` : 'not found', split: `in ${l.spots.length} places`, away: 'not where it can be handed over', back: 'there again, so it did not go by hand', stuck: 'something is loaded or built into it, and has to come out first' }[l.state] ?? '');
 /** For the record, which the GM and both players may read: which thing, and how many. Not where the rest is. null: nothing stands in the way. */
 export function troubleOf(c, said = false) {
   if (c.ok || (c.byHand && said)) return null;
@@ -52,7 +53,7 @@ export function tellHandover(c, { me, fixer, buyer, sees = () => true, list = fa
   const his = me === 'fixer', hers = me === 'customer';
   const at = (s) => (s.at === 'fixer' ? (his ? 'on you' : `with ${fixer}`) : s.at === 'buyer' ? (hers ? 'with you' : `with ${buyer}`) : sees(s) ? `${s.how} ${s.name}` : 'somewhere else');
   const spots = (l) => l.spots.map((s) => `${s.n} ${at(s)}`).join(', ');
-  const text = (l) => ({ ok: l.own || !l.spots.length ? null : at(l.spots.find((s) => s.n >= l.want) ?? l.spots[0]), own: hers ? 'not ready to change hands' : l.why?.startsWith(`${l.name}: `) ? l.why.slice(l.name.length + 2) : l.why, short: `${howMany(l)}: ${spots(l)}`, split: spots(l), away: l.want > 1 ? spots(l) : at(l.spots[0] ?? {}), none: howMany(l), stuck: howMany(l) }[l.state] ?? null);
+  const text = (l) => ({ ok: l.own || !l.spots.length ? null : at(l.spots.find((s) => s.n >= l.want) ?? l.spots[0]), own: hers ? 'not ready to change hands' : l.why?.startsWith(`${l.name}: `) ? l.why.slice(l.name.length + 2) : l.why, short: `${howMany(l)}: ${spots(l)}`, split: spots(l), away: l.want > 1 ? spots(l) : at(l.spots[0] ?? {}), none: howMany(l), stuck: howMany(l), back: howMany(l) }[l.state] ?? null);
   const lines = new Map(c.lines.map((l) => [l.id, { text: text(l), ok: l.state === 'ok', mine: l.state === 'ok' && l.spots.some((s) => s.at === 'buyer' && s.n >= l.want) }])), bad = !c.ok && !c.byHand;
   if (!bad) return { bad, byHand: c.byHand, say: null, lines };
   const off = c.lines.filter((l) => l.state !== 'ok'), split = off.some((l) => l.state === 'short' && l.stack), mine = off.some((l) => l.spots.some((s) => s.at === 'buyer'));

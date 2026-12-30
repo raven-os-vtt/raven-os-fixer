@@ -11,7 +11,7 @@ import { STATE, STATE_LABEL, WAIT, actionsFor, gmQueue, handsLeft, atHand, inTra
 import { etaText } from './transit.js';
 import { stage, asking, dealerLine, dealerPrice, playing, inTrouble, bidLine, trackOf, atDealer } from './deal.js';
 import { openLines, buyDone } from './job.js';
-import { lineText } from './requisition.js';
+import { lineText, faceOf, unitsIn, linesOf } from './requisition.js';
 
 const DONE = new Set([STATE.DELIVERED, STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED, STATE.ENDED]);
 const WITH_GM = new Set([STATE.ATTENTION, STATE.REVIEW, STATE.RECONCILE, STATE.REFUNDING]);
@@ -25,7 +25,8 @@ const goods = (b) => b.lines.map(lineText).join(', ');
 const parts = (o) => { const live = o.buys.filter((b) => b.state === STATE.SETTLING || b.state === STATE.READY), way = live.filter(inTransit).sort((a, b) => b.eta.at - a.eta.at);
   return { trouble: live.find(inTrouble), dealer: live.find((b) => atDealer(b) && !b.buy), stuck: o.buys.find((b) => WITH_GM.has(b.state)), way, open: openLines(o), has: o.buys.filter(buyDone).flatMap((b) => b.lines).length }; };
 /** "2 of 4 things are there." */
-const hasText = (o, n) => (n ? `${n} of ${o.lines.length} things ${n === 1 ? 'is' : 'are'} there.` : '');
+const many = (o) => !!o.lines && unitsIn(o.lines) > 1;
+const hasText = (o, n) => (o.parts && o.tally ? `${o.tally.lines.reduce((k, l) => k + l.given, 0)} of ${unitsIn(linesOf(o))} handed over.` : n ? `${n} of ${o.lines.length} things ${n === 1 ? 'is' : 'are'} there.` : '');
 
 /** Who or what an open order waits for, in a few words. `me`: 'fixer', 'customer' or 'gm'; what waits for them themselves is not said here. */
 export function waitsOn(o, { who, me, online = true, state = () => null }) {
@@ -52,16 +53,18 @@ export function waitsOn(o, { who, me, online = true, state = () => null }) {
   return { downtime: on(`${o.fixerActorId ? fixer : buyer}'s work hours`), combat: 'Waiting for the fight to end', 'funds-customer': on(`${buyer} to have the money`), 'funds-fixer': on(`${fixer} to have the money`), goods: on('the goods') }[w.kind]?.replace("you's", 'your') ?? 'Waiting for the GM';
 }
 /** What the console draws on a row: who it waits for, the bar and the steps. */
-function drawn(o, x) {
-  const steps = trackOf(o, { live: !!o.track || (o.live && !o.claim) }), slow = o.buys?.length ? parts(o).way[0] : null, e = slow ? slow.eta : inTransit(o) && o.eta?.at ? o.eta : null;
+function drawn(o, job, x) {
+  const steps = trackOf(job, { live: !!job.track || (job.live && !job.claim) }), slow = job.buys?.length ? parts(job).way[0] : null, e = slow ? slow.eta : inTransit(o) && o.eta?.at ? o.eta : null;
   return { waitsOn: waitsOn(o, x), ...(e && e.at > e.from ? { bar: { from: e.from, to: e.at } } : {}), ...(steps ? { steps: steps.map((s) => ({ label: s.label, state: s.at || 'todo' })) } : {}) };
 }
 
 /** `who(order)` gives { fixer, buyer } as this person knows them; `eb` writes an amount; `now` is the server's time. */
 /** `eye` (0.23.0): the jobs he keeps an eye out for, by order id: { hit }, where `hit` says in a sentence what turned up, or is null. `kept(order)`: does the Fixer of somebody's own order keep an eye out for it? */
 export function tasksFor(orders, { userId, isGM = false, who, eb, now = Date.now(), world = 0, online = true, eye = new Map(), kept = () => false, goods: state = () => null }) {
-  const by = new Map(orders.map((o) => [o.id, o])), rows = isGM ? forGM(orders, { who, eb, now, world, state }) : orders.map((o) => forPerson(o, { userId, who: who(o), eb, world, eye: eye.get(o.id), kept, state })).filter(Boolean);
-  return rows.map((r) => { const o = by.get(r.orderId), d = drawn(o, { who: who(o), me: isGM ? 'gm' : r.tab === 'desk' ? 'fixer' : 'customer', online, state }); if (r.state === 'needs') delete d.waitsOn; else if (r.eye) d.waitsOn = 'Keeping an eye out';
+  // In parts, with a delivery going on: that is what the row is about, unless something else about the job needs him.
+  const by = new Map(), one = (o) => (isGM ? forGM([o], { who, eb, now, world, state })[0] ?? null : forPerson(o, { userId, who: who(o), eb, world, eye: eye.get(o.id), kept, state }));
+  const rows = orders.map((o) => { const f = faceOf(o), a = one(f), b = f === o || a?.state === 'needs' ? null : one(o), r = b?.state === 'needs' ? b : a ?? b; by.set(o.id, r === b && b ? o : f); return r; }).filter(Boolean), whole = new Map(orders.map((o) => [o.id, o]));
+  return rows.map((r) => { const o = by.get(r.orderId), d = drawn(o, whole.get(r.orderId), { who: who(o), me: isGM ? 'gm' : r.tab === 'desk' ? 'fixer' : 'customer', online, state }); if (r.state === 'needs') delete d.waitsOn; else if (r.eye) d.waitsOn = 'Keeping an eye out';
     /** A client's answer a GM can give without opening the deal: pay what is asked, or not for the delivery. */
     const fee = isGM && r.state === 'needs' && o.npc && playing(o) === 'client' && !o.bid && !inTrouble(o) && state(o) !== 'bad' ? payParts(o).fee : null;
     return { ...r, ...d, ...(fee === null ? {} : { meet: { pay: o.charge, ...(fee > 0 ? { noFee: o.charge - fee } : {}) } }) }; });
@@ -80,7 +83,8 @@ function forPerson(o, { userId, who, eb, world, eye = null, kept, state = () => 
       if (p.trouble) return row('fixer', 'needs', `It's going sideways: ${goods(p.trouble)}`, 'With the dealer. Play it out.', 'Open');
       if (p.dealer) return row('fixer', 'needs', `The dealer has ${goods(p.dealer)}`, `${eb(dealerPrice(p.dealer))}. For ${who.buyer}.`, 'Go see them');
       if (p.open.length) return row('fixer', 'needs', name, came ? `${goods(came)}: ${came.returned.reason}` : `Still to find: ${p.open.map(lineText).join(', ')}.`, 'Choose where');
-      return row('fixer', 'waiting', name, `${p.way.length ? `Arrives ${etaText(p.way[0].eta, world)}. ` : ''}${hasText(o, p.has)}`.trim() || 'Under way.'); }
+      const here = o.parts ? o.tally.lines.reduce((n, l) => n + l.there, 0) : 0; if (here && !p.way.length) return row('fixer', 'needs', name, `You have ${here} of them here. ${hasText(o)}`, 'Hand over');
+      return row('fixer', 'waiting', name, `${here ? `${here} here to bring. ` : ''}${p.way.length ? `Arrives ${etaText(p.way[0].eta, world)}. ` : ''}${hasText(o, p.has)}`.trim() || 'Under way.'); }
     if (mine && at === 'parts') return row('customer', 'waiting', `${item(o)} from ${who.fixer}`, `${who.fixer} is on it. ${hasText(o, o.have?.length ?? 0)}`.trim());
     const g = state(o); // counted, thing by thing (foundry/goods.js): no "ready" and no "Pay" while something is missing
     if (g === 'bad' && fixer && !inTrouble(o)) return row('fixer', 'needs', `${item(o)} for ${who.buyer}`, 'Not all of it is together. Nothing can change hands until it is.', 'See what is missing');
@@ -90,7 +94,7 @@ function forPerson(o, { userId, who, eb, world, eye = null, kept, state = () => 
       if (fixer) return row('fixer', o.hands.fixer ? 'waiting' : 'needs', `${item(o)} for ${who.buyer}`, o.hands.fixer ? `${who.buyer} has to say that they have it.` : "It can't be found any more. Say so if you handed it over.", o.hands.fixer ? 'Open' : 'Look'); }
     if (fixer && at === 'found') return row('fixer', 'needs', `The dealer has ${item(o)}`, `“${dealerLine(o)}” ${eb(dealerPrice(o))}.`, 'Go see them');
     if (fixer && at === 'has') return row('fixer', 'needs', `${item(o)} for ${who.buyer}`, o.pending ? `Waiting for ${who.buyer} to answer ${eb(o.pending.total)}.` : o.npc ? `You have it. You ask ${who.buyer} ${due}.` : `You have it. Tell ${who.buyer} when it's ready.`, o.npc ? 'Meet them' : "It's ready");
-    if (mine && at === 'ready' && can.has('receive')) return row('customer', 'needs', `${item(o)} ${o.lines ? 'are' : 'is'} ready`, `${who.fixer} has ${o.lines ? 'all of it' : 'it'} for you. ${due}.`, 'Pay');
+    if (mine && at === 'ready' && can.has('receive')) return row('customer', 'needs', `${item(o)} ${many(o) ? 'are' : 'is'} ready`, `${who.fixer} has ${o.jobId ? 'this part' : o.lines ? 'all of it' : 'it'} for you. ${due}.`, 'Pay');
     if (fixer && inTrouble(o)) return row('fixer', 'needs', `It's going sideways: ${item(o)}`, `With ${playing(o) === 'client' ? who.buyer : 'the dealer'}. Play it out.`, 'Open');
     if (fixer && o.bid) return row('fixer', 'needs', `${who.buyer} offers ${eb(o.bid.total)}, not ${due}`, `“${bidLine(o, o.bid.total === o.charge - payParts(o).fee)}” Take it, or keep the ${o.line.name}.`, 'Answer');
     const side = fixer ? 'fixer' : 'customer', name = fixer ? `${item(o)} for ${who.buyer}` : `${item(o)} from ${who.fixer}`;

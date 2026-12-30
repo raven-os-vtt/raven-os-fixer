@@ -5,7 +5,7 @@
     <div class="rfd-title">
       <small class="rfd-label">{{kicker}}</small>
       {{#if list}}<h2>{{name}}{{#unless (eq side "customer")}} <span>for {{customer}}</span>{{/unless}}</h2>{{else}}<h2><a data-action="openItem" data-uuid="{{uuid}}" title="Opens the item's own card.">{{name}}</a> <span>×{{qty}}</span></h2>{{/if}}
-      <p>{{#if list}}{{#if (eq side "customer")}}From {{fixer}}, handed over together{{else if (eq side "gm")}}{{fixer}} gets all of it, for one price{{else}}One client, one price, handed over together{{/if}}{{else if npc}}{{customer}} offers {{total}} for the goods{{#if (eq side "gm")}} · {{fixer}}{{/if}}{{else}}{{#if (eq side "customer")}}{{#if (eq fixer "Retail")}}Bought retail{{else if own}}You source it yourself · up to {{total}}{{#if hours}} · {{hours}} h of work{{/if}}{{else}}From {{fixer}}{{/if}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}}{{#unless hand}} · approved up to {{total}}{{/unless}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}{{/if}}</p>
+      <p>{{#if list}}{{#if (eq side "customer")}}From {{fixer}}, {{#if list.parts}}in parts{{else}}handed over together{{/if}}{{else if (eq side "gm")}}{{fixer}} gets all of it, for one price{{#if list.parts}}, handed over in parts{{/if}}{{else}}One client, one price, handed over {{#if list.parts}}in parts{{else}}together{{/if}}{{/if}}{{else if npc}}{{customer}} offers {{total}} for the goods{{#if (eq side "gm")}} · {{fixer}}{{/if}}{{else}}{{#if (eq side "customer")}}{{#if (eq fixer "Retail")}}Bought retail{{else if own}}You source it yourself · up to {{total}}{{#if hours}} · {{hours}} h of work{{/if}}{{else}}From {{fixer}}{{/if}}{{else}}{{customer}} ← {{fixer}}{{/if}}{{#if (eq side "fixer")}}{{#unless hand}} · approved up to {{total}}{{/unless}}{{#if hours}} · {{hours}} work hours{{/if}}{{/if}}{{/if}}</p>
     </div>
     <div class="rfd-sum"><b>{{#if charge}}{{charge}}{{else}}{{total}}{{/if}}</b>
       {{#if npc}}<span class="rfd-fact" title="Someone in Night City wants this, not a player.">NPC client</span>{{/if}}{{#unless live}}<span class="rfd-fact" title="A try-out, made while live settlement was off for this character. No eurobucks, items or hours moved.">Preview</span>{{/unless}}</div>
@@ -26,7 +26,8 @@
     {{#unless own}}<div class="rfx-nrow"><b>The client</b><span>{{nego.client.text}}</span>
       {{#if nego.client.reprice}}<button type="button" class="ros-btn rfd-step cyan" data-action="reprice" data-id="{{id}}" title="Ask {{nego.client.name}} for another price before you start. More than they approved comes back to them first.">Ask for another price…</button>{{/if}}</div>{{/unless}}
     <div class="rfx-nrow"><b>{{nego.dealer.head}}</b><span>{{nego.dealer.text}}</span>
-      {{#if sources}}{{> rfxSources sources}}{{/if}}</div>
+      {{#if sources}}{{> rfxSources sources}}{{/if}}
+      {{#if nego.split}}<button type="button" class="ros-btn rfd-step cyan" data-action="asList" data-id="{{nego.split.id}}" title="Some from here, some from there. Each dealer is a purchase and a Haggle of its own.">Get some from somewhere else</button>{{/if}}</div>
     {{#if nego.ways}}<div class="rfx-nrow"><b>Delivery</b><span class="rfx-kinds" role="group" aria-label="How it is handed over">{{#each nego.ways}}<button type="button" class="rfx-kind {{#if on}}on{{/if}}" data-action="way" data-kind="{{kind}}" data-id="{{../id}}" aria-pressed="{{on}}" {{#if only}}disabled title="The only way this client takes it."{{/if}}>{{label}}</button>{{/each}}</span>
       {{#if nego.rate}}<button type="button" class="ros-btn rfd-step cyan" data-action="jobRate" data-id="{{id}}" title="Your delivery price for this job alone. Your usual rate stays as it is.">{{nego.rate.text}}</button>{{/if}}</div>{{/if}}
     {{#if offer.tick}}<div class="rfx-nrow"><b>Bonus</b><label class="rfx-met"><input type="checkbox" data-met="{{id}}" {{#if offer.tick.on}}checked{{/if}}> Special condition met (+{{offer.tick.amount}})</label></div>{{/if}}
@@ -50,6 +51,7 @@
       {{#if can.decline}}<button type="button" class="ros-mini" data-action="decline" data-id="{{id}}">Decline</button>{{/if}}
       {{#unless (or nego list)}}{{#if can.revise}}<button type="button" class="ros-mini cyan" data-action="reprice" data-id="{{id}}" title="Ask for another price before you take it.">Change price…</button>{{/if}}
       {{#if can.refuse}}<button type="button" class="ros-mini bad" data-action="refuse" data-id="{{id}}">{{#if npc}}{{#if can.take}}Decline{{else}}Drop the job{{/if}}{{else}}Turn down{{/if}}</button>{{/if}}{{/unless}}
+      {{#if (and list can.inparts)}}<button type="button" class="ros-mini cyan" data-action="inParts" data-id="{{id}}" title="You get what is there, and pay for it when you get it. There is no way back from this.">Take it in parts</button>{{/if}}
       {{#if can.cancel}}<button type="button" class="ros-mini bad" data-action="cancel" data-id="{{id}}">Cancel order</button>{{/if}}
     </div>{{/if}}
     {{/unless}}
