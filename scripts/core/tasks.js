@@ -11,7 +11,7 @@ import { STATE, STATE_LABEL, WAIT, actionsFor, gmQueue, handsLeft, atHand, inTra
 import { etaText } from './transit.js';
 import { stage, asking, dealerLine, dealerPrice, playing, inTrouble, bidLine, trackOf, atDealer } from './deal.js';
 import { openLines, buyDone } from './job.js';
-import { lineText, faceOf, unitsIn, linesOf } from './requisition.js';
+import { lineText, faceOf, liveDrop, unitsIn, linesOf } from './requisition.js';
 
 const DONE = new Set([STATE.DELIVERED, STATE.DECLINED, STATE.CANCELLED, STATE.REFUNDED, STATE.RESOLVED, STATE.ENDED]);
 const WITH_GM = new Set([STATE.ATTENTION, STATE.REVIEW, STATE.RECONCILE, STATE.REFUNDING]);
@@ -24,14 +24,14 @@ const goods = (b) => b.lines.map(lineText).join(', ');
 /** Of a list: the purchase that needs the Fixer first, those on their way (the slowest first), and how many things are there. */
 const parts = (o) => { const live = o.buys.filter((b) => b.state === STATE.SETTLING || b.state === STATE.READY), way = live.filter(inTransit).sort((a, b) => b.eta.at - a.eta.at);
   return { trouble: live.find(inTrouble), dealer: live.find((b) => atDealer(b) && !b.buy), stuck: o.buys.find((b) => WITH_GM.has(b.state)), way, open: openLines(o), has: o.buys.filter(buyDone).flatMap((b) => b.lines).length }; };
-/** "2 of 4 things are there." */
+/** "2 of 4 items are there." */
 const many = (o) => !!o.lines && unitsIn(o.lines) > 1;
-const hasText = (o, n) => (o.parts && o.tally ? `${o.tally.lines.reduce((k, l) => k + l.given, 0)} of ${unitsIn(linesOf(o))} handed over.` : n ? `${n} of ${o.lines.length} things ${n === 1 ? 'is' : 'are'} there.` : '');
+const hasText = (o, n) => (o.parts && o.tally ? `${o.tally.lines.reduce((k, l) => k + l.given, 0)} of ${unitsIn(linesOf(o))} handed over.` : n ? ((k) => `${k} of ${unitsIn(linesOf(o))} items ${k === 1 ? 'is' : 'are'} there.`)(o.tally ? o.tally.lines.reduce((m, l) => m + l.there, 0) : n) : '');
 
 /** Who or what an open order waits for, in a few words. `me`: 'fixer', 'customer' or 'gm'; what waits for them themselves is not said here. */
 export function waitsOn(o, { who, me, online = true, state = () => null }) {
   const at = stage(o), g = at ? state(o) : null, fixer = me === 'fixer' ? 'you' : who.fixer, buyer = me === 'customer' ? 'you' : who.buyer, on = (n) => `Waiting for ${n}`;
-  if (at === 'parts') { const p = parts(o); return p.stuck || p.trouble ? 'Waiting for the GM' : p.way.length && !p.dealer && !p.open.length ? 'Items being delivered' : me === 'fixer' && !p.dealer && !p.open.length ? 'Under way' : on(me === 'fixer' ? 'you' : `${fixer} to get all of it`); }
+  if (at === 'parts') { const p = parts(o); return p.stuck || p.trouble ? 'Waiting for the GM' : p.way.length && !p.dealer && !p.open.length ? 'Items being delivered' : me === 'fixer' && !p.dealer && !p.open.length ? 'Under way' : on(me === 'fixer' ? 'you' : o.parts ? `${fixer} to bring it` : `${fixer} to get all of it`); }
   if (inTransit(o)) return 'Items being delivered';
   if (at) {
     if (inTrouble(o)) return me === 'gm' ? on('you') : 'Waiting for the GM';
@@ -83,7 +83,7 @@ function forPerson(o, { userId, who, eb, world, eye = null, kept, state = () => 
       if (p.trouble) return row('fixer', 'needs', `It's going sideways: ${goods(p.trouble)}`, 'With the dealer. Play it out.', 'Open');
       if (p.dealer) return row('fixer', 'needs', `The dealer has ${goods(p.dealer)}`, `${eb(dealerPrice(p.dealer))}. For ${who.buyer}.`, 'Go see them');
       if (p.open.length) return row('fixer', 'needs', name, came ? `${goods(came)}: ${came.returned.reason}` : `Still to find: ${p.open.map(lineText).join(', ')}.`, 'Choose where');
-      const here = o.parts ? o.tally.lines.reduce((n, l) => n + l.there, 0) : 0; if (here && !p.way.length) return row('fixer', 'needs', name, `You have ${here} of them here. ${hasText(o)}`, 'Hand over');
+      const here = o.parts ? o.tally.lines.reduce((n, l) => n + l.there, 0) : 0; if (here && !p.way.length && !liveDrop(o)) return row('fixer', 'needs', name, `You have ${here} of them here. ${hasText(o)}`, 'Hand over');
       return row('fixer', 'waiting', name, `${here ? `${here} here to bring. ` : ''}${p.way.length ? `Arrives ${etaText(p.way[0].eta, world)}. ` : ''}${hasText(o, p.has)}`.trim() || 'Under way.'); }
     if (mine && at === 'parts') return row('customer', 'waiting', `${item(o)} from ${who.fixer}`, `${who.fixer} is on it. ${hasText(o, o.have?.length ?? 0)}`.trim());
     const g = state(o); // counted, thing by thing (foundry/goods.js): no "ready" and no "Pay" while something is missing

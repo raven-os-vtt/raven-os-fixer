@@ -45,7 +45,7 @@ export function bestShelf(ways) { const n = new Map(); for (const list of ways) 
 
 /** Where one thing of a job stands: { text, tone, done }. `w`: how he picked it (still open), `spot`: where it lies when it is there. */
 export function lineState(o, line, { me, fixer, shopOf, when, why, w = null, wayText = null, spot = null }) {
-  const b = buyOf(o, line.id), his = me === 'fixer', you = his ? 'You have' : `${fixer} has`;
+  const b = wayText ? null : buyOf(o, line.id), his = me === 'fixer', you = his ? 'You have' : `${fixer} has`;
   if (!b) { const came = o.buys.filter((x) => x.state === STATE.ACCEPTED && x.returned && x.lines.some((l) => l.id === line.id)).at(-1), lost = o.buys.filter((x) => x.state === STATE.ENDED && x.ended?.how !== 'stopped' && x.lines.some((l) => l.id === line.id)).at(-1), undone = o.buys.filter((x) => x.state === STATE.REFUNDED && x.lines.some((l) => l.id === line.id)).at(-1);
     return { text: wayText ?? (his || !o.claim ? '' : 'Not found yet'), tone: w && w.kind !== 'later' ? 'cyan' : 'amber', done: false, note: came ? `It came back: ${came.returned.reason}` : lost ? 'That purchase came to nothing. Look somewhere else.' : undone ? 'A GM took that purchase back.' : null }; }
   const shop = sellerName(b.supplier, shopOf(b.supplier));
@@ -61,20 +61,22 @@ export function lineState(o, line, { me, fixer, shopOf, when, why, w = null, way
 
 /** One thing that comes from several places, or of which only a part has gone: each lot in a line of its own. null: it is all in one place, and `lineState` says it. */
 export function lotState(o, line, x) {
-  const lots = buysOf(o, line.id), t = o.tally?.lines.find((l) => l.id === line.id); if (!t || (lots.length < 2 && !t.given && !t.out && !t.cut && !(lots.length && t.open))) return null;
+  const lots = buysOf(o, line.id), t = o.tally?.lines.find((l) => l.id === line.id); if (!t || (lots.length < 2 && !t.given && !t.out && !t.cut && !(lots.length && t.open) && !(x.me === 'customer' && t.there && t.there < t.want))) return null;
   const out = [], add = (n, text, tone) => { if (n > 0) out.push({ text: `${n} ${text}`, tone }); }, you = x.me === 'fixer' ? 'with you' : `with ${x.fixer}`;
   add(t.given, x.me === 'customer' ? 'yours' : 'handed over', 'green'); add(t.out, x.me === 'customer' ? 'ready for you' : 'in this delivery', 'amber');
   if (x.me === 'customer') add(t.there, `with ${x.fixer}`, 'green');
   else { let there = t.there; for (const { b, qty } of lots.filter((y) => buyDone(y.b) && there > 0)) { const used = (o.drops ?? []).filter((d) => dropLive(d) || dropGiven(d)).reduce((n, d) => n + d.units.filter((u) => u.part === line.id && u.from === b.id).reduce((m, u) => m + u.qty, 0), 0), n = Math.min(there, qty - used); add(n, b.source?.kind === 'own' ? 'set aside' : you, 'green'); there -= Math.max(0, n); }
-    for (const { b, qty } of lots.filter((y) => !buyDone(y.b))) { const s = lineState({ ...o, buys: [b] }, line, x); add(qty, s.text ? `${s.text[0].toLowerCase()}${s.text.slice(1)}` : 'under way', s.tone); } }
-  if (x.me === 'customer') add(t.coming + t.open, 'not there yet', 'dim'); else add(t.open, 'still to find', 'amber'); add(t.cut, 'not wanted any more', 'dim'); return { lots: out, done: t.want > 0 && t.given >= t.want };
+    for (const { b, qty } of lots.filter((y) => !buyDone(y.b))) { const s = lineState({ ...o, buys: [b] }, line, x); if (qty > 0) out.push({ text: `${qty}: ${s.text || 'Under way'}`, tone: s.tone }); } }
+  if ([STATE.ENDED, STATE.REFUNDED, STATE.CANCELLED, STATE.DECLINED].includes(o.state)) { /* over: nothing is waited for */ } else if (x.me === 'customer') add(t.coming + t.open, 'not there yet', 'dim'); else add(t.open, `still to find${x.wayText ? `: ${x.wayText}` : ''}`, x.wayText ? 'cyan' : 'amber'); add(t.cut, 'not wanted any more', 'dim'); 
+  const same = []; for (const y of out) { const m = /^(\d+)( .*)$/.exec(y.text), was = m && same.find((z) => z.end === m[2]); if (was) was.n += Number(m[1]); else same.push(m ? { n: Number(m[1]), end: m[2], tone: y.tone } : y); } // from two dealers and both with him: that is one number
+  return { lots: same.map((y) => (y.end ? { text: `${y.n}${y.end}`, tone: y.tone } : y)), done: t.want > 0 && t.given >= t.want };
 }
 /** The whole job in figures, as soon as it is more than one simple handover: { label, value, tone }. */
 export function sumsOf(o, { me, eb }) {
-  const t = o.tally, own = me === 'customer', n = (k) => t.lines.reduce((x, l) => x + l[k], 0); if (!t || !o.claim || !(o.parts || o.cut)) return null;
+  const t = o.tally, own = me === 'customer', n = (k) => t.lines.reduce((x, l) => x + l[k], 0); if (!t || !o.claim || !(o.parts || o.cut) || [STATE.REFUNDED, STATE.CANCELLED, STATE.DECLINED].includes(o.state)) return null; const off = o.state === STATE.ENDED;
   const want = n('want'), given = n('given'), here = n('there') + n('out'), open = n('open') + n('coming'), m = t.money;
-  return [{ label: own ? 'You want' : 'They want', value: String(want) }, { label: own ? 'You have' : 'Handed over', value: String(given), tone: given ? 'green' : '' }, { label: 'Here now', value: String(here), tone: here ? 'green' : '' }, { label: 'Still to come', value: String(open), tone: open ? 'amber' : '' },
-    { label: own ? 'You paid' : 'They paid', value: eb(m.paid), tone: m.paid ? 'green' : '' }, { label: own ? 'You still pay' : 'They still owe', value: eb(m.owing), tone: m.owing ? 'amber' : '' }, ...(own || m.committed === null ? [] : [{ label: me === 'fixer' ? 'You put in' : 'The Fixer put in', value: eb(m.committed) }])];
+  return [{ label: own ? 'You want' : 'They want', value: String(want) }, { label: own ? 'You have' : 'Handed over', value: String(given), tone: given ? 'green' : '' }, ...(off ? [] : [{ label: 'Here now', value: String(here), tone: here ? 'green' : '' }, { label: 'Still to come', value: String(open), tone: open ? 'amber' : '' }]),
+    { label: own ? 'You paid' : 'They paid', value: eb(m.paid), tone: m.paid ? 'green' : '' }, ...(off ? [] : [{ label: own ? 'You still pay' : 'They still owe', value: eb(m.owing), tone: m.owing ? 'amber' : '' }]), ...(own || m.committed === null ? [] : [{ label: me === 'fixer' ? 'You put in' : 'The Fixer put in', value: eb(m.committed) }])];
 }
 /** The deliveries so far, in words. */
 export function dropsText(d, { eb, buyer }) {

@@ -1004,7 +1004,7 @@ async function runRefund(order) {
     // The receipt lists what the characters' own marks now show, so it is right even after an interruption.
     // A purchase of a list that a GM undid on its own before has a receipt already: it is not in this one.
     const after = proofsOf(order), given = [], was = new Set([...(current(order.id)?.buys ?? []), ...(current(order.id)?.drops ?? [])].filter((b) => b.state === STATE.REFUNDED).flatMap((b) => [keysOf(b).dealer, b.id]));
-    for (const w of [...(after.buys ?? (after.buy ? [after.buy] : [])).filter((x) => !was.has(x.key)), ...after.wallets]) if (w.refunded !== null && w.refunded !== 0) { const same = given.find((x) => x.actorId === w.actorId); if (same) same.amount += w.refunded; else given.push({ kind: 'eb', actorId: w.actorId, amount: w.refunded }); }
+    for (const w of [...(after.buys ?? (after.buy ? [after.buy] : [])), ...after.wallets].filter((x) => !was.has(x.key))) if (w.refunded !== null && w.refunded !== 0) { const same = given.find((x) => x.actorId === w.actorId); if (same) same.amount += w.refunded; else given.push({ kind: 'eb', actorId: w.actorId, amount: w.refunded }); }
     for (const x of given.filter((y) => !y.amount)) given.splice(given.indexOf(x), 1); // paid and was paid the same: nothing came back to them
     given.push(...took);
     const back = after.times ? after.times.filter((x) => !was.has(x.key) && x.refunded !== null).reduce((n, x) => n + x.refunded, 0) || null : after.time.refunded;

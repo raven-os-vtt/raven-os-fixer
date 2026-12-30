@@ -54,7 +54,9 @@ export function tellHandover(c, { me, fixer, buyer, sees = () => true, list = fa
   const at = (s) => (s.at === 'fixer' ? (his ? 'on you' : `with ${fixer}`) : s.at === 'buyer' ? (hers ? 'with you' : `with ${buyer}`) : sees(s) ? `${s.how} ${s.name}` : 'somewhere else');
   const spots = (l) => l.spots.map((s) => `${s.n} ${at(s)}`).join(', ');
   const text = (l) => ({ ok: l.own || !l.spots.length ? null : at(l.spots.find((s) => s.n >= l.want) ?? l.spots[0]), own: hers ? 'not ready to change hands' : l.why?.startsWith(`${l.name}: `) ? l.why.slice(l.name.length + 2) : l.why, short: `${howMany(l)}: ${spots(l)}`, split: spots(l), away: l.want > 1 ? spots(l) : at(l.spots[0] ?? {}), none: howMany(l), stuck: howMany(l), back: howMany(l) }[l.state] ?? null);
-  const lines = new Map(c.lines.map((l) => [l.id, { text: text(l), ok: l.state === 'ok', mine: l.state === 'ok' && l.spots.some((s) => s.at === 'buyer' && s.n >= l.want) }])), bad = !c.ok && !c.byHand;
+  const lines = new Map(); // one thing can come from several purchases: what is wrong with one of them is said
+  for (const l of c.lines) { const now = { text: text(l), ok: l.state === 'ok', mine: l.state === 'ok' && l.spots.some((s) => s.at === 'buyer' && s.n >= l.want) }, was = lines.get(l.id); lines.set(l.id, !was ? now : { text: was.ok ? now.text : was.text, ok: was.ok && now.ok, mine: was.mine && now.mine }); }
+  const bad = !c.ok && !c.byHand;
   if (!bad) return { bad, byHand: c.byHand, say: null, lines };
   const off = c.lines.filter((l) => l.state !== 'ok'), split = off.some((l) => l.state === 'short' && l.stack), mine = off.some((l) => l.spots.some((s) => s.at === 'buyer'));
   const end = (t) => t.replace(/([^.!?])$/, '$1.'), what = list ? '' : `${off.map((l) => end(l.state === 'own' ? (hers ? `${l.name} is ${text(l)}` : l.why) : `${WHOLE(l)}: ${text(l)}`)).join(' ')} `;

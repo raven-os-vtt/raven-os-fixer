@@ -109,7 +109,7 @@ export function handover(o0, { moved = false } = {}) {
   const list = many(o) ? parts(o) : [o], spots = spotsOf(list), gone = moved ? spotsOf(list, ['order']) : null;
   const out = list.map((p, k) => { const own = isOwn(p) || p.source?.kind === 'own', w = placeOf(p, spots[k]), want = wantOf(p);
     return { id: p.part ?? p.line.id ?? o.id, name: p.line.name, want, own, spots: spots[k], stuck: w.stuck, stack: spots[k].some((s) => s.items.some((i) => i.system?.amount !== undefined)), why: own ? ownTrouble(p, { moved }) : null, moved: moved && (own ? ownMoved(p) : gone[k].some((s) => s.n >= want)) }; });
-  if (isList(o)) for (const l of linesOf(o)) { const short = l.qty * (l.unitSize ?? 1) - out.filter((p) => p.id === l.id || list[out.indexOf(p)]?.line.id === l.id).reduce((n, p) => n + p.want, 0); if (short > 0) out.push({ id: l.id, name: l.name, want: short, own: false, spots: [], stuck: false, why: null, moved: false }); } // nothing was bought for it: not there, whatever the rest says
+  if (isList(o)) for (const l of linesOf(o)) { const short = l.qty * (l.unitSize ?? 1) - out.filter((p) => p.id === l.id || list[out.indexOf(p)]?.line.id === l.id).reduce((n, p) => n + p.want, 0); if (short > 0) out.push({ id: out.some((p) => p.id === l.id) ? `${l.id}+` : l.id, name: l.name, want: short, own: false, spots: [], stuck: false, why: null, moved: false }); } // nothing was bought for it: not there, whatever the rest says
   return judge(out, { npc: !!o.npc });
 }
 /**

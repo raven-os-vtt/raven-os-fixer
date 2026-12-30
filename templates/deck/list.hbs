@@ -6,14 +6,14 @@
   {{#if offer.tick}}<div class="rfx-nrow"><b>Bonus</b><label class="rfx-met"><input type="checkbox" data-met="{{id}}" {{#if offer.tick.on}}checked{{/if}}> Special condition met (+{{offer.tick.amount}})</label></div>{{/if}}
 </div>{{/if}}
 {{#if list.sums}}<dl class="rfl-sums" aria-label="The job in figures">{{#each list.sums}}<div><dt>{{label}}</dt><dd class="{{#if tone}}t-{{tone}}{{/if}}">{{value}}</dd></div>{{/each}}</dl>{{/if}}
-{{#with list.deliver}}<section class="rfl-buy rfl-bring" aria-label="What you bring">
+{{#with list.deliver}}<section class="rfl-buy rfl-bring{{#if ../list.bar}} also{{/if}}" aria-label="What you bring">
   <div class="rfl-btx"><b>What do you bring {{buyer}}?</b><small>The rest stays on the job.</small></div>
   <ul class="rfl-items">{{#each rows}}<li class="rfl-item{{#unless on}} off{{/unless}}"><div class="rfl-line rfl-bline"><span class="rfl-tx"><b>{{name}}</b><small class="{{#if bad}}t-amber{{/if}}">{{text}}</small></span>
     {{#if max}}{{#if one}}<label class="rfx-inparts"><input type="checkbox" data-bring="{{key}}" data-max="{{max}}" {{#if on}}checked{{/if}} aria-label="Bring {{name}}"> {{#if (eq max 1)}}Bring it{{else}}All {{max}}{{/if}}</label>
     {{else}}<span class="rfx-qty"><button type="button" class="ros-step" data-action="bring" data-key="{{key}}" data-max="{{max}}" data-d="-1" {{#if less}}disabled{{/if}} aria-label="One {{name}} less">−</button><b>{{n}}</b><button type="button" class="ros-step" data-action="bring" data-key="{{key}}" data-max="{{max}}" data-d="1" {{#if more}}disabled{{/if}} aria-label="One {{name}} more">+</button><small>of {{max}}</small></span>{{/if}}{{/if}}</div></li>{{/each}}</ul>
   {{#if tick}}<label class="rfx-met"><input type="checkbox" data-met="{{id}}" {{#if tick.on}}checked{{/if}}> Special condition met (+{{tick.amount}})</label>{{/if}}
   <p class="rfd-note">{{sum}}{{#if trip}} {{trip}}{{/if}}</p>
-  <div class="rfd-acts"><button type="button" class="ros-btn rfx-go" data-action="deliver" data-id="{{id}}" {{#if off}}disabled{{/if}}>{{button}}</button></div>
+  <div class="rfd-acts"><button type="button" class="ros-btn {{#if ../list.bar}}rfd-step green{{else}}rfx-go{{/if}}" data-action="deliver" data-id="{{id}}" {{#if off}}disabled{{/if}}>{{button}}</button></div>
   {{#if hand}}<p class="rfd-note">{{hand.text}}</p><div class="rfd-acts"><button type="button" class="ros-btn rfd-step cyan" data-action="deliverHand" data-id="{{id}}">{{hand.button}}</button></div>{{/if}}
 </section>{{/with}}
 {{#unless (eq side "gm")}}{{#each list.buys}}<section class="rfl-buy{{#if hot}} hot{{/if}}" aria-label="{{title}}">

@@ -83,8 +83,8 @@ export function dropTerms(o, units, met = false) {
 export const bonusOpen = (o) => !!o.npc && o.npc.bonus > 0 && !asked(o, 'bonusAsked');
 /** How far a list is, thing by thing and in money. For whoever looks; the Fixer's own costs are taken out for others (forPlayer). */
 export function tallyOf(o) {
-  const lots = lotsOf(o), lines = o.lines.map((l) => { const given = inDrops(o, l.id, dropGiven), out = inDrops(o, l.id, dropLive), mine = lots.filter((x) => x.part === l.id);
-    return { id: l.id, asked: l.qty, cut: o.cut?.[l.id] ?? 0, want: wantOf(o, l), open: openQty(o, l), coming: sum(buysOf(o, l.id).filter((x) => !buyDone(x.b)), (x) => x.qty), there: sum(mine, (x) => x.free), out, given: o.state === STATE.DELIVERED && !o.parts ? wantOf(o, l) : given }; });
+  const whole = o.state === STATE.DELIVERED && !o.parts, lots = whole ? [] : lotsOf(o), lines = o.lines.map((l) => { const given = inDrops(o, l.id, dropGiven), out = inDrops(o, l.id, dropLive), mine = lots.filter((x) => x.part === l.id);
+    return { id: l.id, asked: l.qty, cut: o.cut?.[l.id] ?? 0, want: wantOf(o, l), open: openQty(o, l), coming: sum(buysOf(o, l.id).filter((x) => !buyDone(x.b)), (x) => x.qty), there: sum(mine, (x) => x.free), out, given: whole ? wantOf(o, l) : given }; });
   const paid = o.parts ? sum(o.drops, dropPaid) : o.state === STATE.DELIVERED ? o.charge ?? 0 : 0, worth = (l) => sum(freeUnits(o, l.id), (i) => eachOf(o, l.id)[i] ?? 0), live = liveDrop(o), left = o.parts ? sum(o.lines, worth) + (live && live.state !== STATE.ENDED ? live.charge ?? 0 : 0) + (o.npc && o.handoff === 'delivery' && !asked(o, 'feeAsked') ? o.fee?.total ?? 0 : 0) : (o.charge ?? o.authorizedTotal) - paid;
   const over = ![STATE.REQUESTED, STATE.ACCEPTED, STATE.REVISED, STATE.APPROVAL, STATE.SETTLING].includes(o.state);
   return { lines, money: { paid, owing: over ? 0 : left, waived: sum(o.drops.filter((d) => d.state === STATE.DELIVERED && d.asked), (d) => d.asked - d.charge), committed: o.claim ? sum(o.buys.filter((b) => b.claim && (b.steps.buy ? b.state !== STATE.REFUNDED : buyLives(b)) && b.source?.kind !== 'own'), (b) => (b.steps.buy ? paidDealer(b) : dealerPrice(b))) : 0 } };

@@ -38,6 +38,7 @@ export async function postOffer({ fixerActorId, fixerUserId, name, uuid, qty = 1
   if (!HANDOFFS.includes(handoff)) throw new Error('Choose how it changes hands.');
   for (const [n, what] of [[payment, 'payment'], [bonus, 'bonus']]) if (!Number.isSafeInteger(n) || n < 0) throw new Error(`The ${what} has to be a whole number of eb.`);
   if (items?.length === 1) ({ uuid, qty } = items[0]);
+  if (parts && !items && qty > 1) items = [{ uuid, qty }];
   const inParts = parts && !!items && unitsIn(items) > 1, several = items?.length > 1 || inParts; if (several) { const no = noLists([target.actorId]); if (no) throw new Error(no); }
   if (!several && (!Number.isSafeInteger(qty) || qty < 1 || qty > 99)) throw new Error('The quantity has to be 1 to 99.');
   const lines = several ? await linesFor(items, inParts ? 1 : 2) : null, p = several ? null : await resolveProduct(uuid);
