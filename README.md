@@ -10,7 +10,7 @@ In Foundry: **Add-on Modules → Install Module**, paste this manifest URL, then
 https://github.com/raven-os-vtt/raven-os-fixer/releases/latest/download/module.json
 ```
 
-Needs Foundry VTT V13, Cyberpunk RED-Core 0.93.x and [RAVEN//OS — Interface Core](https://github.com/raven-os-vtt/raven-os-interface-core) 0.20.2 or newer (built and tested on 13.351 + 0.93.2). Recommended: Pneuma's Crew Tools (the HUD button and downtime) and the [RAVEN//OS HQ Extension](https://github.com/raven-os-vtt/raven-crew-hq) (crews). Updates arrive through Foundry's normal **Update** button.
+Needs Foundry VTT V13, Cyberpunk RED-Core 0.93.x and [RAVEN//OS — Interface Core](https://github.com/raven-os-vtt/raven-os-interface-core) 0.26.0 or newer (built and tested on 13.351 + 0.93.2). Recommended: Pneuma's Crew Tools (the HUD button and downtime) and the [RAVEN//OS HQ Extension](https://github.com/raven-os-vtt/raven-crew-hq) (crews). Updates arrive through Foundry's normal **Update** button.
 
 ## Preview first, then live
 

@@ -11,7 +11,7 @@ export async function world({ buyer = 500, fixer = 600, days = 1, stuckMs = 60, 
     users: { gm: { name: 'GM', isGM: true }, gm2: { name: 'GM Two', isGM: true }, peon: { name: 'Peon', isGM: false, character: 'RONIN' }, steven: { name: 'Steven', isGM: false, character: 'IVARS' }, alex: { name: 'Alex', isGM: false, character: 'ALEX' } },
     actors: { RONIN: char('Ronin', 'peon', buyer), IVARS: char('Ivars', 'steven', fixer, [{ _id: 'r', type: 'role', name: 'Fixer', system: { mainRoleAbility: 'Operator', rank: 6 } }]), ALEX: char('Alex', 'alex', 900), STASH: { ...char('The Last Haiku', 'gm', 0), type: 'container' }, ...places },
     crew: { RONIN: award('RONIN', days), IVARS: award('IVARS', days), ALEX: award('ALEX', days) },
-    settings: { groups: [{ id: 'a', name: 'A', members: [{ userId: 'peon', actorId: 'RONIN' }, { userId: 'steven', actorId: 'IVARS' }] }], overrides: [], catalogPacks: {}, liveActors: ['RONIN', 'IVARS', 'ALEX'], liveMode: true, handOff, lead, askGM, downtimeMode: 'required', useCrews: true, requireSources: false },
+    settings: { groups: [{ id: 'a', name: 'A', members: [{ userId: 'peon', actorId: 'RONIN' }, { userId: 'steven', actorId: 'IVARS' }] }], overrides: [], catalogPacks: {}, liveMode: true, handOff, lead, askGM, downtimeMode: 'required', useCrews: true, requireSources: false },
   });
   s.world.time = time;
   const join = async (id, from = root) => { const c = await connect(s, id, { ...(latency ? { latency } : {}), ...(from ? { root: from } : {}) }); c.executor.testing.stuckMs = stuckMs; c.executor.testing.noBackoff = true; c.config.oldWay.on = !track; return c; };

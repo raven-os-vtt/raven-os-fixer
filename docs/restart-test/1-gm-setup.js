@@ -11,12 +11,12 @@
   const crews = game.modules.get('raven-os-interface-core')?.api?.crews; if (!crews) throw new Error('Interface Core\'s crew registry is not available.');
   if (localStorage.getItem('zzr')) throw new Error('A restart test is already set up. Run 4-gm-cleanup.js first.');
   if (crews.ofUser(player.id).length) throw new Error('Peon Claude is already in a crew. Take him out first.');
-  const before = { liveMode: game.settings.get(MOD, 'liveMode'), liveActors: fx.live.actors(), character: player.character?.id ?? null };
+  const before = { liveMode: game.settings.get(MOD, 'liveMode'), character: player.character?.id ?? null };
   const mk = async (name, eb) => { const a = await Actor.create({ name, type: 'character', ownership: { default: 0, [player.id]: 3 } }); await a.update({ 'system.wealth.value': eb }); return a; };
   const buyer = await mk('ZZR Buyer', 2000), broke = await mk('ZZR Broke', 0), lent = await mk('ZZR Lent', 500);
   await player.update({ character: buyer.id });
   const crew = await crews.save({ name: 'ZZR crew', members: [{ userId: player.id, actorId: broke.id }] });
-  await fx.live.setActors([buyer.id, broke.id, lent.id]); await game.settings.set(MOD, 'liveMode', true);
+  await game.settings.set(MOD, 'liveMode', true);
   // Two downtime days for the buyer through Crew Tools' own "Adjust Player Downtime" window.
   const award = async (actorId, days) => {
     let dash = document.getElementById('pneuma-crewtools-gm-dashboard');

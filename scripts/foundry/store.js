@@ -166,4 +166,3 @@ export async function clearOrders(ids) {
   const known = new Set(allOrders().map((o) => o.id)), all = [...new Set([...clearedIds(), ...ids])].filter((id) => known.has(id));
   await game.user.update({ [`flags.${MOD}.cleared`]: all });
 }
-export const showCleared = (ids) => { const back = new Set(ids), left = [...clearedIds()].filter((id) => !back.has(id)); return game.user.update({ [`flags.${MOD}.cleared`]: left }); };

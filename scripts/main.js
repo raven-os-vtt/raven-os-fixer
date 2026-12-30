@@ -34,7 +34,7 @@ Hooks.once('ready', async () => {
   const gmOnly = (fn) => (...a) => { if (!game.user.isGM) throw new Error('Only a GM can change this.'); return fn(...a); };
   game.modules.get(MOD).api = Object.freeze({
     version: game.modules.get(MOD).version,
-    live: Object.freeze({ on: () => setting('liveMode'), allowed: liveAllowed, actors: () => [...(setting('liveActors') ?? [])], setActors: gmOnly((ids) => game.settings.set(MOD, 'liveActors', [...new Set(ids ?? [])])) }),
+    live: Object.freeze({ on: () => setting('liveMode'), allowed: liveAllowed }),
     /** { tab, actorId, orderId }: with an orderId it opens that order, in the list it belongs to. */
     open: (opts) => openFixer(opts),
     orders: () => visibleOrders(),

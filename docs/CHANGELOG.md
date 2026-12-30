@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.28.0 (2026-12-30, clean-up, branch `cleanup`, local only)
+
+Nothing new to learn: the window looks and works as it did on Deck.
+- **One look.** The Classic pages, their code and their styles are gone. **Needs Interface Core 0.26.0 or newer.**
+- **A fight no longer redraws the Fixer.** Only who is fighting matters here, so a new turn or round is left alone.
+- `ui/app.js` is the window itself; each page and each part of a job has a file of its own (`page-*.js`, `job-*.js`, `common.js`).
+- What is dragged onto a window goes through Interface Core (`api.drops`), the same way in every module.
+- Out: the test list for live settlement (`liveActors`, `api.live.actors`, `api.live.setActors`), which did nothing since 0.17.2. The old Hand Off stays: orders from before the deal track still need it, and "Deals are played out" switched off uses it.
+
 ## 0.27.1 (2026-12-30, branch `requisitions-c4-notes`, local only)
 
 Kieran's notes from playing 0.27.0.

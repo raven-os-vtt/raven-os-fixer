@@ -21,7 +21,7 @@
   }
   for (const j of journals) await j.delete();
   for (const a of actors) await a.delete();
-  if (z.before) { await game.settings.set(MOD, 'liveMode', z.before.liveMode); await fx.live.setActors(z.before.liveActors); }
+  if (z.before) { await game.settings.set(MOD, 'liveMode', z.before.liveMode); }
   localStorage.removeItem('zzr');
   console.log('%cRestart test data removed. Live settlement is ' + (game.settings.get(MOD, 'liveMode') ? 'ON' : 'off') + '.', 'color:#3fffa8');
 })();

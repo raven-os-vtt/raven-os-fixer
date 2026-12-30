@@ -4,12 +4,9 @@ import { bargains, levelLabel } from '../core/merchants.js';
 import { readLead } from '../core/transit.js';
 export const MOD = 'raven-os-fixer';
 /**
- * Live settlement really changes wallets, inventories and downtime. It is off unless a GM switches it on, and from
- * 0.17.2 the switch covers every character. Before that it additionally applied only to characters on the
- * `liveActors` test list; TEST_LIST_REQUIRED = true brings that back.
+ * Live settlement really changes wallets, inventories and downtime. It is off unless a GM switches it on; the switch covers every character.
  * An order is live only if it was requested as live; orders made as previews stay previews for ever.
  */
-export const TEST_LIST_REQUIRED = false;
 export const log = (...a) => console.info(`[${MOD}]`, ...a);
 export const warn = (...a) => console.warn(`[${MOD}]`, ...a);
 
@@ -23,7 +20,6 @@ export function registerSettings(onChange) {
   game.settings.register(MOD, 'askGM', { name: 'Ask the GM about player orders', hint: 'Orders above this amount wait for a GM to approve them before anything happens. Off: they go ahead by themselves, and a GM can still step in while the goods are on their way.', scope: 'world', config: true, type: String, choices: { off: 'Off', 0: 'Every order', 100: 'Above 100eb', 500: 'Above 500eb', 1000: 'Above 1,000eb' }, default: 'off', onChange });
   hidden('merchants', {});    // { v, list } once a GM changed something; empty: the ten merchants the module comes with (core/merchants.js)
   hidden('people', {});       // { v, by: { merchantId: { p, name, told } } }: which person in Contacts each merchant is (core/people.js)
-  hidden('liveActors', []);   // only read when TEST_LIST_REQUIRED is on (off since 0.17.2): actor ids allowed to settle for real
   game.settings.register(MOD, 'liveMode', { name: 'Live settlement', hint: 'Off: every settlement is a preview and nothing moves. On: new orders really move eurobucks, items and downtime. An order made while this was off stays a preview.', scope: 'world', config: true, type: Boolean, default: false, onChange });
   game.settings.register(MOD, 'downtimeMode', { name: 'Downtime for purchases', hint: 'Required: a live purchase spends working hours from Crew Tools downtime and waits when there is not enough. Off: purchases cost no time.', scope: 'world', config: true, type: String, choices: { required: 'Required', off: 'Off' }, default: 'required', onChange }); // { packId: true | false } — GM overrides of the default pack choice
   game.settings.register(MOD, 'useCrews', { name: 'Use RAVEN//OS crews as commerce groups', hint: 'When no commerce groups are set here, each crew (from the HQ Extension) is a group: players only see Fixers and orders inside their own crew.', scope: 'world', config: true, type: Boolean, default: true, onChange });
@@ -41,9 +37,4 @@ export const leadTable = () => readLead(setting('lead'));
 /** Who a Fixer haggles with when he buys: the merchant he buys from, or for an ordinary search a supplier nobody knows by name. */
 export const supplier = (merchant = null) => { if (merchant) return { label: merchant.name, base: bargains(merchant), merchantId: merchant.id, who: levelLabel(merchant) }; const b = bargainer(setting('supplierHaggle'), 'professional'); return { label: 'Supplier', base: b.base }; };
 /** May these characters settle for real right now? */
-export function liveAllowed(actorIds) {
-  if (!setting('liveMode')) return false;
-  const list = setting('liveActors') ?? [];
-  const ids = actorIds.filter(Boolean);
-  return ids.length > 0 && (!TEST_LIST_REQUIRED || ids.every((id) => list.includes(id)));
-}
+export const liveAllowed = (actorIds) => !!setting('liveMode') && actorIds.some(Boolean);

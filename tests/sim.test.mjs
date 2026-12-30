@@ -11,7 +11,7 @@ const isGate = (op) => op.op === 'createPage' && op.data.flags[MOD].evt?.type ==
 const books = (w) => [w.eb('RONIN'), w.eb('IVARS'), w.bank('IVARS'), w.daysOf('IVARS')];
 
 test('the Live switch covers every character: nobody has to be on a list (0.17.2)', async () => {
-  const w = await world(); await w.gm.send({ op: 'setting', key: 'liveActors', value: [] }); await w.settle();
+  const w = await world();
   await w.place('o1'); await w.gm.executor.reconcile(); await w.settle();
   assert.equal(w.order('o1').state, 'delivered'); assert.notEqual(w.order('o1').result?.simulated, true); assert.deepEqual([...books(w), w.items('RONIN', 'o1')], [0, 600, 3, 0, 1]); w.close();
 });

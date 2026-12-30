@@ -288,5 +288,4 @@ html.ros-deck .ros.ros.rfx .rfl-item:has(.rfl-x) .rfl-line { grid-template-colum
 }
 /* A purchase with nothing more to say or do is a line, not a fold (0.27.1). */
 html.ros-deck .ros.ros.rfx .rfd-gm .rfl-flat { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ros-muted); } html.ros-deck .ros.ros.rfx .rfl-flat > span { min-width: 0; } html.ros-deck .ros.ros.rfx .rfl-flat b { font-weight: 600; color: #fff; } html.ros-deck .ros.ros.rfx .rfl-flat small { font-size: 12.5px; color: var(--ros-muted); } html.ros-deck .ros.ros.rfx .rfl-flat em { margin-left: auto; font-style: normal; font-size: 12.5px; color: var(--ros-muted); text-align: right; } html.ros-deck .ros.ros.rfx .rfl-flat em:is(.t-green) { color: var(--ros-green); } html.ros-deck .ros.ros.rfx .rfl-flat em:is(.t-red) { color: var(--ros-red); } html.ros-deck .ros.ros.rfx .rfl-flat em:is(.t-amber) { color: var(--ros-amber); }
-/* An item is being dragged over a place that takes one. */
-html.ros-deck .ros.ros.rfx .rfx-drop, html.ros-deck .ros.rfx.rfx-drop { outline: 2px dashed var(--ros-cyan); outline-offset: -2px; }
+
