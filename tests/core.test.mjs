@@ -4,7 +4,7 @@ import { categoryOf, purchaseUnit, lineTotal, reviewFlags } from '../scripts/cor
 import { operatorCap } from '../scripts/core/reach.js';
 import { resolveOverride } from '../scripts/core/overrides.js';
 import { baselineRegistry, availability, RouteRegistry, retailProvider } from '../scripts/core/routes.js';
-import { fixerSourcingHours, spendHours, stockHours, potentialHours, retailHours } from '../scripts/core/hours.js';
+import { fixerSourcingHours, spendHours, potentialHours, retailHours } from '../scripts/core/hours.js';
 import { foldOrder, foldAll, actionsFor, canSee, canWithdraw, forPlayer, gmQueue, legacyCommitted, stepsDone, termsOf, STATE } from '../scripts/core/orders.js';
 import { crewToolsDays } from '../scripts/core/crewtools.js';
 import { assess, refundPlan, signature, withdrawal } from '../scripts/core/recovery.js';
@@ -71,7 +71,7 @@ test('override resolver: item beats pack; specialist and market-only need an aut
   assert.equal(resolveOverride(rifle, [{ scope: 'item', key: rifle.uuid, status: 'military' }]).status, 'allowed'); // unknown labels are ignored, never invented
 });
 test('hours: a 500eb rifle is 5h sourced, 5.5h with Haggle, 0.5h from stock', () => {
-  assert.equal(fixerSourcingHours('expensive'), 5); assert.equal(fixerSourcingHours('expensive', { haggle: true }), 5.5); assert.equal(stockHours(), 0.5);
+  assert.equal(fixerSourcingHours('expensive'), 5); assert.equal(fixerSourcingHours('expensive', { haggle: true }), 5.5);
 });
 test('ACCEPTANCE time: three days, use 5h then 0.5h → two whole days and 2.5h remain', () => {
   const a = spendHours({ days: 3, bank: 0 }, 5); assert.deepEqual([a.ok, a.drawDays, a.days, a.bank], [true, 1, 2, 3]);

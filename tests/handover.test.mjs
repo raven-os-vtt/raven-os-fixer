@@ -12,7 +12,7 @@ import { start, run, askList, npcList, lock, payAll, L, RIFLE, KEVLAR, PISTOL, T
 
 const TAB = { fixer: ['steven', 'desk'], buyer: ['peon', 'orders'], gm: ['gm', 'gm'] };
 /** The window of one of the three on Deck, with the real handlers. */
-const chair = (w, who) => { const [c, tab] = TAB[who]; w[c].deck = true; const app = w[c].ui.openFixer({ tab }); return { app, one: async () => { const x = await app._prepareContext(); app.jumpTo = null; return x.deck.one; }, click: async (action, data = {}, settle = true) => { await app.constructor.DEFAULT_OPTIONS.actions[action].call(app, null, { dataset: { action, id: 'j1', ...data } }); await w.settle(); if (settle) await run(w); return app.status; } }; };
+const chair = (w, who) => { const [c, tab] = TAB[who]; const app = w[c].ui.openFixer({ tab }); return { app, one: async () => { const x = await app._prepareContext(); app.jumpTo = null; return x.deck.one; }, click: async (action, data = {}, settle = true) => { await app.constructor.DEFAULT_OPTIONS.actions[action].call(app, null, { dataset: { action, id: 'j1', ...data } }); await w.settle(); if (settle) await run(w); return app.status; } }; };
 const marked = (w, id) => w.A(id).items.filter((i) => i.flags?.[MOD]?.hold);
 /** A thing carried from one sheet to another at the table: a new id, the marks stay on it. */
 const carry = async (w, from, to, ids) => { const a = w.gm.game.actors, d = w.A(from).items.filter((i) => ids.includes(i._id)).map((i) => { const c = structuredClone(i); delete c._id; return c; }); await a.get(to).createEmbeddedDocuments('Item', d, { CPRsplitStack: true }); await a.get(from).deleteEmbeddedDocuments('Item', ids); await w.settle(); await run(w); };

@@ -6,7 +6,7 @@ import { liveDrop, withAll } from '../scripts/core/requisition.js';
 import { snapshot, pingFor } from '../scripts/core/pings.js';
 import { sumsOf, lotState } from '../scripts/ui/list-view.js';
 import { newsFor } from '../scripts/core/news.js';
-const deck = async (x) => { const w = await start(x); for (const c of [w.gm, w.peon, w.steven]) c.deck = true; return w; };
+const deck = async (x) => { const w = await start(x); return w; };
 const TAB = { fixer: ['steven', 'desk'], buyer: ['peon', 'orders'], gm: ['gm', 'gm'] };
 const chair = (w, who) => { const [c, tab] = TAB[who]; const app = w[c].ui.openFixer({ tab }); return { app, see: async () => { const ctx = await app._prepareContext(); app.jumpTo = null; return ctx; }, one: async () => (await app._prepareContext()).deck.one, click: async (action, data = {}) => { await app._prepareContext(); await app.constructor.DEFAULT_OPTIONS.actions[action].call(app, null, { dataset: { action, ...data } }); await w.settle(); await run(w); return app.status; } }; };
 /** The confirm and prompt boxes: what they asked, and the answer. */

@@ -67,7 +67,7 @@ const look = async (w, live = true) => { const m = await w.steven.merchants.look
 const known = (w, m) => w.gm.merchants.contacts().find((c) => c.merchantId === m);
 test('a contact: hours at once, a day to meet, then a contact; the Fixer is not told who it will be', async () => {
   const w = await world(RICH), m = await look(w); await run(w); assert.equal(w.daysOf('IVARS'), 4); assert.equal(w.bank('IVARS'), 0); assert.equal(known(w, m.id).met.live, false);
-  const v = await view(w.steven, 'contacts'); assert.equal(v.fixers[0].waits.length, 1); assert.match(v.fixers[0].waits[0].why, /wants to meet you 9 Aug/); assert.ok(!v.fixers[0].waits[0].off); assert.ok(!v.fixers[0].waits[0].why.includes(m.name));
+  const v = w.steven.look.lookSection(w.steven.game.actors.get('IVARS'))[0].items.filter((x) => x.pinned); assert.equal(v.length, 1); assert.match(v[0].detail, /want to meet you 9 Aug/); assert.ok(!v[0].run, 'too late to call off'); assert.ok(!JSON.stringify(v[0]).includes(m.name));
   await assert.rejects(w.steven.merchants.callOff(known(w, m.id).id, true), /hours already/);
   await w.pass(24); assert.equal(known(w, m.id).met.live, true); assert.equal(w.daysOf('IVARS'), 4); w.close();
 });
@@ -118,7 +118,7 @@ test('gig: messages go to whoever was waiting', () => {
 test('gig in the windows: sent by the GM, answered, told on, done, paid', async () => {
   const w = await world(RICH), alex = await w.join('alex');
   await w.gm.store.append('gig', 'G1', { title: 'Dry Cleaning', client: 'Rourke', pay: 1000, danger: 'typical', to: ['peon'], acceptBy: w.s.world.time + 3600, finishBy: null }); await w.gm.store.append('gmnote', 'G1', { note: 'bait', by: 'gm' }); await w.settle();
-  let v = await view(w.peon, 'gigs'); assert.equal(v.gigs.open.length, 1); assert.ok(v.gigs.open[0].can.in && v.gigs.open[0].can.share); assert.deepEqual(v.gigs.open[0].priv, []); assert.equal((await view(alex, 'gigs')).gigs.any, false); assert.equal(w.gm.store.allOrders().length, 0);
+  let v = await view(w.peon, 'gigs'); assert.equal(v.gigs.open.length, 1); assert.ok(v.gigs.open[0].can.in && v.gigs.open[0].can.share); assert.deepEqual(v.gigs.open[0].priv, []); assert.equal((await view(alex, 'gigs')).gigs.open.length, 0); assert.equal(w.gm.store.allOrders().length, 0);
   await act(w.peon, 'gigs', 'gigIn', { id: 'G1' }, w); await act(w.peon, 'gigs', 'gigOut', { id: 'G1' }, w); await act(w.peon, 'gigs', 'gigIn', { id: 'G1' }, w); v = await view(w.gm, 'gigs'); assert.deepEqual(v.gigs.open[0].in.map((x) => x.who), ['Ronin']); assert.deepEqual(v.gigs.open[0].priv, ['bait']);
   await act(alex, 'gigs', 'gigIn', { id: 'G1' }, w); assert.deepEqual((await view(w.gm, 'gigs')).gigs.open[0].in.map((x) => x.who), ['Ronin']);
   await act(w.gm, 'gigs', 'gigSet', { id: 'G1', to: 'done' }, w); v = await view(w.gm, 'gigs'); assert.ok(v.gigs.open[0].can.pay && v.gigs.open[0].calls); await act(w.gm, 'gigs', 'gigSet', { id: 'G1', to: 'paid' }, w); assert.equal((await view(w.peon, 'gigs')).gigs.done[0].label, 'Paid'); w.close();
@@ -150,9 +150,9 @@ test('gig: "Tell the Crew" only while a crewmate does not know; after that someo
   await gig(['peon'], 'G1'); await w.settle(); assert.deepEqual(await of(), [true, false]); await w.peon.gigs.shareGig('G1', ['steven']); await w.settle(); assert.deepEqual(await of(), [false, true]); await w.peon.gigs.shareGig('G1', ['alex']); await w.settle(); assert.deepEqual(await of(), [false, false]);
   const g = alex.gigs.visibleGigs()[0]; assert.equal(gigPing(null, g, { userId: 'alex', who: (x) => x, eb: String }).img, 'rourke.webp'); const chips = (await view(w.gm, 'gigs')).gigs.open[0]; assert.ok(chips.tip && chips.dangerTip); w.close();
 });
-test('gig: finished ones are folded away until opened, and open for the one you were sent to', async () => {
+test('gig: finished ones are in History, and the one you were sent to is brought up', async () => {
   const w = await world(RICH); await w.gm.store.append('gig', 'G1', { title: 'Dry Cleaning', client: 'Rourke', pay: 1000, danger: 'typical', to: 'all', acceptBy: null, finishBy: null }); await w.gm.store.append('gigstate', 'G1', { to: 'withdrawn', note: '' }, 0); await w.settle();
-  assert.equal((await view(w.peon, 'gigs')).gigs.doneOpen, false); const app = w.peon.ui.openFixer({ tab: 'gigs', orderId: 'gig-G1' }); assert.equal((await app._prepareContext()).gigs.doneOpen, true); w.close();
+  assert.notEqual((await view(w.peon, 'gigs')).gigDeck.part, 'active'); const app = w.peon.ui.openFixer({ tab: 'gigs', orderId: 'gig-G1' }), d = (await app._prepareContext()).gigDeck; assert.deepEqual([d.part, d.one.id], ['history', 'G1']); w.close();
 });
 test('gig: the console can close it once somebody is in; then it asks to pay', async () => {
   const w = await world(RICH), row = () => gigTasks(w.gm.gigs.visibleGigs(), { isGM: true, who: (x) => x, eb: String, when: String, names: (l) => l.join() })[0]; await w.gm.store.append('gig', 'G1', { title: 'Dry Cleaning', client: 'Rourke', pay: 1000, danger: 'typical', to: 'all', acceptBy: null, finishBy: null }); await w.settle();

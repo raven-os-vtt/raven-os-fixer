@@ -3,7 +3,7 @@
  * Mirrors the rules of RED-Core 0.93.2's document browser index (pack eligibility, the GM's active-compendia
  * setting, ignoredByBrowser, excluded item types) without importing its private class.
  */
-import { MOD, setting, warn } from './config.js';
+import { setting, warn } from './config.js';
 import { DEFAULT_TIERS } from '../core/prices.js';
 import { KIND_FIELDS, kindOf } from '../core/own.js';
 

@@ -1,5 +1,5 @@
 /* RAVEN//OS — Fixer on Deck (0.20.0). Loaded only while the Deck interface runs (scripts/ui/app.js, deckStyle), and every rule
- * sits under html.ros-deck, so Classic never sees it. The pages are templates/deck/*.hbs; the handlers are the Classic window's own.
+ * sits under html.ros-deck, so it reaches only our windows. The pages are templates/deck/*.hbs.
  * What can be clicked and what only tells something never look alike (Interface Core, styles/ros-deck.css): a button has an outline, a
  * tint and a verb; a link is coloured words with an arrow; a fact is plain words, or a dot with a word. Yellow is the one decision that is
  * asked for. Around it: green does it now, cyan is price, dealer and people, amber waits, red takes it back, purple is private. */
@@ -178,7 +178,6 @@ html.ros-deck .ros.ros.rfx .rfd-root .rfx-chip { padding: 0; border: 0; backgrou
 html.ros-deck .ros.ros.rfx .rfd-root .rfx-mline { padding-top: 11px; border-top: 1px solid var(--deck-line); } html.ros-deck .ros.ros.rfx .rfd-root .rfx-knows { gap: 6px 14px; }
 html.ros-deck .ros.ros.rfx .rfd-root .rfx-restock { padding: 13px; border: 1px solid var(--deck-line); border-radius: 8px; background: #0f1119; }
 html.ros-deck .ros.ros.rfx .rfd-root > .rfx-orders > .rfd-link { align-self: flex-start; min-height: 30px; }
-html.ros-deck .ros.ros.rfx .rfd-root .rfx-trades { gap: 9px; } html.ros-deck .ros.ros.rfx .rfd-root .rfx-trade { border: 1px solid #ffffff30; border-radius: 8px; background: #141721; } html.ros-deck .ros.ros.rfx .rfd-root .rfx-trade b { font: 600 13.5px/1.3 var(--ros-body); letter-spacing: 0; text-transform: none; }
 
 /* ---- its small windows ---- */
 html.ros-deck .ros.ros.rfx .rfx-form { font-size: 13.5px; line-height: 1.5; } html.ros-deck .ros.ros.rfx .rfx-form label { font-size: 13px; color: var(--ros-muted); } html.ros-deck .ros.ros.rfx .rfx-form :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { border: 1px solid #424651; border-radius: 6px; background: #0d0f17; color: var(--ros-text); font: 500 13.5px/1.4 var(--ros-body); } html.ros-deck .ros.ros.rfx .rfx-form :is(input:not([type=checkbox]):not([type=radio]), select) { height: 36px; }
@@ -213,7 +212,6 @@ html.ros-deck .ros.ros.rfx .rfx-hits { border-color: #424651; border-radius: 8px
 @layer modules {
   html.ros-deck .ros.ros.rfx .rfd-deal .rfx-kinds .rfx-kind.on { border-color: var(--ros-cyan) !important; background: #17343c !important; color: #fff !important; box-shadow: none !important; }
   html.ros-deck .ros.ros.rfx .rfd-root .ros-btn.rfx-go:disabled { border-color: #343741 !important; background: #343741 !important; color: #a7abbd !important; opacity: 1; cursor: default; }
-  html.ros-deck .ros.ros.ros.rfx .form-footer button.rfx-bad { border-color: #ff465570 !important; background: #2a151a !important; color: #ff8a95 !important; }
 }
 
 /* ---- What comes up over the map: a notice at the top, and somebody standing in front of you. Graphite like the rest. ---- */

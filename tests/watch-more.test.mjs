@@ -10,7 +10,7 @@ import { start, run, L, RIFLE, KEVLAR, PISTOL, TOOL, OPEN, askList, payAll, job,
 import { openLines, freeLots, dropTerms } from '../scripts/core/job.js';
 const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'), oldCode = (commit) => { try { const dir = mkdtempSync(join(tmpdir(), 'rfx-old-')); execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['-C', HERE, 'archive', commit, 'scripts', 'module.json'], { maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }) }); return dir; } catch { return null; } };
 const V260 = oldCode('9f6a2f2'), skip = V260 ? false : 'that commit is not here'; test.after(() => { if (V260) rmSync(V260, { recursive: true, force: true }); });
-const hear = (w, c = w.steven) => { c.deck = true; c.watch.startWatch({ tell: (t) => w.told.push(t.news) }); }, look = async (w, c = w.steven) => { await c.watch.lookNow(); await w.settle(); };
+const hear = (w, c = w.steven) => { c.watch.startWatch({ tell: (t) => w.told.push(t.news) }); }, look = async (w, c = w.steven) => { await c.watch.lookNow(); await w.settle(); };
 const pages = (w, user, key) => Object.values(Object.values(w.s.world.journals).find((j) => j.flags?.[MOD]?.userId === user).pages).filter((p) => p.flags?.[MOD]?.[key]).map((p) => p.flags[MOD][key]);
 const eye = async (w, part, id = 'j1') => { const o = job(w, id); await w.steven.watch.watchFor({ actorId: 'IVARS', item: o.lines?.find((l) => l.id === part) ?? o.line, orderId: id, part }); await w.settle(); };
 const row = async (w, id = 'j1') => (await w.steven.tasks()).find((t) => t.orderId === id);

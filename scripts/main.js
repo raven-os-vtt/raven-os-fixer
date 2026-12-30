@@ -8,7 +8,7 @@ import { groups, fixersFor, fixerCandidates, identity, myFixers } from './foundr
 import { explainHours, hoursNow } from './ui/hours-help.js';
 import { lookSection } from './ui/look.js';
 import { isOurs, allOrders, visibleOrders, provision } from './foundry/store.js';
-import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, gmStand, gmKeep, gmCallOff, arrivals } from './foundry/executor.js';
+import { reconcile, scheduleReconcile, executorOnline, hasOpenWork, testing, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, gmStand, gmKeep, gmCallOff, arrivals, fightersKey } from './foundry/executor.js';
 import { registry } from './foundry/registry.js';
 import { DEFAULT_ACTIVITIES, DAY_HOURS, spendHours, fixerSourcingHours, potentialHours } from './core/hours.js';
 import { downtimeStatus } from './foundry/downtime.js';
@@ -27,7 +27,6 @@ import { gigForm } from './ui/gig-form.js';
 import { visibleGigs, postGig, payoutApplied } from './foundry/gigs.js';
 
 Hooks.once('init', () => {
-  foundry.applications.handlebars.loadTemplates({ rfxOrder: `modules/${MOD}/templates/order.hbs`, rfxSources: `modules/${MOD}/templates/sources.hbs`, rfxShelf: `modules/${MOD}/templates/shelf.hbs`, rfxGig: `modules/${MOD}/templates/gig.hbs`, rfxDealBtn: `modules/${MOD}/templates/deal-btn.hbs` });
   registerSettings(() => { clearCatalogue(); refreshFixer(); scheduleReconcile('settings'); if (game.ready) syncSoon(); });
 });
 
@@ -67,8 +66,8 @@ Hooks.once('ready', async () => {
   addHudButton();
   try { const hub = game.modules.get('raven-os-interface-core'); if (hub?.active) joinConsole(hub.api?.console, { open: openFixer, offerForm: gmOnly(postFromForm), gigNew: gmOnly(async () => { const g = await gigForm(); return g ? `${g.title} is out.` : null; }), showing: fixerTab, hours: async (actor) => { if (await explainHours(actor)) openFixer({ actorId: actor?.id, tab: myFixers().length ? 'desk' : 'shop' }); } }); } catch (e) { warn('console', e); }
   try { joinContacts(openFixer); } catch (e) { warn('Contacts', e); }
-  // Deck (Interface Core 0.22+): the hours window knows this module's balance, and a Fixer looks for new contacts on the phone's Contacts page.
-  try { const api = game.modules.get('raven-os-interface-core')?.api; if (api?.interface?.() === 'deck') { deckStyle(); api.hours?.provide(MOD, hoursNow); api.contacts?.sections?.register(MOD, ({ actor }) => lookSection(actor)); } } catch (e) { warn('Deck', e); }
+  // The hours window knows this module's balance, and a Fixer looks for new contacts on the phone's Contacts page.
+  try { const api = game.modules.get('raven-os-interface-core')?.api; deckStyle(); api?.hours?.provide(MOD, hoursNow); api?.contacts?.sections?.register(MOD, ({ actor }) => lookSection(actor)); } catch (e) { warn('Interface Core', e); }
   Hooks.callAll(`${MOD}.ready`, game.modules.get(MOD).api);
   // Waits clear by themselves (downtime awarded, combat over, GM came back): look again once a minute while anything is open.
   if (game.user.isGM) setInterval(() => { if (hasOpenWork()) scheduleReconcile('timer'); }, 60000);
@@ -83,7 +82,6 @@ for (const h of ['createItem', 'updateItem', 'deleteItem']) Hooks.on(h, (i) => {
 Hooks.on(`${MOD}.changed`, () => { if (game.ready) lookSoon(); }); // orders, contacts, crews, a new week: anything that can open a way or close one
 for (const h of ['createActor', 'deleteActor']) Hooks.on(h, (a) => { if (isPlace(a)) lookSoon(); });
 Hooks.on('updateActor', (a, c) => { if (isPlace(a) && (c?.ownership !== undefined || c?.flags?.[game.system.id] !== undefined)) refreshFixer(); }); // a place he may take things from, or not any more
-Hooks.on('raven-os-interface-core.deckStopped', () => refreshFixer()); // Deck gave up in the middle of a session: the Classic page, at once
 Hooks.on(`${MOD}.people`, () => refreshFixer()); // somebody added a contact, or a GM changed who knows whom
 Hooks.on('createJournalEntry', (j) => { if (isOurs(j)) refreshFixer(); });
 // The campaign date moves on: only a new week changes anything here. Combat rounds move it by seconds, so the week is compared.
@@ -102,7 +100,9 @@ Hooks.on('updateActor', (a, c) => { if (a?.type === 'character' && c?.ownership 
 // Crews changed, or what a membership means changed (shared registry), or HQ's own crew list changed: Fixers on offer may differ.
 Hooks.on('raven-os.crewsChanged', () => { refreshFixer(); scheduleReconcile('crews', 1000); });
 Hooks.on('updateSetting', (s) => { if (s?.key === 'raven-crew-hq.crews') { refreshFixer(); scheduleReconcile('crews', 1000); } });
-for (const h of ['createCombat', 'updateCombat', 'deleteCombat', 'createCombatant', 'deleteCombatant']) Hooks.on(h, () => { refreshFixer(); scheduleReconcile('combat', 1500); });
+// A fight holds the deals of whoever is in it. What counts is who fights, so the turns and rounds in between are left alone.
+let fighting = '';
+for (const h of ['createCombat', 'updateCombat', 'deleteCombat', 'createCombatant', 'deleteCombatant']) Hooks.on(h, () => { const now = fightersKey(); if (now === fighting) return; fighting = now; refreshFixer(); scheduleReconcile('combat', 1500); });
 Hooks.on('updateActor', (_a, c) => { if (c?.flags?.[MOD]?.delivery !== undefined) refreshFixer(); }); // a Fixer set another delivery rate
 Hooks.on('updateActor', (actor, changes) => { if (changes?.system?.wealth !== undefined) { refreshFixer(); scheduleReconcile('wealth', 1500); } });
 // Crew Tools keeps downtime in journal pages: a change there may clear an "Awaiting downtime".

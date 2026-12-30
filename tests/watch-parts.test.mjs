@@ -8,7 +8,7 @@ import { STARTERS } from '../scripts/core/merchants.js';
 const M2 = STARTERS.find((m) => m.trade === 'weapons' && m.id !== M)?.id;
 const GROUPS = [{ id: 'a', name: 'A', members: [{ userId: 'peon', actorId: 'RONIN' }, { userId: 'steven', actorId: 'IVARS' }, { userId: 'alex', actorId: 'ALEX' }] }];
 const gun = (id, p = PISTOL) => ({ _id: id, type: p.type, name: p.name, _stats: { compendiumSource: p.uuid }, system: { price: { market: p.price }, equipped: 'carried', installedItems: { list: [], slots: 3 } }, flags: {} });
-const deck = async (x) => { const w = await start(x); w.told = []; for (const c of [w.gm, w.peon, w.steven]) c.deck = true; w.steven.watch.startWatch({ tell: (t) => w.told.push(t.news) }); await w.settle(); return w; };
+const deck = async (x) => { const w = await start(x); w.told = []; w.steven.watch.startWatch({ tell: (t) => w.told.push(t.news) }); await w.settle(); return w; };
 const look = async (w, c = w.steven) => { await c.watch.lookNow(); await w.settle(); };
 /** What is on the shelves of people he knows: { merchant: { uuid: n } }. The page of a merchant stays when it is not named. */
 const shelves = async (w, by) => { await stock(w, by); await look(w); };

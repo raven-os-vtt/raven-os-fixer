@@ -5,7 +5,6 @@
  * goods. It comes on top when he delivers, never when they collect and never between crew. The fulfil record carries the rate
  * and the amount, so what was agreed stays what it was. A GM can change or refuse it on the deal until the client pays.
  */
-export const RATE_KINDS = Object.freeze(['none', 'flat', 'pct']);
 export const FLAT_MAX = 100000;
 const NONE = Object.freeze({ kind: 'none', n: 0 });
 /** A rate made safe to use: { kind, n }. Whatever makes no sense is no rate. */

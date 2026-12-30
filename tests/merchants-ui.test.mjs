@@ -10,15 +10,18 @@ const setup = async (o = {}) => { const w = await world({ buyer: 20000, fixer: 2
 const know = async (w) => { await w.gm.merchants.grantContact('IVARS', TACKS.id); await w.settle(); };
 const run = async (w) => { await w.gm.executor.reconcile(); await w.settle(); };
 const open = async (c, tab) => { const app = c.ui.openFixer({ tab }), ctx = await app._prepareContext(); return { app, ctx, act: async (name, dataset) => { await app.constructor.DEFAULT_OPTIONS.actions[name].call(app, null, { dataset: { action: name, ...dataset } }); return app.status; } }; };
+/** The ways to get it, without "Keep an eye out". */
+const ways = (o) => o.sources.options.filter((s) => s.key !== 'wait').map((s) => [s.text, s.when.split(' of work')[0], s.on]);
+const looking = (w) => w.steven.look.lookSection(w.steven.game.actors.get('IVARS'))[0].items, trade = (w, label) => looking(w).find((x) => x.label === label);
 const rare = async (w) => (await w.gm.merchants.shelf(TACKS)).find((l) => l.kind === 'rare' && l.type === 'weapon');
 const yes = (c, answer = true) => { c.dialogs = []; c.ui.openFixer(); globalThis[Object.keys(globalThis).filter((k) => k.startsWith('__rfx_')).find((k) => globalThis[k].game === c.game)].foundry.applications.api.DialogV2.confirm = async (d) => { c.dialogs.push(d.content); return answer; }; };
 
-test('without contacts the desk looks as before: no choice, ordinary hours', async () => { const w = await setup(); await w.request('o1'); const { ctx } = await open(w.steven, 'desk'); assert.deepEqual([ctx.desk.todo[0].sources, ctx.desk.todo[0].hours], [null, 5]); w.close(); });
+test('without contacts there is the ordinary search, at its own hours', async () => { const w = await setup(); await w.request('o1'); const { ctx } = await open(w.steven, 'desk'); assert.deepEqual([ways(ctx.desk.todo[0]), ctx.desk.todo[0].hours], [[['Ordinary search', '5h', true]], 5]); w.close(); });
 test('a contact who has it is picked by itself; a favour is offered but never picked by itself', async () => {
   const w = await setup(); await know(w); const l = await rare(w), shelf = (await w.gm.merchants.shelf(TACKS)).map((x) => x.uuid); await w.request('o1', l); await w.request('o2', goods.find((g) => g.type === 'weapon' && g.price === 500 && !shelf.includes(g.uuid)));
   const { ctx } = await open(w.steven, 'desk'), of = (id) => ctx.desk.todo.find((o) => o.id === id);
-  assert.deepEqual(of('o1').sources.options.map((s) => [s.text, s.when.split(' of work')[0], s.on]), [['Brass Tacks has it', '1h', true], ['Ordinary search', '5h', false]]); assert.equal(of('o1').hours, 1);
-  assert.deepEqual(of('o2').sources.options.map((s) => [s.text, s.when.split(' of work')[0], s.on]), [['Brass Tacks asks around', '3h', false], ['Ordinary search', '5h', true]]); w.close();
+  assert.deepEqual(ways(of('o1')), [['Brass Tacks has it', '1h', true], ['Ordinary search', '5h', false]]); assert.equal(of('o1').hours, 1);
+  assert.deepEqual(ways(of('o2')), [['Brass Tacks asks around', '3h', false], ['Ordinary search', '5h', true]]); w.close();
 });
 test('fulfil sends what the window shows, and settles for those hours', async () => {
   const w = await setup(); await know(w); const l = await rare(w); await w.request('o1', l); const d = await open(w.steven, 'desk'); await d.act('fulfil', { id: 'o1' }); await w.settle(); assert.deepEqual([w.order('o1').source.kind, w.order('o1').hours], ['shelf', 1]); await run(w); await run(w);
@@ -46,13 +49,15 @@ test('an NPC job shows hours and profit for the picked source', async () => {
   const w = await setup(); await know(w); const l = await rare(w); await w.gm.store.append('npcoffer', 'n', { fixerActorId: 'IVARS', fixerUserId: 'steven', routeId: 'fixer:IVARS', npc: { name: 'Rourke', handoff: 'either', bonus: 0, condition: true, notes: '', opponent: { label: 'Regular', base: 10 } }, line: { uuid: l.uuid, name: l.name, img: '', type: l.type, unitPrice: 500, qty: 1, unitSize: 1 }, total: 600, delivery: { kind: 'npc' }, live: true }); await w.settle(); await w.steven.store.append('take', 'n', {}); await w.settle();
   const d = await open(w.steven, 'desk'), o = d.ctx.desk.todo[0]; assert.deepEqual(o.offer.rows.map((r) => r.hours), [0.5, 1]); assert.equal(o.sources.options[0].when.split(' of work')[0], '0.5 or 1h'); await d.act('handover', { id: 'n', handoff: 'collection' }); await w.settle(); await run(w); await run(w); assert.equal(w.order('n').state, 'delivered'); assert.equal(w.bank('IVARS'), 7.5); w.close();
 });
-test('contacts tab: ask first, then the hours; shelf with what is left; players without a Fixer do not have it', async () => {
-  const w = await setup(); let c = await open(w.steven, 'contacts'); assert.deepEqual([c.ctx.fixers[0].hours, c.ctx.fixers[0].known.length, c.ctx.fixers[0].trades.length], [8, 0, 5]);
-  yes(w.steven, false); await c.act('look', { actor: 'IVARS', trade: 'weapons' }); await w.settle(); assert.equal(w.gm.merchants.contacts().length, 0); assert.match(w.steven.dialogs[0], /8 work hours.*will have 4 downtime days left/);
-  yes(w.steven); assert.match(await c.act('look', { actor: 'IVARS', trade: 'weapons' }), /Word is out/); await w.settle(); c = await open(w.steven, 'contacts'); assert.equal(c.ctx.fixers[0].waits.length, 1); await run(w); c = await open(w.steven, 'contacts'); assert.deepEqual([c.ctx.fixers[0].waits.length, c.ctx.fixers[0].known.length, c.ctx.fixers[0].account.bank], [0, 1, 0]);
-  await know(w); await w.gm.merchants.grantContact('IVARS', 'rfxSwitchback'); await w.settle(); c = await open(w.steven, 'contacts'); assert.equal(c.ctx.fixers[0].trades.find((t) => t.id === 'weapons').none, true); assert.ok(c.ctx.fixers[0].known.every((k) => k.lines.length >= 4)); assert.equal((await open(w.peon, 'contacts')).ctx.tab, 'shop'); w.close();
+test('looking for a contact: ask first, then the hours; shelf with what is left; players without a Fixer have none of it', async () => {
+  const w = await setup(), T = (await import('../scripts/core/merchants.js')).TRADES, L = T.weapons.label; assert.equal(looking(w).length, 5); assert.match(trade(w, L).action, /8 h/);
+  yes(w.steven, false); assert.equal(await trade(w, L).run(), null); await w.settle(); assert.equal(w.gm.merchants.contacts().length, 0); assert.match(w.steven.dialogs[0], /8 work hours/);
+  yes(w.steven); assert.match(await trade(w, L).run(), /Word is out/); await w.settle(); assert.equal(looking(w).filter((x) => x.pinned).length, 1); await run(w); assert.equal(looking(w).filter((x) => x.pinned).length, 0); assert.equal(w.steven.merchants.contacts().length, 1);
+  await know(w); await w.gm.merchants.grantContact('IVARS', 'rfxSwitchback'); await w.settle(); assert.equal(trade(w, L).off, true, 'he knows them all');
+  const { ctx } = await (async () => { const app = w.steven.ui.openFixer({ tab: 'contacts', merchantId: TACKS.id }); return { ctx: await app._prepareContext() }; })(); assert.deepEqual([ctx.tab, ctx.shelfPage.known.length], ['contacts', 1]); assert.ok(ctx.known[0].lines.length >= 4);
+  assert.deepEqual(w.peon.look.lookSection(w.peon.game.actors.get('RONIN')), []); assert.equal((await open(w.peon, 'contacts')).ctx.tab, 'shop'); w.close();
 });
-test('too few hours: said at once, nothing recorded', async () => { const w = await setup({ days: 0 }); yes(w.steven); const c = await open(w.steven, 'contacts'); assert.match(await c.act('look', { actor: 'IVARS', trade: 'net' }), /takes 8 work hours, and Ivars doesn't have them/); await w.settle(); assert.equal(w.gm.merchants.contacts().length, 0); w.close(); });
+test('too few hours: said at once, nothing recorded', async () => { const w = await setup({ days: 0 }); yes(w.steven); assert.match(await trade(w, 'Cyberdecks and programs').run(), /takes 8 work hours, and Ivars doesn't have them/); await w.settle(); assert.equal(w.gm.merchants.contacts().length, 0); w.close(); });
 test('the GM\'s merchants tab: grant, take back, retire', async () => {
   const w = await setup(); let g = await open(w.gm, 'merchants'); assert.equal(g.ctx.merchants.length, 10); const tacks = () => g.ctx.merchants.find((m) => m.id === TACKS.id); assert.deepEqual([tacks().number, tacks().fixers.map((f) => f.name)], [16, ['Ivars']]);
   assert.match(await g.act('grant', { id: TACKS.id, actor: 'IVARS', on: 'true' }), /Ivars now knows Brass Tacks\. No hours/); await w.settle(); g = await open(w.gm, 'merchants'); assert.equal(tacks().fixers[0].granted, true); await g.act('grant', { id: TACKS.id, actor: 'IVARS', on: 'false' }); await w.settle(); g = await open(w.gm, 'merchants'); assert.equal(tacks().fixers[0].granted, false);

@@ -31,7 +31,7 @@ import { STATE, replay, inOrder, foldOrder, npcTotal, bonusFor, feeFor, handoffs
 import { readAttempt } from './haggle.js';
 import { readRate } from './delivery.js';
 import { moving, delivering, paidDealer, dealerPrice } from './deal.js';
-import { readLines, asOne, buyId, jobIdOf, lineSupplier, isSupplierOf, isOpenSupplier, dropId, isDropId, nowLines, linesOf, liveDrop, dropLive, dropGiven, dropLost, dropPaid, shareOut, unitsIn, lineText } from './requisition.js';
+import { readLines, asOne, buyId, jobIdOf, isSupplierOf, isOpenSupplier, dropId, isDropId, nowLines, linesOf, liveDrop, dropLive, dropGiven, dropLost, dropPaid, shareOut, unitsIn, lineText } from './requisition.js';
 
 const ASKS = ['listrequest', 'npclist', 'splitrequest', 'npcsplit'], LOCKS = ['lock', 'locksplit'];
 /** Does this record show that its order is a list? The request, or the claim of one of its purchases when the request is gone. */

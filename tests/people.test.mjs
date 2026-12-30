@@ -18,7 +18,10 @@ function phones() {
 }
 const setup = async (before = async () => {}) => { const w = await world({ buyer: 20000, fixer: 20000, days: 5, products: goods }); await before(w); const ph = phones(); w.s.contacts = ph.api; const sync = async () => { await w.gm.people.syncPeople(); await w.settle(); }; await sync(); return { w, ...ph, sync, pid: (m) => w.gm.config.setting('people').by[m]?.p }; };
 const run = async (w) => { await w.gm.executor.reconcile(); await w.settle(); };
-const known = async (w, c = w.steven) => (await c.ui.openFixer({ tab: 'contacts' })._prepareContext()).fixers[0].known.map((k) => k.name);
+/** Whose shelf this Fixer can open in the window: the page behind "See the shelf" on a card in Contacts. */
+const known = async (w, c = w.steven) => { const out = []; for (const m of c.merchants.merchants()) { const x = await c.ui.openFixer({ tab: 'contacts', merchantId: m.id })._prepareContext(); if (x.tab === 'contacts' && x.known.length) out.push(x.known[0].name); } return out; };
+/** What stands on top of his own Contacts page: who he is looking for, and the trades. */
+const looking = (w) => w.steven.look.lookSection(w.steven.game.actors.get('IVARS'))[0].items;
 
 test('every merchant is on the cast once, with how they talk; a second look adds nobody', async () => {
   const { w, P, sync, pid } = await setup(); assert.equal(Object.keys(P.people).length, STARTERS.length); const p = P.people[pid(TACKS)]; assert.equal(p.name, 'Brass Tacks'); assert.deepEqual(p.labels.map((l) => l.t), ['Merchant', 'Weapons and ammo'].slice(0, 1).concat(p.labels[1].t)); assert.match(p.hello, /serial number/);
@@ -30,8 +33,8 @@ test('whom a Fixer knew already comes along without a call', async () => {
 test('someone he found himself calls him; the shelf opens when he adds the contact, not before; the hours are spent once', async () => {
   const { w, P, add, sync, pid } = await setup(), hours = () => w.bank('IVARS') + 8 * w.daysOf('IVARS'), h = hours(); const m = await w.steven.merchants.lookFor('IVARS', 'weapons', true); await w.settle(); await run(w); await run(w);
   if (w.gm.merchants.contacts().some((c) => c.eta.live?.at)) { await w.wait?.(0); w.s.world.time += 40 * 86400; await w.settle(); await run(w); } await sync(); assert.equal(hours(), h - 8); assert.deepEqual(P.rings.map((r) => [r.to, r.personId, !!r.line]), [['IVARS', pid(m.id), true]]);
-  assert.deepEqual(await known(w), []); assert.equal((await w.steven.ui.openFixer({ tab: 'contacts' })._prepareContext()).fixers[0].rings.length, 1); assert.equal((await w.steven.ui.openFixer({ tab: 'contacts' })._prepareContext()).fixers[0].waits.length, 0, 'the search itself is over'); await run(w); await run(w); await sync(); assert.equal(P.rings.length, 1, 'called once'); assert.equal(hours(), h - 8);
-  add(pid(m.id), 'IVARS'); assert.deepEqual(await known(w), [m.name]); assert.equal((await w.steven.ui.openFixer({ tab: 'contacts' })._prepareContext()).fixers[0].rings.length, 0); w.close();
+  assert.deepEqual(await known(w), []); assert.equal(w.steven.merchants.contacts().filter((c) => c.rings).length, 1); assert.equal(looking(w).filter((x) => x.pinned).length, 0, 'the search itself is over'); await run(w); await run(w); await sync(); assert.equal(P.rings.length, 1, 'called once'); assert.equal(hours(), h - 8);
+  add(pid(m.id), 'IVARS'); assert.deepEqual(await known(w), [m.name]); assert.equal(w.steven.merchants.contacts().filter((c) => c.rings).length, 0); w.close();
 });
 test('a GM introduces a merchant in Contacts: a Fixer can buy there, a player who is no Fixer only knows them', async () => {
   const { w, add, pid, P } = await setup(); add(pid(TACKS), 'IVARS'); add(pid(TACKS), 'RONIN'); assert.deepEqual(await known(w), ['Brass Tacks']); assert.deepEqual(w.peon.merchants.contacts().map((c) => c.actorId), []);

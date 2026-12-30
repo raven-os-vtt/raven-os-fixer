@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { start, run, askList, L, RIFLE, PISTOL, TOOL, OPEN, payAll, job, buy, M, stock, partly, lockUnits, bring } from './sim/parts.mjs';
 import { draggedItem } from '../scripts/ui/item-drop.js';
-const deck = async (x) => { const w = await start(x); for (const c of [w.gm, w.peon, w.steven]) c.deck = true; return w; };
+const deck = async (x) => { const w = await start(x); return w; };
 const page = async (w, c = 'steven', tab = 'desk') => { const app = w[c].ui.openFixer({ tab }); app.jumpTo = 'j1'; return { app, one: async () => (await app._prepareContext()).deck.one }; };
 const hoursOf = (v) => Number(/· ([\d.]+)h$/.exec(v.list.bar.lock)?.[1] ?? 0), lead = (v, k, name) => v.list.items[k].places[0].options.find((o) => o.text.startsWith(name)).lead;
 

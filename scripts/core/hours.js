@@ -58,7 +58,6 @@ export function purchaseHours(lines, table = DEFAULT_ACTIVITIES) {
 }
 /** Ordinary shopping methods are alternatives: charge the one used, once. */
 export const retailHours = (method = 'onlineRetail', table = DEFAULT_ACTIVITIES) => table[method];
-export const stockHours = (table = DEFAULT_ACTIVITIES) => table.fulfilFromStock;
 
 /**
  * Spend hours from an account of { days (whole, held by Crew Tools), bank (hours left of a day already drawn) }.
@@ -73,7 +72,6 @@ export function spendHours(account, hours, dayHours = DAY_HOURS) {
   if (drawDays > days) return { ok: false, drawDays, days, bank, missingHours: short - days * dayHours };
   return { ok: true, drawDays, days: days - drawDays, bank: Math.round((bank + drawDays * dayHours - hours) * 100) / 100 };
 }
-export const hoursLabel = (h) => `${h}h`;
 /**
  * What an account could fund if every available day were spent on work: 7 days and 0h -> 56.
  * For display only. The days are not converted and stay whole until spendHours draws one.

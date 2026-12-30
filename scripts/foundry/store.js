@@ -12,7 +12,7 @@
  * same protection Foundry gives another player's character sheet. Private GM notes are kept the same way. Foundry sends every world document to every
  * client, so this is not secrecy against someone reading data from the browser console.
  */
-import { MOD, warn } from './config.js';
+import { MOD } from './config.js';
 import { eventId, outboxId, stableId, LEDGER_ID, FOLDER_ID } from '../core/ids.js';
 import { foldAll, canSee, forPlayer } from '../core/orders.js';
 import { withAll } from '../core/requisition.js';

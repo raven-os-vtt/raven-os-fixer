@@ -1,16 +1,16 @@
 /**
- * ui/deck-view.js — what the Deck pages show, worked out from the views the Classic window already makes (0.20.0). No game calls and no
+ * ui/deck-view.js — what the pages show, worked out from the views the window makes. No game calls and no
  * new rules: which page belongs to which app, a GM's buttons by what they do, and the gigs as a queue beside one of them.
  */
 
 /**
- * On Deck the one window is four apps: the Fixer (for a buyer without a Fixer in the family: the Shop), Gigs, and a GM's Requisitions
- * and Merchants. `phone`: the shared Contacts keep a Fixer's merchants, so they are no tab here (Kieran, 2026-12-27). `tabs` are the window's own; this says which of them belong together with the one on screen, and what they are called.
+ * The one window is four apps: the Fixer (for a buyer without a Fixer in the family: the Shop), Gigs, and a GM's Requisitions
+ * and Merchants. A Fixer's merchants are in the shared Contacts, so they are no tab here (Kieran, 2026-12-27). `tabs` are the window's own; this says which of them belong together with the one on screen, and what they are called.
  */
-export function placeOf(tab, tabs, { isGM = false, phone = false } = {}) {
+export function placeOf(tab, tabs, { isGM = false } = {}) {
   const has = (id) => tabs.some((t) => t.id === id), fixer = has('desk') || has('contacts');
   const [id, title, icon, ids] = tab === 'gigs' ? ['gigs', 'Gigs', 'fa-solid fa-bolt', ['gigs']] : tab === 'merchants' ? ['merchants', 'Merchants', 'fa-solid fa-store', ['merchants']] : isGM ? ['gm', 'Requisitions', 'fa-solid fa-handshake', ['gm']]
-    : fixer ? ['fixer', 'Fixer', 'fa-solid fa-handshake', ['desk', 'orders', 'shop', 'watch', ...(phone ? [] : ['contacts'])]] : ['shop', 'Shop', 'fa-solid fa-store', ['shop', 'orders', 'watch']];
+    : fixer ? ['fixer', 'Fixer', 'fa-solid fa-handshake', ['desk', 'orders', 'shop', 'watch']] : ['shop', 'Shop', 'fa-solid fa-store', ['shop', 'orders', 'watch']];
   const name = { desk: 'Desk' }, mine = ids.map((x) => tabs.find((t) => t.id === x)).filter(Boolean).map((t) => ({ ...t, label: name[t.id] ?? t.label }));
   return { id, title, icon, tabs: mine.length > 1 ? mine : [] };
 }
@@ -23,7 +23,7 @@ const GROUP = Object.freeze({ arrive: 'now', stand: 'now', byHand: 'now', approv
   undo: 'back', takeBack: 'back', stop: 'back', calloff: 'back', closeOrder: 'back', reject: 'back', 'answer/no': 'back', 'move/off': 'back', 'move/shit': 'back', 'move/rob': 'back', 'move/take': 'back', 'move/gone': 'back', 'meet/none': 'back' });
 export const TONES = Object.freeze({ now: 'green', talk: 'cyan', wait: 'amber', back: 'red' });
 const groupOf = (b) => GROUP[`${b.action}/${b.go ?? ''}`] ?? GROUP[b.action] ?? 'talk';
-/** The buttons of a deal that is not on the track, as the Classic card shows them, in the same words. `v` is the order view. */
+/** The buttons of a deal that is not on the track, by what they may do. `v` is the order view. */
 function plainOnes(v) {
   const c = v.can, B = (action, text, tip = '', more = {}) => ({ action, text, tip, ...more });
   return [c.inparts && B('inParts', `Let ${String(v.customer).split(' ')[0]} take it in parts`, 'They get what is there, and pay for it when they get it.'), c.approve && B('approve', 'Approve'), c.reject && B('reject', "Don't approve"), ...(v.panel ? [] : [

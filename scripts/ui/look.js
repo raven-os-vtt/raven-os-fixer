@@ -1,6 +1,5 @@
 /**
- * ui/look.js — a Fixer looks for a new contact, from wherever the button is: this window's Contacts page (Classic) or the phone's
- * Contacts page (Deck). The rules and the records are the ones in foundry/merchants.js; the question is asked here, once.
+ * ui/look.js — a Fixer looks for a new contact, from the phone's Contacts page. The rules and the records are the ones in foundry/merchants.js; the question is asked here, once.
  */
 import { liveAllowed, leadTable } from '../foundry/config.js';
 import { contacts, strangers, lookFor, callOff, merchantById } from '../foundry/merchants.js';
@@ -23,7 +22,7 @@ export async function goLook(actorId, trade, { job = '', begin = () => true } = 
   const m = await lookFor(actorId, trade, live), days = leadTable().contact;
   return `Word is out. ${days ? `Someone in ${TRADES[m.trade].label.toLowerCase()} should get back to you in ${spanText(days)}.` : 'Someone should get back to you soon.'}${executorOnline() ? '' : ' The clock starts when a GM is connected.'}`;
 }
-/** The block on top of a Fixer's own Contacts page on Deck: who he is looking for, and the trades he can look in. Nothing for anybody else. */
+/** The block on top of a Fixer's own Contacts page: who he is looking for, and the trades he can look in. Nothing for anybody else. */
 export function lookSection(actor) {
   if (game.user.isGM || !actor?.isOwner || operatorRank(actor) < 1) return [];
   const live = liveAllowed([actor.id]), all = contacts(), hours = contactHours(), days = leadTable().contact;

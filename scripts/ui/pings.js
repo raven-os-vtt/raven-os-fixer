@@ -55,9 +55,8 @@ export function dropWatch(still) { for (const el of [...(document.getElementById
 function announce(p, open) {
   const go = p.go ?? (() => open({ tab: p.tab, orderId: p.orderId }));
   Hooks.callAll(`${MOD}.ping`, { ...p, open: go });
-  const deck = document.documentElement.classList.contains('ros-deck');
-  if (deck && p.kind === 'order') { const o = visibleOrders().find((x) => x.id === p.orderId); if (o?.customerUserId && o.customerUserId === o.fixerUserId) return; } // he has just asked himself: it is in front of him
-  if (deck) signals()?.play(soundFor(p));
+  if (p.kind === 'order') { const o = visibleOrders().find((x) => x.id === p.orderId); if (o?.customerUserId && o.customerUserId === o.fixerUserId) return; } // he has just asked himself: it is in front of him
+  signals()?.play(soundFor(p));
   if (p.face) { const o = withAll(visibleOrders()).find((x) => x.id === (p.about ?? p.orderId)); if (o) showFace(o, { name: p.from, img: p.kind === 'bid' || o.meet?.as === 'client' ? o.npc?.img : null, place: `${o.line.name}${o.line.qty > 1 ? ` ×${o.line.qty}` : ''}` }, go); return; } // part of the scene, whatever the setting for messages says
   // A finished deal comes with a card of its own (ui/news.js), for the buyer and since 0.18.0 for the Fixer too: one notification, not two.
   if (setting('pings') !== false && p.kind !== 'delivered' && !['ready', 'found'].includes(p.kind) && !p.card && (signals()?.shows(needsYou(p)) ?? true)) toast(p, go);

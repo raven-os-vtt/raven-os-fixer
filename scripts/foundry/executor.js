@@ -51,13 +51,13 @@
  * and the later one waits.
  */
 import { MOD, setting, liveAllowed, leadTable, dealTrack, log, warn } from './config.js';
-import { dealerPrice, atDealer, onHim, verdict, mayMove } from '../core/deal.js';
+import { dealerPrice, verdict, mayMove } from '../core/deal.js';
 import { heldOf, tiedTo, whereIs, handover, holdData, moveHeld, takeHeld, release, forClient, assign, recall } from './goods.js';
 import { troubleOf, saidGot, gotOf, tellHandover, BAD } from '../core/handover.js';
 import { isOwn, checkOwn, holdOwn, ownTrouble, restoreOwn, freeOwn } from './own.js';
 import { HOUR, leadOf, onTheWay, etaText } from '../core/transit.js';
 import { categoryOf } from '../core/prices.js';
-import { STATE, RECOVERY, termsOf, canWithdraw, handedOver, handsLeft, inHand, inTransit, actionsFor, HAND_SIDES, payParts } from '../core/orders.js';
+import { STATE, RECOVERY, termsOf, canWithdraw, handedOver, inTransit, actionsFor, HAND_SIDES, payParts } from '../core/orders.js';
 import { assess, refundPlan, signature, withdrawal, compensated, STEP_NAME } from '../core/recovery.js';
 import { buildPlan, publicPlan, fundsShort, walletsOf, jobClaim } from '../core/settlement.js';
 import { allThere, allGiven } from '../core/job.js';
@@ -83,6 +83,8 @@ let queue = Promise.resolve(), timer = null;
 
 export const isExecutor = () => game.user.isGM;
 export const executorOnline = () => game.users.some((u) => u.active && u.isGM);
+/** Who is in a fight that has begun, as one line: it changes when somebody's deals start or stop being held by one. */
+export const fightersKey = () => game.combats.filter((c) => c.started).flatMap((c) => c.combatants.map((cb) => cb.actorId)).sort().join();
 const inCombat = (actorId) => !!actorId && game.combats.some((c) => c.started && c.combatants.some((cb) => cb.actorId === actorId));
 const eb = (n) => `${n}eb`;
 

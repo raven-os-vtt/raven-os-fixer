@@ -1,28 +1,26 @@
 /** Deck 0.20: which page belongs to which app, a GM's buttons by what they do, gigs as a queue, and that no action got lost on the way. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { world, RIFLE, KEVLAR } from './sim/world.mjs';
 import { placeOf, gmStep, seekStep, gigPart, gigDeck, TONES } from '../scripts/ui/deck-view.js';
 
 const T = (...ids) => ids.map((id) => ({ id, label: id }));
 const open = async (c, tab) => { const app = c.ui.openFixer({ tab }), ctx = await app._prepareContext(); return { app, ctx, act: async (name, dataset = {}) => { await app.constructor.DEFAULT_OPTIONS.actions[name].call(app, null, { dataset: { action: name, ...dataset } }); return app._prepareContext(); } }; };
-const setup = async (o = {}) => { const w = await world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, ...o }); for (const c of [w.gm, w.peon, w.steven]) c.deck = true; return w; };
+const setup = async (o = {}) => { const w = await world({ buyer: 5000, fixer: 5000, days: 5, handOff: true, ...o }); return w; };
 const run = async (w) => { await w.settle(); await w.gm.executor.reconcile(); await w.settle(); };
 const words = (list) => list.map((b) => [b.text, b.tone]);
 
 test('one window, four apps: each page has its own heading and only its own tabs', () => {
   const all = T('shop', 'orders', 'desk', 'contacts', 'gigs');
-  assert.deepEqual([placeOf('desk', all).title, placeOf('desk', all).tabs.map((t) => t.label)], ['Fixer', ['Desk', 'orders', 'shop', 'contacts']]);
-  assert.deepEqual(placeOf('desk', all, { phone: true }).tabs.map((t) => t.id), ['desk', 'orders', 'shop'], 'with the shared Contacts, merchants are people there and no tab here');
+  assert.deepEqual([placeOf('desk', all).title, placeOf('desk', all).tabs.map((t) => t.label)], ['Fixer', ['Desk', 'orders', 'shop']], 'merchants are people in Contacts, and no tab here');
   assert.deepEqual([placeOf('gigs', all).title, placeOf('gigs', all).tabs], ['Gigs', []]);
   const buyer = T('shop', 'orders', 'gigs'); assert.deepEqual([placeOf('shop', buyer).title, placeOf('shop', buyer).tabs.map((t) => t.id)], ['Shop', ['shop', 'orders']], 'without a Fixer in the family the app is the Shop');
   const gm = T('gm', 'gigs', 'merchants'); assert.deepEqual(['gm', 'gigs', 'merchants'].map((t) => placeOf(t, gm, { isGM: true })).map((p) => [p.title, p.tabs.length]), [['Requisitions', 0], ['Gigs', 0], ['Merchants', 0]]);
 });
 
-test('Deck: a Fixer starts at the Desk, everybody else in the Shop; Classic starts in the Shop as before', async () => {
+test('a Fixer starts at the Desk, everybody else in the Shop', async () => {
   const w = await setup(); assert.equal((await open(w.steven)).ctx.tab, 'desk'); assert.equal((await open(w.peon)).ctx.tab, 'shop'); assert.equal((await open(w.gm)).ctx.tab, 'gm'); w.close();
-  const c = await setup(); c.steven.deck = false; const { ctx } = await open(c.steven); assert.deepEqual([ctx.tab, ctx.place], ['shop', undefined]); c.close();
 });
 
 test('a GM steps in: now is green, price and dealer cyan, waiting amber, taking it back stands apart in red', async () => {
@@ -36,7 +34,7 @@ test('a GM steps in: now is green, price and dealer cyan, waiting amber, taking 
   assert.deepEqual([gmStep(v, true).decide.text, words(gmStep(v, true).steps), words(gmStep(v, true).back)], ['Hand it over', [['Say', 'cyan']], [['Start shit…', 'red']]]); assert.equal(gmStep(v).decide, null);
 });
 
-test('a GM keeps every button of the Classic card, also for a deal that is not on the track', () => {
+test('a GM has every button, also for a deal that is not on the track', () => {
   const can = { approve: true, reject: true, arrive: true, delay: true, letgo: true, stop: true, calloff: true, resolve: true, review: true, ack: true, close: true }, v = { id: 'x', can, keepText: 'Hold this deal', hand: { stand: [{ side: 'npc', text: 'Hand Off as Rourke' }] } };
   const g = gmStep(v), got = [...g.steps, ...g.back].map((b) => b.action).sort(); assert.deepEqual(got, ['ack', 'approve', 'arrive', 'calloff', 'closeOrder', 'delay', 'keep', 'letgo', 'reject', 'resolve', 'review', 'stand', 'stop'].sort());
   assert.ok(gmStep({ ...v, can: { withdraw: true } }).steps.some((b) => b.action === 'withdraw')); assert.deepEqual(gmStep({ ...v, panel: {} }).steps.map((b) => b.action), ['approve'], 'while a recovery panel is open, only what is not part of it');
@@ -60,8 +58,12 @@ test('Deck Shop: a pick brings the item to the front, the way back keeps the sea
   c = await s.act('view', { tab: 'shop' }); assert.deepEqual([c.shopOpen, c.search], [false, 'kev'], 'back in the Shop: the list, as it was'); w.close();
 });
 
-test('every action of the Classic pages is on the Deck pages', () => {
-  const rd = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), acts = (s) => new Set([...s.matchAll(/data-action="([a-zA-Z]+)"/g)].map((m) => m[1])), code = ['scripts/ui/deck-view.js', 'scripts/ui/app.js', 'scripts/ui/deal-view.js'].map(rd).join('\n').replace(/actions: \{[\s\S]*?\n    \},/, '');
-  const deck = acts(['fixer', 'deal', 'row', 'step', 'shop', 'gigs'].map((f) => rd(`templates/deck/${f}.hbs`)).join('\n') + rd('templates/shelf.hbs')), missing = [...acts(['fixer', 'order', 'gig', 'shelf'].map((f) => rd(`templates/${f}.hbs`)).join('\n'))].filter((a) => !deck.has(a) && !new RegExp(`(B|tool)\\('${a}'|action: '${a}'`).test(code));
-  assert.deepEqual(missing, []);
+/** What the window could do before 0.28.0 as well (looking for a contact moved to the phone's Contacts page). */
+const ALWAYS = Object.freeze(['accept', 'ack', 'approve', 'arrive', 'callOffGo', 'calloff', 'cancel', 'clearDone', 'closeOrder', 'decline', 'delay', 'fold', 'fulfil', 'gigAdd', 'gigEdit', 'gigHaggle', 'gigIn', 'gigNew', 'gigOut', 'gigPay', 'gigSet', 'gigShare', 'gigSplit', 'give', 'grant', 'haggle', 'handover', 'hoursHelp', 'jobRate', 'keep', 'letgo', 'lock', 'meet', 'merchantEdit', 'merchantRetire', 'newOrder', 'npcOffer', 'openItem', 'panelGo', 'panelMode', 'panelShut', 'pick', 'qty', 'rate', 'receive', 'refuse', 'reject', 'reprice', 'request', 'resolve', 'review', 'route', 'showDone', 'stand', 'stock', 'stockAdd', 'stockReset', 'stop', 'take', 'times', 'view', 'way', 'withdraw']);
+test('nothing got lost with the old pages: every action is on a page, and every action on a page is one the window knows', async () => {
+  const w = await setup(), known = new Set(Object.keys(w.gm.ui.openFixer().constructor.DEFAULT_OPTIONS.actions)); w.close();
+  const rd = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), dir = (d) => readdirSync(new URL(`../${d}`, import.meta.url), { recursive: true }).map((f) => `${d}/${String(f).replaceAll('\\', '/')}`);
+  const pages = dir('templates').filter((f) => f.endsWith('.hbs')).map(rd).join('\n'), code = dir('scripts/ui').filter((f) => f.endsWith('.js')).map(rd).join('\n'), on = new Set([...pages.matchAll(/data-action="([a-zA-Z]+)"/g)].map((m) => m[1]));
+  assert.deepEqual(ALWAYS.filter((a) => !on.has(a) && !new RegExp(`(B|tool)\\('${a}'|action: '${a}'`).test(code)), []);
+  assert.deepEqual([...on].filter((a) => !known.has(a)), []); assert.deepEqual(ALWAYS.filter((a) => !known.has(a)), []);
 });

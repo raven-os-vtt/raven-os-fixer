@@ -8,16 +8,16 @@ import { products, cached, TYPE_LABEL, SELLABLE, priceTiers } from '../foundry/c
 import { fixersFor, fixerCandidates, charactersOf, myFixers, operatorRank, groups, needsPairing, identity, deliveryRate, setDeliveryRate } from '../foundry/crew.js';
 import { rateText, readRate } from '../core/delivery.js';
 import { explainHours } from './hours-help.js';
-import { append, appendNext, allOrders, findOrder, visibleOrders, hasRecord, serverNow, gmNotes, clearedIds, clearOrders, showCleared } from '../foundry/store.js';
-import { executorOnline, gmDecide, scheduleReconcile, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, gmStand, gmKeep, gmCallOff, gmArrive, gmStop, gmMeet, gmMeetOther, gmNoMeet, gmAsk, gmBid, gmAnswer, gmDealer, gmMove, gmUndo, gmInParts, gmCut, gmTakeBack, cutText, Stale } from '../foundry/executor.js';
+import { append, appendNext, allOrders, findOrder, visibleOrders, hasRecord, serverNow, gmNotes, clearedIds, clearOrders } from '../foundry/store.js';
+import { executorOnline, gmDecide, assessOrder, gmReview, gmResolve, gmWithdraw, gmAck, gmStand, gmKeep, gmCallOff, gmArrive, gmStop, gmMeet, gmMeetOther, gmNoMeet, gmAsk, gmBid, gmAnswer, gmDealer, gmMove, gmUndo, gmInParts, gmCut, gmTakeBack, cutText, Stale } from '../foundry/executor.js';
 import { STEP_NAME } from '../core/recovery.js';
 import { availability } from '../core/routes.js';
 import { categoryOf, purchaseUnit, lineTotal, TIER_LABELS } from '../core/prices.js';
 import { fixerSourcingHours, retailHours, spendHours, potentialHours, askSaves, contactHours, DAY_HOURS, DEFAULT_ACTIVITIES } from '../core/hours.js';
-import { merchants, merchantById, campaignWeek, shelf, contacts, strangers, callOff, grantContact, saveMerchant, setStock, resetStock, stockChoices } from '../foundry/merchants.js';
+import { merchants, merchantById, campaignWeek, shelf, contacts, grantContact, saveMerchant, setStock, resetStock, stockChoices } from '../foundry/merchants.js';
 import { TRADES, SIZES, tradeOf, bargains, levelLabel, knows, settled, leftOf, extraGone, askedThisWeek, pendingOf, helloOf } from '../core/merchants.js';
 import { OPEN_SOURCE } from '../core/source.js';
-import { dateText, etaText, progress, onTheWay, leadHours, leadOf, spanText } from '../core/transit.js';
+import { dateText, etaText, progress, leadHours, leadOf, spanText } from '../core/transit.js';
 import { DANGER, gigDone, winText, gigPot, splitText, mostEach } from '../core/gigs.js';
 import { visibleGigs, gigCan, answerGig, haggleGig, setGig, addToGig, splitGig, expectPayout, playerName, talker } from '../foundry/gigs.js';
 import { gigForm, gigEditForm, shareForm, addForm, someForm, unaware } from './gig-form.js';
@@ -31,21 +31,20 @@ import { watchDeck } from './watch-view.js';
 import { ownText, special } from '../core/own.js';
 import { merchantForm } from './merchant-form.js';
 import { downtimeStatus } from '../foundry/downtime.js';
-import { STATE, STATE_LABEL, WAIT, RECOVERY, actionsFor, canWithdraw, gmQueue, legacyCommitted, openOffers, npcTotal, goodsPay, bonusFor, feeFor, haggledPay, handoffsOf, stepsDone, fulfilRev, inHand, inTransit, atHand, handsLeft, payParts } from '../core/orders.js';
+import { STATE, STATE_LABEL, WAIT, actionsFor, canWithdraw, gmQueue, legacyCommitted, openOffers, npcTotal, goodsPay, bonusFor, feeFor, haggledPay, handoffsOf, stepsDone, fulfilRev, inHand, inTransit, atHand, handsLeft, payParts } from '../core/orders.js';
 import { offerFigures } from '../foundry/offers.js';
 import { rollHaggle } from '../foundry/haggle.js';
 import { saleAfter, buyAfter, buyDeal, extraAllowed, extraOpen, dealOf, dealHolds, coversOf, coversList, wonPrice, triedWith } from '../core/haggle.js';
-import { supplierOf, isList, withBuys, linesOf, lineText, unitsIn, linePrice, listTotal, isOpenSupplier, LIST_MAX, faceOf, liveDrop, isDrop, dropGiven, dropPaid } from '../core/requisition.js';
+import { supplierOf, isList, linesOf, lineText, unitsIn, linePrice, listTotal, isOpenSupplier, LIST_MAX, faceOf, liveDrop, isDrop, dropGiven, dropPaid } from '../core/requisition.js';
 import { openLines, canChoose, termsFor, nextBuy, canList, dropTerms, bonusOpen, openUnits } from '../core/job.js';
 import { takesItems } from './item-drop.js';
-import { draftOf, lockOf, bestShelf, sourceOf, lineState, lotState, sumsOf, dropsText, supplierTalk, otherTries, sharesOf, sellerName, dealerOf, goodsText, goodsBrief } from './list-view.js';
+import { draftOf, lockOf, bestShelf, lineState, lotState, sumsOf, dropsText, supplierTalk, otherTries, sharesOf, sellerName, dealerOf, goodsText, goodsBrief } from './list-view.js';
 import { postList, noLists } from '../foundry/lists.js';
 import { supplierPays, beyondReach } from '../core/settlement.js';
 import { npcOfferForm } from './offer-form.js';
 import { dealView, endedText, boughtOf } from './deal-view.js';
 import { placeOf, gmStep, seekStep, gigDeck } from './deck-view.js';
-import { goLook } from './look.js';
-import { hasDealer, dealerPrice, asking, trackOf, dealerLine, paidDealer, playing, stage, onHim } from '../core/deal.js';
+import { hasDealer, dealerPrice, asking, trackOf, dealerLine, paidDealer, stage, onHim } from '../core/deal.js';
 import { whereIs, handover, lotsNow } from '../foundry/goods.js';
 import { tellHandover, handText, gotOf, BAD } from '../core/handover.js';
 import { registry } from '../foundry/registry.js';
@@ -57,20 +56,18 @@ const eb = (n) => `${Number(n).toLocaleString('en-US')}eb`;
 const poss = (n) => `${n}${/s$/i.test(n) ? "'" : "'s"}`;
 const esc = (t) => foundry.utils.escapeHTML(String(t ?? ''));
 let app = null;
-/** Is the Deck interface running (Interface Core 0.21+)? Classic keeps templates/*.hbs; Deck draws templates/deck/*.hbs with the same data-actions. */
-const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
+/** The pieces the page is put together from. Asked for once, before the first draw. */
+const PIECES = Object.freeze({ rfxSources: 'sources', rfxShelf: 'shelf', rfxDealBtn: 'deal-btn', ...Object.fromEntries(['deal', 'row', 'step', 'shop', 'gigs', 'haggle', 'watch', 'list', 'free'].map((n) => [`rfxDeck${n[0].toUpperCase()}${n.slice(1)}`, `deck/${n}`])) });
+let pieces = null;
+const parts = () => (pieces ??= foundry.applications.handlebars.loadTemplates(Object.fromEntries(Object.entries(PIECES).map(([k, f]) => [k, `modules/${MOD}/templates/${f}.hbs`]))));
 /** Bumped with every change to styles/fixer-deck.css, so no browser keeps an old copy. */
-const DECK_BUILD = '22';
-let deckParts = false;
-/** Deck's stylesheet for this module: only asked for while Deck runs, and every rule in it sits under html.ros-deck. */
+const DECK_BUILD = '23';
+/** This module's look, on top of Interface Core's. Also for a window that was popped out: that is a page of its own. */
 export function deckStyle(doc = globalThis.document) {
   const file = 'styles/fixer-deck.css'; if (!doc?.head?.querySelector || doc.head.querySelector(`link[data-raven-os-fixer="${file}"]`)) return;
   const link = doc.createElement('link'); link.rel = 'stylesheet'; link.dataset.ravenOsFixer = file; link.href = `${foundry.utils.getRoute(`modules/${MOD}/${file}`)}?v=${game.modules.get(MOD).version}-${DECK_BUILD}`; doc.head.append(link);
 }
-/** Deck with the shared Contacts: a Fixer looks for new contacts there (ui/look.js), and this window keeps their shelves. */
-const phoneLook = () => deckOn() && !!book()?.sections;
-/** A buyer's own order that waits for them. */
-/** Deck: something a Fixer gets for himself. */
+/** Something a Fixer gets for himself. */
 const selfOrder = (o) => !!o.fixerUserId && o.fixerUserId === o.customerUserId;
 const mineNow = (v) => !!(v.can.accept || v.can.receive || v.can.got || v.can['out-yes']);
 const world = () => Number(game.time?.worldTime) || 0;
@@ -101,7 +98,7 @@ const over0 = (o) => o.state === STATE.DELIVERED && !o.result?.simulated;
 
 export function openFixer(opts = {}) {
   app ??= new FixerApp(); let warned = false;
-  if (opts.tab === 'contacts' && !opts.merchantId && !game.user.isGM && phoneLook()) { book().open(); return app; } // Deck: whom a Fixer knows is on the phone
+  if (opts.tab === 'contacts' && !opts.merchantId && !game.user.isGM) { book()?.open(); return app; } // whom a Fixer knows is on the phone: this window only has their shelves
   if (opts.actorId) {
     app.actorId = opts.actorId;
     // Never quietly shop as someone else than the sheet it was opened from.
@@ -109,10 +106,10 @@ export function openFixer(opts = {}) {
   }
   if (opts.tab) { if (app.tab && app.tab !== opts.tab) { if (!warned) app.status = ''; app.deckOpen = false; } app.tab = opts.tab; } // what the last tab said is not about this one
   if (opts.merchantId) { app.unfolded.add(opts.merchantId); app.showMerchant = app.shelfOf = opts.merchantId; app.find = { text: '', trade: '', who: '', retired: false }; }
-  if (opts.tab === 'desk' && opts.orderId && deckOn() && selfOrder(visibleOrders().find((o) => o.id === opts.orderId) ?? {})) app.tab = 'orders'; // his own: on My orders
+  if (opts.tab === 'desk' && opts.orderId && selfOrder(visibleOrders().find((o) => o.id === opts.orderId) ?? {})) app.tab = 'orders'; // his own: on My orders
   if (opts.watchId) { app.watchSel = opts.watchId; app.deckOpen = true; }
   if (opts.orderId) app.jumpTo = opts.orderId; // shown and marked once it is drawn
-  if (deckOn()) deckStyle();
+  deckStyle();
   app.render({ force: true });
   return app;
 }
@@ -133,7 +130,7 @@ export const onOffer = (item) => app?.rendered && app.tab === 'desk' && !!item?.
 
 /** GM: the NPC offer form. Answers with a line saying what happened, or null when it was closed. */
 export async function postFromForm() {
-  const r = await npcOfferForm(); if (r?.orderId && app?.rendered && app.tab === 'gm' && deckOn()) app.jumpTo = r.orderId; // Deck: the one just sent is the one in view
+  const r = await npcOfferForm(); if (r?.orderId && app?.rendered && app.tab === 'gm') app.jumpTo = r.orderId; // the one just sent is the one in view
   return r ? `Requisition sent to ${r.target.name}. ${r.live ? 'It really moves money and hours.' : 'It is a preview: nothing will move.'}` : null;
 }
 
@@ -145,13 +142,13 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       view: FixerApp.#view, pick: FixerApp.#pick, qty: FixerApp.#qty, route: FixerApp.#route, request: FixerApp.#request,
       cancel: FixerApp.#customer, accept: FixerApp.#customer, decline: FixerApp.#customer,
-      haggle: FixerApp.#haggle, look: FixerApp.#look, callOff: FixerApp.#callOff, merchantEdit: FixerApp.#merchantEdit, merchantRetire: FixerApp.#merchantRetire, grant: FixerApp.#grant, take: FixerApp.#take, handover: FixerApp.#handover, npcOffer: FixerApp.#npcOffer,
+      haggle: FixerApp.#haggle, merchantEdit: FixerApp.#merchantEdit, merchantRetire: FixerApp.#merchantRetire, grant: FixerApp.#grant, take: FixerApp.#take, handover: FixerApp.#handover, npcOffer: FixerApp.#npcOffer,
       fulfil: FixerApp.#fulfil, reprice: FixerApp.#reprice, refuse: FixerApp.#refuse, lock: FixerApp.#lock, way: FixerApp.#way, jobRate: FixerApp.#jobRate, hoursHelp: FixerApp.#hoursHelp,
       approve: FixerApp.#gm, reject: FixerApp.#gm, closeOrder: FixerApp.#gm, openItem: FixerApp.#openItem,
       receive: FixerApp.#hand, give: FixerApp.#hand, byHand: FixerApp.#byHand, buy: FixerApp.#buy, walk: FixerApp.#walk, outAsk: FixerApp.#out, outYes: FixerApp.#out, outNo: FixerApp.#out, outBack: FixerApp.#out,
       asks: FixerApp.#asks, bid: FixerApp.#bid, answer: FixerApp.#answer, fine: FixerApp.#fine, rate: FixerApp.#rate, dealer: FixerApp.#dealer, undealer: FixerApp.#dealer, move: FixerApp.#move, undo: FixerApp.#undo, stand: FixerApp.#stand, keep: FixerApp.#keep, letgo: FixerApp.#keep, calloff: FixerApp.#panelOpen, callOffGo: FixerApp.#callOffGo,
       clearDone: FixerApp.#clearDone, showDone: FixerApp.#showDone, newOrder: FixerApp.#newOrder, stock: FixerApp.#stock, stockAdd: FixerApp.#stockAdd, stockReset: FixerApp.#stockReset, fold: FixerApp.#foldAll,
-      arrive: FixerApp.#arrive, delay: FixerApp.#delay, stop: FixerApp.#stop, meet: FixerApp.#meet, times: FixerApp.#times, goto: FixerApp.#goTo,
+      arrive: FixerApp.#arrive, delay: FixerApp.#delay, stop: FixerApp.#stop, meet: FixerApp.#meet, times: FixerApp.#times,
       gigNew: FixerApp.#gigNew, gigIn: FixerApp.#gigSay, gigOut: FixerApp.#gigSay, gigShare: FixerApp.#gigShare, gigHaggle: FixerApp.#gigHaggle, gigEdit: FixerApp.#gigEdit, gigSet: FixerApp.#gigSet, gigPay: FixerApp.#gigPay, gigAdd: FixerApp.#gigAdd, gigSplit: FixerApp.#gigSplit,
       review: FixerApp.#panelOpen, resolve: FixerApp.#panelOpen, withdraw: FixerApp.#panelOpen, panelMode: FixerApp.#panelMode, panelGo: FixerApp.#panelGo, panelShut: FixerApp.#panelShut, ack: FixerApp.#ack,
       deckPick: FixerApp.#deckPick, deckSeg: FixerApp.#deckSeg, deckBack: FixerApp.#deckBack, eye: FixerApp.#eye, eyeList: FixerApp.#eyeList, eyeKeep: FixerApp.#eyeKeep, eyeStop: FixerApp.#eyeStop, watchPick: FixerApp.#watchPick, watchAdd: FixerApp.#watchAdd, watchGo: FixerApp.#watchGo,
@@ -159,17 +156,10 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       gigPick: FixerApp.#gigPick, gigPart: FixerApp.#gigPart, toContacts: FixerApp.#toContacts, shopFor: FixerApp.#shopFor,
     },
   };
-  static PARTS = { body: { template: `modules/${MOD}/templates/fixer.hbs`, scrollable: ['.rfx-list', '.rfx-orders'] } };
-  /** Deck has its own templates (templates/deck). Asked at every draw, so a Deck that stopped gives the Classic page back. */
-  _configureRenderParts(options) {
-    const parts = super._configureRenderParts(options);
-    if (deckOn()) Object.assign(parts.body, { template: `modules/${MOD}/templates/deck/fixer.hbs`, scrollable: ['.rfx-orders', '.rfd-queue', '.rfd-pane'] });
-    return parts;
-  }
-  /** Deck's partials are asked for once, before the first Deck draw: Classic never loads them. */
+  static PARTS = { body: { template: `modules/${MOD}/templates/deck/fixer.hbs`, scrollable: ['.rfx-orders', '.rfd-queue', '.rfd-pane'] } };
   async _preRender(context, options) {
-    if (deckOn() && !deckParts) { await foundry.applications.handlebars.loadTemplates(Object.fromEntries(['deal', 'row', 'step', 'shop', 'gigs', 'haggle', 'watch', 'list', 'free'].map((n) => [`rfxDeck${n[0].toUpperCase()}${n.slice(1)}`, `modules/${MOD}/templates/deck/${n}.hbs`]))); deckParts = true; }
-    const el = deckOn() ? this.element?.ownerDocument?.activeElement : null; this.held = el && this.element.contains(el) && el.dataset?.action ? Object.entries(el.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`).join('') : null;
+    await parts();
+    const el = this.element?.ownerDocument?.activeElement ?? null; this.held = el && this.element.contains(el) && el.dataset?.action ? Object.entries(el.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`).join('') : null;
     return super._preRender?.(context, options);
   }
 
@@ -194,10 +184,6 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   way = new Map();
   /** A delivery price for one job alone, by order id. Not set: the Fixer's standing rate. Sent with the job, never saved. */
   jobRate = new Map();
-  /** The Desk's finished deals are folded away until this user opens them. */
-  finOpen = false;
-  /** Finished gigs are folded away until this user opens them. */
-  overOpen = false;
   /** Shelves this user has folded open, by merchant id: they stay open when the window redraws. */
   unfolded = new Set();
   /** The merchant list: what is typed and picked above it, and the merchant whose shelf the GM is changing. */
@@ -208,18 +194,18 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   unclear = false;
   /** An order to bring into view on the next redraw, by id. */
   jumpTo = null;
-  /** Deck: the deal selected beside the queue (an order id, or `search:<id>:<live>`), whether the queue shows History, and in a narrow window whether the deal is in front. */
+  /** the deal selected beside the queue (an order id, or `search:<id>:<live>`), whether the queue shows History, and in a narrow window whether the deal is in front. */
   sel = null; hist = false; deckOpen = false;
-  /** Deck: the tab the selection belongs to, and whether the selected deal is gone altogether (then nothing is selected until the player picks). */
+  /** the tab the selection belongs to, and whether the selected deal is gone altogether (then nothing is selected until the player picks). */
   selTab = null; lost = false;
-  /** Deck: the gig in view and the part of the list it is in, how far the Shop's list was scrolled, and whether the way back has just been pressed (then the row gets the keyboard). */
+  /** the gig in view and the part of the list it is in, how far the Shop's list was scrolled, and whether the way back has just been pressed (then the row gets the keyboard). */
   told = { text: '', now: '', at: 0 };
   gigAt = { part: null, sel: null, lost: false }; shopTop = 0; backTo = false;
-  /** Deck: the order just placed in the Shop (its page has a way back there), and what had the keyboard before a redraw. */
+  /** the order just placed in the Shop (its page has a way back there), and what had the keyboard before a redraw. */
   fromShop = null; held = null;
-  /** Deck: the entry in view on the Watchlist. */
+  /** the entry in view on the Watchlist. */
   watchSel = null;
-  /** Deck: the merchant whose shelf is shown, by id (the page behind "See the shelf" on their card in Contacts). */
+  /** the merchant whose shelf is shown, by id (the page behind "See the shelf" on their card in Contacts). */
   shelfOf = null;
   /** A merchant to bring into view on the next redraw, by id. */
   showMerchant = null;
@@ -241,25 +227,25 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const tabs = [];
     if (!isGM) tabs.push({ id: 'shop', label: 'Shop' }, { id: 'orders', label: 'My orders' });
     if (fixerChars.length || visibleOrders().some((o) => o.fixerUserId === user.id)) tabs.push({ id: 'desk', label: 'Fixer desk' });
-    if (fixerChars.length) tabs.push({ id: 'contacts', label: book() ? 'Merchants' : 'Contacts' }); // with the shared Contacts, that word is the phone's
-    if (!isGM && actor && deckOn()) tabs.push({ id: 'watch', label: 'Watchlist' }); // Classic goes once Deck is signed off: it gets no new page
+    if (fixerChars.length) tabs.push({ id: 'contacts', label: 'Merchants' });
+    if (!isGM && actor) tabs.push({ id: 'watch', label: 'Watchlist' });
     tabs.push({ id: 'gigs', label: 'Gigs' });
     if (isGM) tabs.unshift({ id: 'gm', label: 'Requisitions' }); if (isGM) tabs.push({ id: 'merchants', label: 'Merchants' });
-    if (!tabs.some((t) => t.id === this.tab)) this.tab = (deckOn() && fixerChars.length ? 'desk' : tabs[0]?.id) ?? 'shop'; // Deck: a Fixer starts at the Desk, everybody else in the Shop
-    if (this.tab === 'contacts' && phoneLook() && !this.shelfOf) this.tab = 'desk'; // no list of merchants here on Deck: they are in Contacts
+    if (!tabs.some((t) => t.id === this.tab)) this.tab = (fixerChars.length ? 'desk' : tabs[0]?.id) ?? 'shop'; // a Fixer starts at the Desk, everybody else in the Shop
+    if (this.tab === 'contacts' && !this.shelfOf) this.tab = 'desk'; // no list of merchants here: they are in Contacts
     const orders = visibleOrders();
     if (this.sayFor && DONE.has(orders.find((o) => o.id === this.sayFor)?.state)) { this.status = ''; this.sayFor = null; } // "still has to accept" is over
     const online = executorOnline();
     await this.#loadMarket(fixerChars);
     const view = (o) => this.#orderView(o, { online, isGM });
     const mine = openFirst(orders.filter((o) => o.customerUserId === user.id).map(view));
-    // Deck: the Desk is work for others. What a Fixer gets for himself is one of his own orders, with his steps on it there (Kieran, 2026-12-28).
-    const desk = openFirst(orders.filter((o) => o.fixerUserId === user.id && !(deckOn() && selfOrder(o))).map(view));
+    // The Desk is work for others. What a Fixer gets for himself is one of his own orders, with his steps on it there (Kieran, 2026-12-28).
+    const desk = openFirst(orders.filter((o) => o.fixerUserId === user.id && !selfOrder(o)).map(view));
     const jobs = visibleGigs(), gigViews = jobs.map((g) => this.#gigView(g, isGM));
     const still = restingJobs(), resting = (o) => still.has(o.id); // he keeps an eye out: it waits for a way, not for him
     const waiting = (o) => o.can.fulfil || o.can.take || o.can.handover || o.list?.needs || (o.deal && (o.can.buy || o.can.give || o.can.bring || o.can.fine || o.can['out-yes']));
     const holding = desk.filter((o) => o.hand && !waiting(o)), todo = desk.filter(waiting), queue = isGM ? gmQueue(orders, { now: serverNow() }).map(view) : [];
-    for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => mineNow(o) || (deckOn() && waiting(o) && !resting(o))).length, desk: todo.filter((o) => !resting(o)).length + holding.filter((o) => o.can.give).length, gm: queue.length, gigs: gigViews.filter((g) => g.calls).length, watch: watches(actor?.id).filter((w) => !w.of && w.hit).length }[t.id] || null; }
+    for (const t of tabs) { t.active = t.id === this.tab; t.count = { orders: mine.filter((o) => mineNow(o) || (waiting(o) && !resting(o))).length, desk: todo.filter((o) => !resting(o)).length + holding.filter((o) => o.can.give).length, gm: queue.length, gigs: gigViews.filter((g) => g.calls).length, watch: watches(actor?.id).filter((w) => !w.of && w.hit).length }[t.id] || null; }
 
     // Finished orders pile up. Each user clears their own view; the records stay.
     const gone = clearedIds(), split = (l) => { const done = l.filter((v) => v.done), hid = done.filter((v) => gone.has(v.id) && v.id !== this.jumpTo && v.id !== this.sel); return { open: l.filter((v) => !v.done), done: this.unclear ? done : done.filter((v) => !hid.includes(v)), hidden: this.unclear ? 0 : hid.length, back: this.unclear && hid.length > 0, clear: done.some((v) => !gone.has(v.id)) }; };
@@ -271,25 +257,25 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       time: !isGM && actor ? this.#account(actor) : null,
       mine, mineView: split(mine), desk: { todo, holding, rest: desk.filter((o) => !waiting(o) && !o.hand), view: split(desk.filter((o) => !waiting(o) && !o.hand)) }, queue,
       way: isGM ? orders.filter((o) => inTransit(o) && !queue.some((q) => q.id === o.id)).map(view) : [], searches: isGM ? this.#searches() : [],
-      gigs: { open: gigViews.filter((g) => !g.done), done: gigViews.filter((g) => g.done), doneOpen: this.overOpen || gigViews.some((g) => g.done && g.jump), any: gigViews.length > 0 },
+      gigs: { open: gigViews.filter((g) => !g.done), done: gigViews.filter((g) => g.done) },
       hands: isGM ? orders.filter((o) => (atHand(o) || (!!o.track && o.state === STATE.SETTLING && !inTransit(o))) && !queue.some((q) => q.id === o.id)).map(view) : [],
       all: allViews, allView: split(allViews), offers: isGM ? openOffers(orders).map(view) : [], legacy: isGM ? legacyCommitted(orders).map(view) : [],
       groupSource: { fixer: 'this module\'s commerce groups', 'interface-core': 'the shared crew registry', hq: 'HQ Extension crews', none: 'none set' }[groups().source], noCrews: groups().source === 'none' };
-    if (this.tab === 'desk') { ctx.noAccount = fixerChars.map((f) => this.#account(game.actors.get(f.actorId))).filter((a) => a?.unknown); ctx.finOpen = this.finOpen || this.unclear || ctx.desk.view.done.some((v) => v.jump); ctx.rates = fixerChars.map((f) => ({ id: f.actorId, name: fixerChars.length > 1 ? f.name.split(' ')[0] : null, text: rateText(deliveryRate(game.actors.get(f.actorId)), eb) })); }
-    if (this.tab === 'contacts') ctx.fixers = fixerChars.map((f) => this.#contactsView(f));
+    if (this.tab === 'desk') { ctx.noAccount = fixerChars.map((f) => this.#account(game.actors.get(f.actorId))).filter((a) => a?.unknown); ctx.rates = fixerChars.map((f) => ({ id: f.actorId, name: fixerChars.length > 1 ? f.name.split(' ')[0] : null, text: rateText(deliveryRate(game.actors.get(f.actorId)), eb) })); }
+    if (this.tab === 'contacts') ctx.known = this.#shelfPage(fixerChars);
     if (this.tab === 'merchants') Object.assign(ctx, await this.#merchantsView());
     if (this.tab === 'shop') Object.assign(ctx, await this.#shop(user, actor));
     if (this.tab === 'watch') { ctx.watch = watchDeck(watches(actor.id), { sel: this.watchSel, open: this.deckOpen, eb, first: (id) => (game.actors.get(id)?.name ?? 'Somebody').split(' ')[0], name: (id) => game.actors.get(id)?.name ?? 'Somebody', crew: crewmates(actor.id), fixer: fixerChars.some((f) => f.actorId === actor.id), client: (id) => { const o = this.#order(id); return o ? (o.npc ? o.npc.name : (game.actors.get(o.customerActorId)?.name ?? 'the buyer').split(' ')[0]) : 'a job'; }, since: (t) => dateText(t).split(',')[0] }); this.watchSel = ctx.watch.sel; }
-    if (deckOn()) this.#deckPage(ctx);
+    this.#deckPage(ctx);
     return ctx;
   }
 
-  /** Deck (0.20.0): the app this tab belongs to, its heading, and the page under it. */
+  /** The app this tab belongs to, its heading, and the page under it. */
   #deckPage(ctx) {
-    const { isGM } = ctx, place = ctx.place = placeOf(this.tab, ctx.tabs, { isGM, phone: phoneLook() }), tool = (action, icon, text, tip, id) => ({ action, icon, text, tip, id });
+    const { isGM } = ctx, place = ctx.place = placeOf(this.tab, ctx.tabs, { isGM }), tool = (action, icon, text, tip, id) => ({ action, icon, text, tip, id });
     if (['desk', 'orders', 'gm'].includes(this.tab)) ctx.deck = this.#deckView(ctx);
     if (this.tab === 'gigs') { ctx.gigDeck = gigDeck([...ctx.gigs.open, ...ctx.gigs.done], this.gigAt, { isGM, jump: this.jumpTo?.startsWith('gig-') ? this.jumpTo.slice(4) : null, open: this.deckOpen }); if (ctx.gigDeck.one?.jump) ctx.gigDeck.open = this.deckOpen = true; else if (!ctx.gigDeck.one) ctx.gigDeck.open = false; }
-    if (this.tab === 'contacts' && phoneLook()) ctx.shelfPage = { id: this.shelfOf, known: ctx.fixers.flatMap((f) => f.known.map((m) => ({ ...m, open: true, toShop: !ctx.noShopper }))).filter((m, i, l) => m.id === this.shelfOf && l.findIndex((x) => x.id === m.id) === i) };
+    if (this.tab === 'contacts') ctx.shelfPage = { id: this.shelfOf, known: ctx.known.map((m) => ({ ...m, toShop: !ctx.noShopper })) };
     if (this.tab === 'shop') ctx.shopOpen = this.deckOpen && !!(ctx.detail || ctx.basket?.in);
     place.head = !isGM ? [] : this.tab === 'gm' ? [tool('npcOffer', 'fa-solid fa-plus', 'New NPC requisition…', 'Send a Fixer a job from someone in Night City.')] : this.tab === 'gigs' ? [tool('gigNew', 'fa-solid fa-plus', 'Send a gig…', 'A job for one player, a crew or everyone.')] : this.tab === 'merchants' ? [tool('merchantEdit', 'fa-solid fa-plus', 'Add merchant…', 'Someone new who sells.', '')] : [];
     place.seg = this.tab === 'gm' ? ctx.deck.seg.map((s) => ({ ...s, action: 'deckSeg' })) : this.tab === 'gigs' ? ctx.gigDeck.seg.map((s) => ({ ...s, action: 'gigPart' })) : null;
@@ -300,9 +286,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
-   * Deck (0.19.0): this tab's orders as a short queue beside one selected deal. The groups are the Classic page's own, and an
-   * order is listed once. Every row carries what the console's Home says about that order (core/tasks.js): its stage, who it
-   * waits for and the next decision. Nothing is worked out twice: the deal shown is the same view the Classic card draws.
+   * This tab's orders as a short queue beside one selected deal. An order is listed once. Every row carries what the console's Home says about that order (core/tasks.js): its stage, who it
+   * waits for and the next decision. Nothing is worked out twice.
    */
   #deckView(ctx) {
     const tab = this.tab, side = { desk: 'fixer', orders: 'customer', gm: 'gm' }[tab], name = tab === 'desk' ? 'Desk' : ctx.tabs.find((t) => t.id === tab)?.label ?? 'The list';
@@ -371,7 +356,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Merchants, contacts and this week's shelves, read once per redraw. The catalogue is only loaded when a shelf is needed. */
   async #loadMarket(fixerChars) {
     this.market = { week: campaignWeek(), list: merchants(), contacts: [], orders: [], shelves: new Map() };
-    if (!['desk', 'contacts', 'merchants', 'gm'].includes(this.tab) && !(this.tab === 'orders' && fixerChars.length && deckOn())) return;
+    if (!['desk', 'contacts', 'merchants', 'gm'].includes(this.tab) && !(this.tab === 'orders' && fixerChars.length)) return;
     const mine = new Set(fixerChars.map((f) => f.actorId)), M = this.market;
     M.contacts = contacts(); M.orders = allOrders(); if (mine.size && ['desk', 'orders'].includes(this.tab)) await products(); // his own things are matched with what was asked for
     const need = this.tab === 'merchants' ? M.list : this.tab === 'gm' ? [] : M.list.filter((m) => M.contacts.some((c) => c.merchantId === m.id && mine.has(c.actorId) && knows(c, false)));
@@ -405,7 +390,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return (b?.won && b.merchantId ? list.find((s) => s.merchantId === b.merchantId) : null) ?? (b?.won ? null : list.find((s) => s.kind === 'shelf')) ?? list.find((s) => s.kind === 'open') ?? null;
   }
   /** May this job wait until there is a way? On Deck, for somebody else's job that has no source yet. */
-  #mayWait(o) { return deckOn() && !isList(o) && !selfOrder(o) && hasRecord() && [STATE.REQUESTED, STATE.ACCEPTED].includes(o.state) && !o.source; }
+  #mayWait(o) { return !isList(o) && !selfOrder(o) && hasRecord() && [STATE.REQUESTED, STATE.ACCEPTED].includes(o.state) && !o.source; }
   /** "Keep an eye out" is what he picked, or what he is doing: then no other way is picked for him. */
   #eyePicked(o) { return this.#mayWait(o) && (this.from.get(o.id) === 'wait' || (!this.from.has(o.id) && !!eyeOf(o.id))); }
   /** The choice of source on a job, for the Fixer whose job it is. null when there is only one way, it is open, and it is the one he has. */
@@ -435,15 +420,9 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       .sort((a, b) => b.rare - a.rare || a.name.localeCompare(b.name));
   }
   /** One Fixer character's contacts: whom he knows and what they have, whom he is still working on, and where he could look. */
-  #contactsView({ actorId, rank }) {
-    const M = this.market, actor = game.actors.get(actorId), live = liveAllowed([actorId]), mine = M.contacts.filter((c) => c.actorId === actorId), by = (id) => M.list.find((m) => m.id === id), hours = contactHours();
-    const account = this.#account(actor), waits = mine.flatMap((c) => c.wants.filter((w) => w.live === live && !settled(c, live) && !knows(c, live)).map((w) => { const k = live ? 'live' : 'preview', e = c.eta[k]; return { id: c.id, live: w.live, name: by(c.merchantId)?.name, trade: TRADES[by(c.merchantId)?.trade]?.label.toLowerCase(), eta: e && e.time >= w.time ? e : null }; })).filter((p) => p.name);
-    return { actorId, name: actor.name, account, hours, preview: !live, job: this.#jobLine(account, hours),
-      trades: Object.entries(TRADES).map(([id, t]) => { const n = strangers(actorId, id, live, M.contacts).length; return { id, label: t.label, none: !n, left: n ? `${n} to find` : 'You know them all', title: n ? `Find someone who deals in ${t.label.toLowerCase()} and win them over: ${hours} work hours.` : 'There is nobody new to find here.' }; }),
-      rings: mine.filter((c) => c.rings).map((c) => c.id), phone: !!book(),
-      meetIn: leadTable().contact ? spanText(leadTable().contact) : null,
-      waits: waits.map((p) => ({ ...p, pct: p.eta ? progress(p.eta, world()) : null, off: !(p.live && p.eta), why: p.eta && onTheWay(p.eta, world()) ? `Word is out. Someone wants to meet you ${etaText(p.eta, world())}.${p.eta.note ? ` “${p.eta.note}”` : ''}` : executorOnline() ? (live && account?.t && !spendHours(account.t, hours).ok ? 'Waiting until you have the hours.' : 'Being settled now.') : 'Settles when a GM is connected.' })),
-      known: M.list.filter((m) => knows(mine.find((c) => c.merchantId === m.id), live)).map((m) => ({ id: m.id, name: m.name, trade: TRADES[m.trade].label, who: levelLabel(m), hello: helloOf(m), asked: askedThisWeek(actorId, m.id, M.week, M.orders), open: this.unfolded.has(m.id), lines: this.#shelfLines(m, rank) })) };
+  #shelfPage(fixerChars) {
+    const M = this.market, m = M.list.find((x) => x.id === this.shelfOf), f = m && fixerChars.find((x) => knows(M.contacts.find((c) => c.actorId === x.actorId && c.merchantId === m.id), liveAllowed([x.actorId]))); if (!f) return [];
+    return [{ id: m.id, name: m.name, trade: TRADES[m.trade].label, who: levelLabel(m), hello: helloOf(m), asked: askedThisWeek(f.actorId, m.id, M.week, M.orders), open: true, lines: this.#shelfLines(m, f.rank) }];
   }
   async #merchantsView() {
     const M = this.market, fixers = fixerCandidates();
@@ -485,7 +464,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const fixer = offer?.fixerActorId ? fixers.find((f) => f.actorId === offer.fixerActorId) : null;
       const hours = offer ? (fixer ? fixerSourcingHours(cat, { qty: this.qty, delivery: fixer.actorId === actor.id || !(dealTrack() && liveAllowed([actor.id, fixer.actorId])) }) : retailHours()) : null;
       const named = (o) => fixers.find((f) => f.actorId === o.fixerActorId)?.name ?? o.label, own = retailHours(), handOff = liveAllowed([actor?.id]) && setting('handOff') !== false;
-      const mineOf = (o) => deckOn() && !!actor && o?.fixerActorId === actor.id, self = mineOf(offer); // Deck: a Fixer who gets something for himself asks nobody
+      const mineOf = (o) => !!actor && o?.fixerActorId === actor.id, self = mineOf(offer); // a Fixer who gets something for himself asks nobody
       detail = { kind: row.type, chip: row.chip, self, name: p.name, price: row.price, img: p.img, uuid: p.uuid, broken: row.av.review?.length ? row.av.review.join(', ') : null, source: p.source, pack: p.packLabel, category: cat ? TIER_LABELS[cat] : null,
         unit: unit.size > 1 ? `Sold as a ${unit.label}` : 'Sold singly', gets: this.qty * unit.size, qty: this.qty, reason: row.av.reason,
         choose: offers.length > 1 && !offer,
@@ -498,10 +477,10 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
         account: offer && !fixer ? this.#account(actor) : null, job: offer && !fixer ? this.#jobLine(this.#account(actor), hours) : null,
         button: offer && actor ? (self ? `Start on it · up to ${eb(total)}` : fixer ? `Ask ${fixer.name.split(' ')[0]} · up to ${eb(total)}` : `Buy · ${eb(total)}`) : null,
         fixerName: self ? null : fixer?.name ?? null };
-      if (deckOn() && actor && !row.av.review?.length) detail.eye = { on: watchingFor(actor.id, p.uuid) };
+      if (actor && !row.av.review?.length) detail.eye = { on: watchingFor(actor.id, p.uuid) };
     }
     this._rows = rows;
-    const withFixer = deckOn() && actor ? fixers.filter((f) => f.actorId !== actor.id && !noLists([actor.id, f.actorId])) : [], basket = this.#basketView(actor, withFixer);
+    const withFixer = actor ? fixers.filter((f) => f.actorId !== actor.id && !noLists([actor.id, f.actorId])) : [], basket = this.#basketView(actor, withFixer);
     if (detail && withFixer.length && row.av.offers.some((o) => o.kind === 'fixer' && o.fixerActorId !== actor.id) && !row.av.review?.length) detail.inParts = this.qty > 1 && this.routeId?.startsWith('fixer:') && this.routeId !== `fixer:${actor.id}` ? { on: this.partsOk } : null;
     if (detail && withFixer.length && row.av.offers.some((o) => o.kind === 'fixer' && o.fixerActorId !== actor.id) && !row.av.review?.length) detail.toList = { on: this.basket.some((x) => x.uuid === row.uuid) };
     const noFixers = !fixers.length, pairing = !!actor && noFixers && needsPairing(user.id, actor.id);
@@ -522,7 +501,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   /** Is all of it there to change hands, in this person's words: the one count the settlement goes by too (foundry/goods.js, handover). */
   #goodsOf(o, me) { const first = (id) => (game.actors.get(id)?.name ?? 'Someone').split(' ')[0];
-    return tellHandover(handover(o), { me, fixer: first(o.fixerActorId), buyer: o.npc ? o.npc.name : first(o.customerActorId), list: isList(o) && deckOn(), sees: (s) => me !== 'customer' || !!game.actors.get(s.actorId)?.testUserPermission(game.user, 'LIMITED') }); }
+    return tellHandover(handover(o), { me, fixer: first(o.fixerActorId), buyer: o.npc ? o.npc.name : first(o.customerActorId), list: isList(o), sees: (s) => me !== 'customer' || !!game.actors.get(s.actorId)?.testUserPermission(game.user, 'LIMITED') }); }
   #orderView(o, { online, isGM }) {
     const acts = actionsFor(o, { userId: game.user.id, isGM });
     const can = Object.fromEntries(acts.map((a) => [a, true]));
@@ -709,7 +688,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return { id: o.id, ways, picks, draft, open };
   }
   /** May he keep an eye out for one thing of this job (0.27.0)? As long as he can choose where it comes from. */
-  #mayWatch(o) { return deckOn() && isList(o) && hasRecord() && o.fixerUserId === game.user.id; }
+  #mayWatch(o) { return isList(o) && hasRecord() && o.fixerUserId === game.user.id; }
   /** What turned up on somebody's shelf, the most of it first. Something of his own is never picked for him. */
   #leadOf(w) { return [...w.fresh].filter((x) => x.kind === 'shelf').sort((a, b) => b.ok - a.ok)[0] ?? null; }
   /** The numbers he divided a thing into, as long as they still add up to what is open. */
@@ -907,20 +886,20 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const root = this.element; if (this._tabShown !== this.tab) { this._tabShown = this.tab; Hooks.callAll(`${MOD}.changed`); } // the console marks where you are
     const queue = root.querySelector('.rfd-queue');
     if (root.querySelector('.rfd-root')) deckStyle(root.ownerDocument);
-    // Deck: the keyboard stays on what was pressed. When that is out of sight (Compact shows the picked thing instead of the list), it goes to the way back.
+    // the keyboard stays on what was pressed. When that is out of sight (Compact shows the picked thing instead of the list), it goes to the way back.
     const seen = (el) => !!el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden', take = (el) => seen(el) && (el.focus({ preventScroll: true }), true);
     if (this.backTo) { this.backTo = false; take(root.querySelector(':is(.rfd-row, .rfd-item).sel')); } else if (this.held) take(root.querySelector(this.held)) || take(root.querySelector('.rfd-pane .rfd-back'));
     this.held = null;
     if (queue) { if (this._selShown !== this.sel) { this._selShown = this.sel; const pane = root.querySelector('.rfd-pane'); if (pane) pane.scrollTop = 0; } if (this.jumpTo) queue.querySelector('.rfd-row.sel')?.scrollIntoView({ block: 'nearest' }); }
     if (this.jumpTo) { const el = root.querySelector('.rfx-order.jump'); this.jumpTo = null; el?.scrollIntoView({ block: 'center' }); }
-    if (this.showMerchant) { const el = root.querySelector(`.rfx-merchant [data-shelf="${CSS.escape(this.showMerchant)}"]`)?.closest('.rfx-merchant'); this.showMerchant = null; el?.scrollIntoView({ block: deckOn() ? 'start' : 'center' }); }
+    if (this.showMerchant) { const el = root.querySelector(`.rfx-merchant [data-shelf="${CSS.escape(this.showMerchant)}"]`)?.closest('.rfx-merchant'); this.showMerchant = null; el?.scrollIntoView({ block: 'start' }); }
     const input = root.querySelector('.rfx-search');
     if (input) {
       const apply = () => { const q = input.value.trim().toLowerCase(); this.search = input.value; let n = 0;
         for (const el of root.querySelectorAll('.rfx-list .ros-row')) { const hit = !q || el.dataset.key.includes(q); el.hidden = !hit; if (hit) n++; }
         const c = root.querySelector('.rfx-count'); if (c) c.textContent = `${n} item${n === 1 ? '' : 's'}`; };
       input.addEventListener('input', apply); apply();
-      // Deck: the list stays where it was, also after an order or a look at another page. New words or another kind start at the top.
+      // the list stays where it was, also after an order or a look at another page. New words or another kind start at the top.
       const list = root.querySelector('.rfd-shoplist'); if (list) { list.scrollTop = this.shopTop; list.addEventListener('scroll', () => { this.shopTop = list.scrollTop; }); input.addEventListener('input', () => { list.scrollTop = 0; }); }
     }
     const mf = root.querySelector('.rfx-find-merchant');
@@ -935,8 +914,6 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     root.querySelector('.rfx-type')?.addEventListener('change', (ev) => { this.type = ev.target.value; this.shopTop = 0; this.render(); });
     for (const d of root.querySelectorAll('details[data-shelf]')) d.addEventListener('toggle', () => { if (d.open) this.unfolded.add(d.dataset.shelf); else this.unfolded.delete(d.dataset.shelf); });
-    root.querySelector('details[data-over]')?.addEventListener('toggle', (ev) => { this.overOpen = ev.target.open; });
-    root.querySelector('details[data-fin]')?.addEventListener('toggle', (ev) => { this.finOpen = ev.target.open; });
     for (const r of root.querySelectorAll('input[data-from]')) r.addEventListener('change', () => { this.from.set(r.dataset.from, r.value); this.render(); });
     // An item dropped where one is asked for: onto a shelf that is being changed, and into the Shop.
     for (const box of root.querySelectorAll('.rfx-restock')) { const m = merchantById(box.querySelector('[data-action="stockAdd"]')?.dataset.id), field = box.querySelector('[name="item"]'); if (m && field) takesItems(box, { list: () => stockChoices(m), miss: (name) => this.#say(`${name} is nothing ${m.name} could sell: they deal in ${TRADES[m.trade]?.label.toLowerCase() ?? 'other things'}.`),
@@ -988,7 +965,6 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /* ---------------- actions ---------------- */
   /** One way to run a GM's or player's click: once at a time, and whatever comes of it ends up in the status line. */
   async #do(work) { if (this.busy) return; this.busy = true; try { const said = await work(); if (typeof said === 'string') this.status = said; } catch (e) { this.status = e.message; } finally { this.busy = false; this.render(); } }
-  static #goTo(ev, el) { this.tab = el.dataset.tab; this.status = ''; this.deckOpen = false; this.render(); }
   static #arrive(ev, el) { return this.#do(async () => { const o = this.#order(el.dataset.id); await gmArrive(el.dataset.id); return `${o?.line.name ?? 'It'} is here.`; }); }
   static #delay(ev, el) { return this.#do(async () => { const o = this.#order(el.dataset.id); if (!o) throw new Error('That order no longer exists.'); const d = await delayForm({ title: `Delay · ${o.line.name}`, eta: o.eta }); if (!d) return; await gmArrive(o.id, d.at, d.note); return `${o.line.name} now arrives ${etaText(d, world())}.`; }); }
   static #stop(ev, el) { return this.#do(async () => { const o = this.#order(el.dataset.id); if (!o) throw new Error('That order no longer exists.');
@@ -1073,7 +1049,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const a = game.actors.get(to); if (!a?.isOwner) return this.#say('You can\'t open that place any more.'); a.sheet?.render(true); }
   static #gigPick(ev, el) { Object.assign(this.gigAt, { sel: el.dataset.id, lost: false }); this.deckOpen = true; this.status = ''; this.render(); }
   static #gigPart(ev, el) { Object.assign(this.gigAt, { part: el.dataset.on, sel: null, lost: false }); this.deckOpen = false; this.status = ''; this.render(); }
-  /** Deck: back to that merchant's card on the phone's Contacts page. This window is at the Desk again, or the next click on Fixer would land on the shelf. */
+  /** back to that merchant's card on the phone's Contacts page. This window is at the Desk again, or the next click on Fixer would land on the shelf. */
   static async #toContacts(ev, el) { const who = personOf(el.dataset.id); this.shelfOf = null; this.tab = 'desk'; await this.render(); book()?.open?.(who); }
   /** One side of a Hand Off: this player's own. Money and goods move once every side has accepted. */
   static async #hand(ev, el) {
@@ -1165,8 +1141,8 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const p = this.panel, keepHours = el.dataset.keep === 'true', o = p && this.#order(p.id); if (!o || this.busy) return; this.busy = true;
     try { await gmCallOff(o.id, { keepHours }); this.panel = null; this.status = `Called off: ${o.line.name}. Nothing was paid${keepHours ? ', and the hours stay spent' : ''}.`; } catch (e) { this.status = e.message; } finally { this.busy = false; this.render(); }
   }
-  static #pick(ev, el) { this.picked = el.dataset.uuid; this.qty = 1; this.routeId = null; this.basketIn = false; if (deckOn()) { this.deckOpen = true; this.status = ''; } this.render(); }
-  /** Deck: from a contact's shelf to the same thing in the Shop, as the character whose contact it is. */
+  static #pick(ev, el) { this.picked = el.dataset.uuid; this.qty = 1; this.routeId = null; this.basketIn = false; this.deckOpen = true; this.status = ''; this.render(); }
+  /** from a contact's shelf to the same thing in the Shop, as the character whose contact it is. */
   static #shopFor(ev, el) { const f = myFixers(game.user)[0]; if (f && charactersOf(game.user).some((a) => a.id === f.actorId)) this.actorId = f.actorId; Object.assign(this, { tab: 'shop', search: '', type: 'all', picked: el.dataset.uuid, qty: 1, routeId: null, status: '', deckOpen: true }); this.render(); }
   static #qty(ev, el) { this.qty = Math.max(1, Math.min(99, this.qty + Number(el.dataset.d))); this.render(); }
   static #route(ev, el) { this.routeId = el.dataset.route; this.render(); }
@@ -1185,12 +1161,12 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const who = fixer ? `from ${fixer.name}` : 'retail';
     this.busy = true;
     try {
-      if (this.partsOk && fixer && deckOn() && this.qty > 1 && fixer.actorId !== actor.id && !noLists([actor.id, fixer.actorId])) { const r = await postList({ actorId: actor.id, fixerActorId: fixer.actorId, items: [{ uuid: row.p.uuid, qty: this.qty }], parts: true }); this.partsOk = false; this.tab = 'orders'; this.jumpTo = this.fromShop = r.orderId; this.status = `Asked ${fixer.name} for ${this.qty} × ${row.p.name}, up to ${eb(r.total)}, in parts. You pay for each delivery when you get it.`; return; }
+      if (this.partsOk && fixer && this.qty > 1 && fixer.actorId !== actor.id && !noLists([actor.id, fixer.actorId])) { const r = await postList({ actorId: actor.id, fixerActorId: fixer.actorId, items: [{ uuid: row.p.uuid, qty: this.qty }], parts: true }); this.partsOk = false; this.tab = 'orders'; this.jumpTo = this.fromShop = r.orderId; this.status = `Asked ${fixer.name} for ${this.qty} × ${row.p.name}, up to ${eb(r.total)}, in parts. You pay for each delivery when you get it.`; return; }
       await append('request', orderId, { customerActorId: actor.id, fixerActorId: fixer?.actorId ?? null, fixerUserId: fixer?.fixerUserId ?? null, routeId: offer.routeId,
         line: { uuid: row.p.uuid, name: row.p.name, img: row.p.img, type: row.p.type, unitPrice: offer.unitPrice, qty: this.qty, unitSize: unit.size }, total, delivery: { kind: 'inventory' }, live: liveAllowed([actor.id, fixer?.actorId]) },
       0, `${actor.name} requests ${row.p.name} ×${this.qty} ${who}, up to ${eb(total)} all in.`);
       this.tab = 'orders';
-      if (deckOn()) this.jumpTo = this.fromShop = orderId; // Deck: the order just placed is the one in view, not whatever was first in the list
+      this.jumpTo = this.fromShop = orderId; // the order just placed is the one in view, not whatever was first in the list
       this.status = fixer ? `Asked ${fixer.name} for ${row.p.name} at up to ${eb(total)}. You pay nothing until you click Pay yourself.` : `Ordered ${row.p.name} for ${eb(total)}. ${executorOnline() ? this.#leadLine(offer.unitPrice) || 'It arrives right away.' : 'It goes on when a GM is connected.'}`;
     } catch (e) { this.status = e.message; } finally { this.busy = false; this.render(); }
   }
@@ -1415,13 +1391,6 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Work hours, explained once and in one place (0.18.0): the same words as behind Home's "Hours to spend". */
   static async #hoursHelp(ev, el) { await explainHours(game.actors.get(el.dataset.id) ?? null, { fromFixer: true }); }
   /* ---- merchants and contacts ---- */
-  /** Go looking for a contact. A big spend, so it is asked first; the executor charges it. */
-  static async #look(ev, el) {
-    const { actor: actorId, trade } = el.dataset, actor = game.actors.get(actorId); if (!actor || this.busy) return;
-    let mine = false;
-    try { const said = await goLook(actorId, trade, { job: this.#jobLine(this.#account(actor), contactHours()), begin: () => !this.busy && (mine = this.busy = true) }); if (said) this.#say(said); } catch (e) { this.#say(e.message); } finally { if (mine) this.busy = false; }
-  }
-  static async #callOff(ev, el) { try { await callOff(el.dataset.id, el.dataset.live === 'true'); this.#say('Called off. No hours were spent.'); } catch (e) { this.#say(e.message); } }
   static async #merchantEdit(ev, el) {
     if (!game.user.isGM || this.busy) return;
     try { const m = await merchantForm(el.dataset.id ? merchantById(el.dataset.id) : null); if (m) this.#say(`${m.name} is saved.`); } catch (e) { this.#say(e.message); }

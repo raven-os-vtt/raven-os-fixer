@@ -1,6 +1,6 @@
 /** foundry/gigs.js — gigs in this world: reading them, and writing one record per click. The rules are in core/gigs.js. */
 import { allEvents, append, outboxOf } from './store.js';
-import { charactersOf, myFixers, operatorRank } from './crew.js';
+import { charactersOf, myFixers } from './crew.js';
 import { rollHaggle } from './haggle.js';
 import { gigsFrom, gigActions, knowsGig, readGig, haggled, winText, gigPaidBy, splitText, mostEach, SPLITS, HAGGLE_RANK } from '../core/gigs.js';
 
