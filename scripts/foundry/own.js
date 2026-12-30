@@ -41,6 +41,11 @@ export function ownChoices(o, product) {
   }
   return out;
 }
+/** Places that have some of it but not enough (0.27.0): as many as could go from there in one piece, `some` of them. */
+export function ownSome(o, product) {
+  const size = purchaseUnit(product).size;
+  return ownChoices(o, product).filter((c) => c.no && c.most >= size).flatMap(({ from, most }) => { const some = Math.min(o.line.qty - 1, Math.floor(most / size)); return some < 1 ? [] : ownChoices({ ...o, line: { ...o.line, qty: some } }, product).filter((c) => c.from === from && !c.no).map((c) => ({ ...c, some })); });
+}
 /** The Fixer's choice, checked by the executor against the items as they are: { problem } or { own }, the record the plan keeps. */
 export function checkOwn(o, product) {
   const s = o.source, a = game.actors.get(s?.from), gone = `The ${o.line.name} is not where it was.`;

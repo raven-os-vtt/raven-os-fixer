@@ -71,12 +71,12 @@ export function lotState(o, line, x) {
   const same = []; for (const y of out) { const m = /^(\d+)( .*)$/.exec(y.text), was = m && same.find((z) => z.end === m[2]); if (was) was.n += Number(m[1]); else same.push(m ? { n: Number(m[1]), end: m[2], tone: y.tone } : y); } // from two dealers and both with him: that is one number
   return { lots: same.map((y) => (y.end ? { text: `${y.n}${y.end}`, tone: y.tone } : y)), done: t.want > 0 && t.given >= t.want };
 }
-/** The whole job in figures, as soon as it is more than one simple handover: { label, value, tone }. */
+/** The whole job in figures, as soon as it is more than one simple handover: { label, value, tone }. What the Fixer has put into it is on his own page only. */
 export function sumsOf(o, { me, eb }) {
   const t = o.tally, own = me === 'customer', n = (k) => t.lines.reduce((x, l) => x + l[k], 0); if (!t || !o.claim || !(o.parts || o.cut) || [STATE.REFUNDED, STATE.CANCELLED, STATE.DECLINED].includes(o.state)) return null; const off = o.state === STATE.ENDED;
   const want = n('want'), given = n('given'), here = n('there') + n('out'), open = n('open') + n('coming'), m = t.money;
   return [{ label: own ? 'You want' : 'They want', value: String(want) }, { label: own ? 'You have' : 'Handed over', value: String(given), tone: given ? 'green' : '' }, ...(off ? [] : [{ label: 'Here now', value: String(here), tone: here ? 'green' : '' }, { label: 'Still to come', value: String(open), tone: open ? 'amber' : '' }]),
-    { label: own ? 'You paid' : 'They paid', value: eb(m.paid), tone: m.paid ? 'green' : '' }, ...(off ? [] : [{ label: own ? 'You still pay' : 'They still owe', value: eb(m.owing), tone: m.owing ? 'amber' : '' }]), ...(own || m.committed === null ? [] : [{ label: me === 'fixer' ? 'You committed' : 'Fixer committed', value: eb(m.committed) }])];
+    { label: own ? 'You paid' : 'They paid', value: eb(m.paid), tone: m.paid ? 'green' : '' }, ...(off ? [] : [{ label: own ? 'You still pay' : 'They still owe', value: eb(m.owing), tone: m.owing ? 'amber' : '' }]), ...(me !== 'fixer' || m.committed === null ? [] : [{ label: 'You committed', value: eb(m.committed) }])];
 }
 /** The deliveries so far, in words. */
 export function dropsText(d, { eb, buyer }) {

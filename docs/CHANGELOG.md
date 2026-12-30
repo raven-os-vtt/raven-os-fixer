@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.27.0 (2026-12-29, step C4, branch `requisitions-c4`, local only)
+
+Keeping an eye out for what is still missing on a job. The last planned step of the requisitions.
+- **One thing of a job at a time.** The Fixer can keep an eye out for what is still to be found of one thing, buy the rest, and hand over what he has. It is free, takes no hours and buys nothing by itself.
+- **How many follows from the job.** Bought, called off, undone by a GM or taken off the job: the number is what is missing right now. While nothing is missing the watch rests; it ends when the client has them all, does not want them any more, or the job is over.
+- **Some of it is a lead.** Three wanted and one on a shelf: "Brass Tacks has 1 of the 3 you still need this week." He takes that one and goes on looking for two. The same for a stash that has some of it. This is for jobs for several of something, also those from before; what he watches for himself is as it was.
+- **On the job itself** "Keep an eye out" is one of the ways for every thing, and a place that has only some of it is offered with how many. Taking those divides the thing by itself; the rest goes on the watch.
+- **The job rests** ("Keeping an eye out") only when all that is missing is on the watch and nothing turned up, came back, waits for him or is on its way. Goods he can bring stay in front.
+- A purchase that comes back to him needs his answer, also while he watches.
+- **The client** reads "Ivars is keeping an eye out for 2", and nothing about where, with whom or for how much. The crew reads the item and who is looking, as before.
+- **The GM's page of a job** no longer shows what the Fixer paid, has committed or makes of it: a GM answers for the client there. It stays on the Fixer's own page. What a dealer asks while the GM plays the dealer, and what an Undo gives back, stay.
+
 ## 0.26.0 (2026-12-29, step C3, branch `requisitions-c3`, local only)
 
 One thing from several places, and a job handed over in parts.

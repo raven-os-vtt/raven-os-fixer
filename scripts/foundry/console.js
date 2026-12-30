@@ -29,7 +29,9 @@ export const tasks = (user = game.user) => [...tasksFor(visibleOrders(), { userI
 const deckOn = () => !!game.modules.get('raven-os-interface-core')?.api?.deck?.on;
 /** His own watches, never somebody else's: a GM who asks for a player's lines does not get them. */
 const own = (user) => (user.id === game.user.id && !user.isGM ? watches() : []);
-const eyes = (user) => new Map(own(user).filter((w) => w.order).map((w) => [w.order, { hit: w.hit }]));
+const eyes = (user) => { const out = new Map(); for (const w of own(user)) if (w.order) { if (!w.part) out.set(w.order, { hit: w.hit }); else { const e = out.get(w.order) ?? { hit: null, parts: new Map() }; e.parts.set(w.part, { hit: w.hit, came: w.came }); out.set(w.order, e); } } return out; };
+/** The jobs of his that rest: everything that is missing is something he keeps an eye out for, nothing turned up, and nothing else is to be done. The lines on Home decide it, so the Desk and the messages say the same. */
+export const restingJobs = () => { try { return new Set(tasks().filter((t) => t.eye && t.orderId && t.tab === 'desk').map((t) => t.orderId)); } catch { return new Set(); } };
 /** Something he looks for himself turned up: it stays here until he says what to do about it. What the crew looks for is in his Watchlist and calls nobody. */
 const turnedUp = (user) => (!deckOn() ? [] : own(user).filter((w) => !w.order && !w.of && w.hit).map((w) => ({ id: `watch-${w.id}`, tab: 'watch', watch: w.id, state: 'needs', title: `${w.fresh.some((x) => x.sure) ? 'One turned up' : 'A possible match'}: ${w.item.name}`, detail: w.hit, action: 'Have a look', icon: 'fa-solid fa-eye', actorId: w.actorId, hold: null, arrive: false })));
 const world = () => Number(game.time?.worldTime) || 0;

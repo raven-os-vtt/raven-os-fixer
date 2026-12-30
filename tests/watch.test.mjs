@@ -83,8 +83,8 @@ test('a crewmate\'s request waits the same way; stopping gives it back to him; e
   const w = await setup(); await w.request('o1'); await eye(w, 'o1'); assert.equal((await row(w, 'o1')).waitsOn, 'Keeping an eye out'); const d = await open(w.steven, 'desk'); assert.match(await d.act('eyeStop', { id: 'o1' }), /The job is still yours/); await w.settle(); assert.equal((await row(w, 'o1')).state, 'needs'); assert.deepEqual(pages(w, 'steven', 'watch'), []);
   await eye(w, 'o1'); await w.steven.watch.shareWatch(w.steven.watch.eyeOf('o1').id, 'crew'); await w.settle(); assert.equal(pages(w, 'steven', 'wanted').length, 1); await w.peon.store.append('cancel', 'o1', {}); await w.settle(); await look(w); assert.deepEqual([pages(w, 'steven', 'watch').length, pages(w, 'steven', 'wanted').length], [0, 0]); w.close();
 });
-test('two of them wanted: one is not enough; a guess by name comes back as a possible match', async () => {
-  const w = await setup(); await job(w, { qty: 2 }); await eye(w); await put(w, 'STASH', gun('a')); await look(w); assert.equal(w.told.length, 0); await put(w, 'OTHER', gun('b')); await look(w); assert.equal(w.told.length, 0, 'one order comes from one place'); await put(w, 'STASH', gun('c')); await look(w); assert.equal(w.told.length, 1); w.close();
+test('two of them wanted: one is a lead (0.27.0), and the second is one more; a guess by name comes back as a possible match', async () => {
+  const w = await setup(); await job(w, { qty: 2 }); await eye(w); await put(w, 'STASH', gun('a')); await look(w); assert.match(news(w, 'steven')[0], /^There is 1 of the 2 you still need in /); await put(w, 'OTHER', gun('b')); await look(w); assert.equal(news(w, 'steven').length, 2); assert.match(news(w, 'steven')[1], /^All 2 you still need are in .* and /); await put(w, 'STASH', gun('c')); await look(w); assert.equal(w.told.length, 2, 'he knows of enough'); w.close();
   const v = await setup(); await job(v); await eye(v); await put(v, 'STASH', gun('a', { from: null })); await look(v); assert.match(news(v, 'steven')[0], /Only the name says it is the same thing/); v.close();
 });
 

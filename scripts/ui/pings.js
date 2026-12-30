@@ -47,7 +47,7 @@ export function watchPings(open) {
 /** Something turned up that he, or somebody in his crew, keeps an eye out for (foundry/watch.js says it once). */
 export function sayWatch(w, open) {
   const job = w.order ? visibleOrders().find((o) => o.id === w.order) : null, by = w.by ? first(w.by, 'Somebody in your crew') : null;
-  announce({ kind: w.of ? 'crewwatch' : 'watch', tab: job ? 'desk' : 'watch', orderId: job ? job.id : `watch-${w.id}`, img: w.item.img || undefined, text: job ? `${job.line.name} for ${names(job).buyer}: there is a way now. ${w.news}` : by ? `${by} is looking for this: ${w.item.name}. ${w.news}` : `${w.item.name}: ${w.news[0].toLowerCase() === 't' ? `t${w.news.slice(1)}` : w.news}`,
+  announce({ kind: w.of ? 'crewwatch' : 'watch', tab: job ? 'desk' : 'watch', orderId: job ? job.id : `watch-${w.id}`, img: w.item.img || undefined, text: job ? `${w.item.name} for ${names(job).buyer}: there is a way now. ${w.news}` : by ? `${by} is looking for this: ${w.item.name}. ${w.news}` : `${w.item.name}: ${w.news[0].toLowerCase() === 't' ? `t${w.news.slice(1)}` : w.news}`,
     go: () => open(job ? { tab: 'desk', orderId: job.id } : { tab: 'watch', actorId: w.actorId, watchId: w.id }) }, open);
 }
 /** What was said about something that is gone, answered or looked at is not true any more: take those messages away. `still(id)`: does it call him? */
