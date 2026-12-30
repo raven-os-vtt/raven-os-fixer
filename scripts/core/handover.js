@@ -45,18 +45,18 @@ export function troubleOf(c, said = false) {
 }
 
 /**
- * The same in words for one of the people: { bad, byHand, say, lines: Map(id → { text, ok }) }. `bad`: nobody can say ready or pay (`BAD` is the headline for that).
+ * The same in words for one of the people: { bad, byHand, say, lines: Map(id → { text, ok, mine }) }. `bad`: nobody can say ready or pay (`BAD` is the headline for that).
  * `sees(spot)`: may this person be told where that is? The buyer is not told of places he can't open.
  */
 export function tellHandover(c, { me, fixer, buyer, sees = () => true, list = false }) {
   const his = me === 'fixer', hers = me === 'customer';
   const at = (s) => (s.at === 'fixer' ? (his ? 'on you' : `with ${fixer}`) : s.at === 'buyer' ? (hers ? 'with you' : `with ${buyer}`) : sees(s) ? `${s.how} ${s.name}` : 'somewhere else');
   const spots = (l) => l.spots.map((s) => `${s.n} ${at(s)}`).join(', ');
-  const text = (l) => ({ ok: l.own || !l.spots.length ? null : at(l.spots.find((s) => s.n >= l.want) ?? l.spots[0]), own: hers ? 'not ready to change hands' : l.why, short: `${howMany(l)}: ${spots(l)}`, split: spots(l), away: l.want > 1 ? spots(l) : at(l.spots[0] ?? {}), none: howMany(l), stuck: howMany(l) }[l.state] ?? null);
-  const lines = new Map(c.lines.map((l) => [l.id, { text: text(l), ok: l.state === 'ok', state: l.state }])), bad = !c.ok && !c.byHand;
+  const text = (l) => ({ ok: l.own || !l.spots.length ? null : at(l.spots.find((s) => s.n >= l.want) ?? l.spots[0]), own: hers ? 'not ready to change hands' : l.why?.startsWith(`${l.name}: `) ? l.why.slice(l.name.length + 2) : l.why, short: `${howMany(l)}: ${spots(l)}`, split: spots(l), away: l.want > 1 ? spots(l) : at(l.spots[0] ?? {}), none: howMany(l), stuck: howMany(l) }[l.state] ?? null);
+  const lines = new Map(c.lines.map((l) => [l.id, { text: text(l), ok: l.state === 'ok', mine: l.state === 'ok' && l.spots.some((s) => s.at === 'buyer' && s.n >= l.want) }])), bad = !c.ok && !c.byHand;
   if (!bad) return { bad, byHand: c.byHand, say: null, lines };
   const off = c.lines.filter((l) => l.state !== 'ok'), split = off.some((l) => l.state === 'short' && l.stack), mine = off.some((l) => l.spots.some((s) => s.at === 'buyer'));
-  const end = (t) => t.replace(/([^.!?])$/, '$1.'), what = list ? '' : `${off.map((l) => end(l.state === 'own' ? (hers ? `${l.name} is ${text(l)}` : text(l)) : `${WHOLE(l)}: ${text(l)}`)).join(' ')} `;
+  const end = (t) => t.replace(/([^.!?])$/, '$1.'), what = list ? '' : `${off.map((l) => end(l.state === 'own' ? (hers ? `${l.name} is ${text(l)}` : l.why) : `${WHOLE(l)}: ${text(l)}`)).join(' ')} `;
   const only = off.every((l) => ['own', 'stuck'].includes(l.state)); // said by the thing itself: nothing to bring together
   const say = hers ? `${what}There is nothing to pay yet. ${mine ? `You have part of it: get the rest from ${fixer}, or give yours back.` : `${fixer} has to bring it together.`}`
     : only ? `${what}Nothing is paid until that is put right.`
