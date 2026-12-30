@@ -940,7 +940,7 @@ class FixerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const r of root.querySelectorAll('input[data-from]')) r.addEventListener('change', () => { this.from.set(r.dataset.from, r.value); this.render(); });
     // An item dropped where one is asked for: onto a shelf that is being changed, and into the Shop.
     for (const box of root.querySelectorAll('.rfx-restock')) { const m = merchantById(box.querySelector('[data-action="stockAdd"]')?.dataset.id), field = box.querySelector('[name="item"]'); if (m && field) takesItems(box, { list: () => stockChoices(m), miss: (name) => this.#say(`${name} is nothing ${m.name} could sell: they deal in ${TRADES[m.trade]?.label.toLowerCase() ?? 'other things'}.`),
-      take: (p) => { field.value = `${p.name} (${eb(p.price)})`; Object.assign(field.dataset, { uuid: p.uuid, text: field.value }); const n = box.querySelector('[name="qty"]'); n?.focus(); n?.select?.(); } }); }
+      take: (p) => { field.value = `${p.name} (${eb(p.price)})`; Object.assign(field.dataset, { uuid: p.uuid, text: field.value }); } }); } // the item search keeps the cursor: Esc closes that, and not the window under it
     takesItems(root.querySelector('.rfd-shop'), { take: (p) => FixerApp.#pick.call(this, null, { dataset: { uuid: p.uuid } }), miss: (name) => this.#say(`${name} is not in the Shop's catalogue.`) });
     for (const r of root.querySelectorAll('input[data-pick]')) r.addEventListener('change', () => { this.#pickWay(r.dataset.pick, r.value); this.render(); });
     for (const b of root.querySelectorAll('input[data-bring]')) b.addEventListener('change', () => { this.bringing.set(b.dataset.bring, b.checked ? Number(b.dataset.max) : 0); this.render(); });

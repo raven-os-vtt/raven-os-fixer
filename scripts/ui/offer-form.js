@@ -117,10 +117,11 @@ export async function npcOfferForm() {
       rhits.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-actor]'); if (!b) return; rival = game.actors.get(b.dataset.actor) ?? null; f.rival.value = rival?.name ?? ''; rhits.innerHTML = '';
         if (rival && !f.name.value.trim()) f.name.value = rival.name; show(); });
       hits.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-uuid]'); if (!b) return; add(list.find((x) => x.uuid === b.dataset.uuid)); });
-      const add = (p) => { if (p && picked.length < LIST_MAX) picked.push({ p, qty: 1 }); f.find.value = ''; hits.innerHTML = ''; rows(); show(); if (picked.length > 1) f.find.focus(); else wants.querySelector('input')?.select(); };
+      /** `dropped`: he goes on in the item search, for the next one. Esc is for that window then, and not for this form. */
+      const add = (p, dropped = false) => { if (p && picked.length < LIST_MAX) picked.push({ p, qty: 1 }); f.find.value = ''; hits.innerHTML = ''; rows(); show(); if (dropped) return; if (picked.length > 1) f.find.focus(); else wants.querySelector('input')?.select(); };
       const cannot = (text) => { hits.innerHTML = `<p class="ros-note">${esc(text)}</p>`; };
       takesItems(form, { list: () => list.filter((p) => Number.isSafeInteger(p.price)), miss: (name) => cannot(`${name} has no price in the catalogue, so nobody can be asked for it.`),
-        take: (p) => { if (p.unsupported) cannot(`${p.name}: ${p.unsupported}.`); else if (picked.some((x) => x.p.uuid === p.uuid)) cannot(`${p.name} is on the list already.`); else if (picked.length >= LIST_MAX) cannot(`A list has at most ${LIST_MAX} different things on it.`); else add(p); } });
+        take: (p) => { if (p.unsupported) cannot(`${p.name}: ${p.unsupported}.`); else if (picked.some((x) => x.p.uuid === p.uuid)) cannot(`${p.name} is on the list already.`); else if (picked.length >= LIST_MAX) cannot(`A list has at most ${LIST_MAX} different things on it.`); else add(p, true); } });
       wants.addEventListener('input', (ev) => { const k = ev.target.dataset.qty; if (k !== undefined) picked[k].qty = ev.target.value.trim() === '' ? NaN : Number(ev.target.value); });
       wants.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-off]'); if (!b) return; picked.splice(Number(b.dataset.off), 1); rows(); show(); });
       show();
