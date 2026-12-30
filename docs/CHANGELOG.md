@@ -11,6 +11,8 @@ Several things on one requisition (step C2).
 - A purchase that goes wrong stops alone. A GM can take one back while the job is still being put together; after that the whole job.
 - Fixed: a deal that stopped part-way and was resumed by a GM never got its receipt, and stayed "under way" for good. One that is stuck like that finishes by itself now.
 - Fixed: something of his own stayed set aside when a deal was ended in the moment before it counted as his to hand over.
+- One thing of a job that has gone missing holds the payment and names the thing. Only when all of it is gone does it count as handed over by hand.
+- What there is to decide stands above the list. Several dealers with something for one job come with one pop-up. The receipt of a whole Undo leaves out a purchase that was undone before.
 - Fixed: a win of 0.23.1 on a job that was made bigger, claimed under 0.24.0 and finished under 0.24.1, showed another price than was agreed and paid (Orrin). The version that claims a job sets its terms.
 
 ## 0.24.1 (2026-12-29, Requisitions C1, correction, branch `requisitions-c1`, local only)
