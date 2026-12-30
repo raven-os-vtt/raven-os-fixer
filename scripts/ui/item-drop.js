@@ -13,10 +13,12 @@ export async function productOf(uuid, list = null) {
   let doc = null; try { doc = await fromUuid(uuid); } catch { /* gone, or not his to see */ } if (!doc) return { name: null, product: null };
   const from = doc._stats?.compendiumSource ?? null; return { name: doc.name, product: all.find((p) => from && p.uuid === from) ?? all.find((p) => p.type === doc.type && p.name === doc.name) ?? null };
 }
+/** A drag takes the cursor out of the item search, and Esc would then close the windows under it instead. Quick Insert, when it is what is open, gets it back. */
+const backToSearch = () => { try { const q = globalThis.QuickInsert?.app; if (q?.visible) q.focus?.(); } catch { /* another version, or none */ } };
 /** Lets go of an item over `el`: `take(product)`, or `miss(name)` when it is nothing that can be had here. */
 export function takesItems(el, { list = () => null, take, miss }) {
   if (!el) return; let deep = 0; const mark = (on) => el.classList.toggle('rfx-drop', on);
   el.addEventListener('dragenter', (ev) => { ev.preventDefault(); deep += 1; mark(true); }); el.addEventListener('dragleave', () => { deep = Math.max(0, deep - 1); if (!deep) mark(false); });
   el.addEventListener('dragover', (ev) => { ev.preventDefault(); if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy'; });
-  el.addEventListener('drop', async (ev) => { deep = 0; mark(false); const uuid = draggedItem(ev); if (!uuid) return; ev.preventDefault(); ev.stopPropagation(); const { product, name } = await productOf(uuid, await list()); if (product) take(product); else miss(name ?? 'That'); });
+  el.addEventListener('drop', async (ev) => { deep = 0; mark(false); const uuid = draggedItem(ev); if (!uuid) return; ev.preventDefault(); ev.stopPropagation(); const { product, name } = await productOf(uuid, await list()); if (product) take(product); else miss(name ?? 'That'); backToSearch(); });
 }
